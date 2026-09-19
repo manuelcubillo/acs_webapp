@@ -118,7 +118,7 @@ export default async function CardsPage({ searchParams }: CardsPageProps) {
       // (e.g. only the first one) would leave every other type's cards with no
       // matching field_definition_id and render as empty dashes.
       const [fieldDefsByType, summaryFieldsByType, searchResult] = await Promise.all([
-        Promise.all(searchTypeIds.map((id) => getFieldDefinitionsByCardType(id))),
+        Promise.all(searchTypeIds.map((id) => getFieldDefinitionsByCardType(id, tenantId))),
         getSummaryFieldsForCardTypes(searchTypeIds, tenantId).catch(() => new Map()),
         searchCards(
           searchTypeIds,

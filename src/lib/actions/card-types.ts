@@ -230,9 +230,9 @@ export async function updateFieldDefinitionAction(
   input: unknown,
 ): Promise<ActionResult<FieldDefinition>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const data = UpdateFieldDefinitionSchema.parse(input);
-    return updateFieldDefinition(fieldDefinitionId, data);
+    return updateFieldDefinition(fieldDefinitionId, tenantId, data);
   });
 }
 
@@ -244,8 +244,8 @@ export async function deactivateFieldDefinitionAction(
   fieldDefinitionId: string,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
-    await requireMaster();
-    await deactivateFieldDefinition(fieldDefinitionId);
+    const { tenantId } = await requireMaster();
+    await deactivateFieldDefinition(fieldDefinitionId, tenantId);
   });
 }
 

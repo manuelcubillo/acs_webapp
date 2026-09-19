@@ -38,6 +38,7 @@ import {
   DuplicateCodeError,
 } from "./errors";
 import { notArchived, onlyArchived } from "./scopes";
+import { assertCardTypeInTenant } from "./tenant-scope";
 import { getFieldDefinitionsByCardType } from "./field-definitions";
 import { mapValueToColumn, extractValue } from "./field-values";
 import { validateCard as runEngineValidation } from "@/lib/validation";
@@ -243,6 +244,7 @@ async function insertCardRowIfCodeIsFree(
  *                     pass an empty value, to have one generated.
  * @param values     - Field values keyed by field definition ID.
  * @returns The created card with enriched field values.
+ * @throws {NotFoundError} If the card type does not exist within the tenant.
  * @throws {DuplicateCodeError} If an explicitly given code already exists for this tenant.
  * @throws {ValidationError} On field validation failures.
  * @throws {CardCodeExhaustedError} If no generated code could be placed.
@@ -253,6 +255,10 @@ export async function createCard(
   code: string | null | undefined,
   values: FieldValueMap,
 ): Promise<CardWithFields> {
+  // The card type comes from the caller: a card must never point at another
+  // tenant's type, whose field definitions it would then hold values for.
+  await assertCardTypeInTenant(cardTypeId, tenantId);
+
   // A blank code is "no code", not a code made of spaces. Anything else is
   // taken verbatim — never trimmed, never reformatted.
   const manualCode = code != null && code.trim() !== "" ? code : null;
@@ -271,7 +277,7 @@ export async function createCard(
   }
 
   // Get active field definitions for this card type.
-  const defs = await getFieldDefinitionsByCardType(cardTypeId);
+  const defs = await getFieldDefinitionsByCardType(cardTypeId, tenantId);
 
   // Validate values before any insert, so a rejected card leaves no row behind.
   validateFieldValues(values, defs);
@@ -323,7 +329,7 @@ export async function getCardByCode(
     throw new NotFoundError("Carnet", `código:"${code}"`);
   }
 
-  const defs = await getFieldDefinitionsByCardType(card.cardTypeId);
+  const defs = await getFieldDefinitionsByCardType(card.cardTypeId, tenantId);
   const fields = await enrichFieldValues(card.id, defs);
   return { ...card, fields };
 }
@@ -456,7 +462,7 @@ export async function getCardById(
     throw new NotFoundError("Card", id);
   }
 
-  const defs = await getFieldDefinitionsByCardType(card.cardTypeId);
+  const defs = await getFieldDefinitionsByCardType(card.cardTypeId, tenantId);
   const fields = await enrichFieldValues(card.id, defs);
   return { ...card, fields };
 }
@@ -513,7 +519,7 @@ export async function updateCard(
     throw new NotFoundError("Card", `code="${code}" tenant=${tenantId}`);
   }
 
-  const defs = await getFieldDefinitionsByCardType(card.cardTypeId);
+  const defs = await getFieldDefinitionsByCardType(card.cardTypeId, tenantId);
   validateFieldValues(values, defs);
 
   // Upsert each field value.
@@ -681,7 +687,7 @@ export async function listCards(
     .offset(offset);
 
   // Enrich each card.
-  const defs = await getFieldDefinitionsByCardType(cardTypeId);
+  const defs = await getFieldDefinitionsByCardType(cardTypeId, tenantId);
   const data = await Promise.all(
     rows.map(async (card) => {
       const fields = await enrichFieldValues(card.id, defs);
@@ -777,7 +783,7 @@ export async function searchCards(
   const defsMap = new Map<string, FieldDefinition[]>();
   await Promise.all(
     uniqueCardTypeIds.map(async (ctId) => {
-      const defs = await getFieldDefinitionsByCardType(ctId);
+      const defs = await getFieldDefinitionsByCardType(ctId, tenantId);
       defsMap.set(ctId, defs);
     }),
   );
