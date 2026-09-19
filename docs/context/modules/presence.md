@@ -1,6 +1,6 @@
 # Module: presence
 
-**Last updated**: 2026-09-08 · **Last feature**: occupant photos carry a card-level `?v=` token, so a toggle never busts their cache
+**Last feature**: occupant photos carry a card-level `?v=` token, so a toggle never busts their cache
 
 ## Responsibility
 

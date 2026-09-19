@@ -1,6 +1,6 @@
 # Module: actions
 
-**Last updated**: 2026-08-30 · **Last feature**: Invitation refund by visit duration — a 5-hour window replaces the half-day slot
+**Last feature**: Invitation refund by visit duration — a 5-hour window replaces the half-day slot
 
 ## Responsibility
 

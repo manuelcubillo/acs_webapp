@@ -1,6 +1,6 @@
 # Module: card-designs
 
-**Last updated**: 2026-08-06 · **Last feature**: configurable physical export size (cm at 300 DPI) for the downloaded PNG, with an aspect-ratio padlock
+**Last feature**: configurable physical export size (cm at 300 DPI) for the downloaded PNG, with an aspect-ratio padlock
 
 ## Responsibility
 

@@ -1,6 +1,6 @@
 # Module: auth-tenants
 
-**Last updated**: 2026-08-25 · **Last feature**: member management moved from top-level `/members` to `/settings/members` (Settings-nested, admin-gated via `settings/layout.tsx` + a new `SettingsNav` entry)
+**Last feature**: member management moved from top-level `/members` to `/settings/members` (Settings-nested, admin-gated via `settings/layout.tsx` + a new `SettingsNav` entry)
 
 ## Responsibility
 

@@ -1,6 +1,6 @@
 # Module: validations
 
-**Last updated**: 2026-09-08 · **Last feature**: multi-select implemented; the configurator trimmed and translated
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: multi-select implemented; the configurator trimmed and translated
 
 ## Responsibility
 

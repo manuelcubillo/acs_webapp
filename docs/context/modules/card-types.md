@@ -1,6 +1,6 @@
 # Module: card-types
 
-**Last updated**: 2026-09-08 · **Last feature**: the Fields step trimmed — typed defaults, Spanish rule labels, fewer rules
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: the Fields step trimmed — typed defaults, Spanish rule labels, fewer rules
 
 ## Responsibility
 

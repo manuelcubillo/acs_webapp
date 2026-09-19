@@ -1,6 +1,6 @@
 # Module: scanning
 
-**Last updated**: 2026-08-30 · **Last feature**: the dashboard scan field keeps focus and QUEUES codes read while it is busy
+**Last feature**: the dashboard scan field keeps focus and QUEUES codes read while it is busy
 
 ## Responsibility
 

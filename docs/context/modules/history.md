@@ -1,6 +1,6 @@
 # Module: history
 
-**Last updated**: 2026-09-08 · **Last feature**: field filters and the Detail column understand a multi-select value
+**Last feature**: field filters and the Detail column understand a multi-select value
 
 ## Responsibility
 

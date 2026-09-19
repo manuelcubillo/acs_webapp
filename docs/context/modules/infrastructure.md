@@ -1,6 +1,6 @@
 # Module: infrastructure
 
-**Last updated**: 2026-09-08 · **Last feature**: photo URLs carry a card-level version token, so the route and its bytes cache for days instead of minutes
+**Last feature**: photo URLs carry a card-level version token, so the route and its bytes cache for days instead of minutes
 
 ## Responsibility
 

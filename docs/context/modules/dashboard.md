@@ -1,6 +1,6 @@
 # Module: dashboard
 
-**Last updated**: 2026-09-08 · **Last feature**: feed and panel photos carry a `?v=` version token and cache for days; photo keys no longer cross to the client
+**Last feature**: feed and panel photos carry a `?v=` version token and cache for days; photo keys no longer cross to the client
 
 ## Responsibility
 

@@ -1,6 +1,6 @@
 # Module: cards
 
-**Last updated**: 2026-09-08 · **Last feature**: the card form and its filters handle a multi-select value
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: the card form and its filters handle a multi-select value
 
 ## Responsibility
 

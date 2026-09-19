@@ -1,6 +1,6 @@
 # Module: fields
 
-**Last updated**: 2026-09-08 · **Last feature**: multi-select implemented; typed default-value control in the field editor
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: multi-select implemented; typed default-value control in the field editor
 
 ## Responsibility
 
