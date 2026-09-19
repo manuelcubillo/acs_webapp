@@ -61,6 +61,7 @@ Depends on `field_definitions`, `action_definitions`, `scan_validations` (owned 
    - Actions: `actionDrafts[i].targetFieldTempId = action.targetFieldDefinitionId`.
    - Scan validations: `scanValidationDrafts[i].fieldTempId = sv.fieldDefinitionId`.
 3. Wizard diffs drafts against DB ids to decide create / update / soft-delete per row.
+4. Limits: an existing scan validation cannot be edited or reordered, only removed and re-added — `CardTypeWizard` wires `addScanValidation` / `removeScanValidation`, and the hook's `updateScanValidation` / `reorderScanValidations` are never called. An action's type and its target field are locked once the action exists (`ActionsStep`).
 
 ⚠️ The loader drops `is_system` rows **before** the tempId mapping (`excludeSystemFields` / `excludeSystemActions`), so they never enter the draft state. If one did, the diffing would treat it as user-owned: reordering could move it and removing it would deactivate the presence field out from under the feature.
 

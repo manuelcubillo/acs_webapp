@@ -26,6 +26,8 @@ Critical invariant: scan validations **inform**, never **block** actions.
 - `src/lib/validation/__tests__/multi-select.test.ts` — The whole multi-select path: storage shape, arity, snapshot freezing + diff. Nothing there is covered by a type, and every original failure mode was silent.
 - `src/lib/validation/__tests__/field-configuration-rules.test.ts` — Pins both halves of the configuration/validation split: every configuration rule stays declared in `RULES_BY_FIELD_TYPE` and registered in `VALIDATOR_REGISTRY` (so it is still enforced), and none of them ever reaches the configurator.
 - `src/lib/validation/__tests__/scan-validator.test.ts` — Pins the empty-value contract (skip on optional, fail on required, `false`/`0` still evaluated) and the inclusive date boundaries.
+- `src/lib/validation/__tests__/engine.test.ts` — Form engine: every validator, `validateField`, `validateCard`, `resolveMessage`.
+- `src/lib/validation/__tests__/select-options.test.ts` — `getSelectOptions` and the single-sourced select-options rule name.
 - `src/lib/dal/scan-validations.ts` — Scan-validation CRUD, `getScanValidationsByCardType`, and the rule ↔ field-type guard `RULE_FIELD_TYPE_MAP` / `assertRuleCompatible`.
 - `src/components/card-types/steps/ScanValidationsStep.tsx` — Wizard step for scan validation rules.
 - `src/components/cards/ScanAlerts.tsx` — Renders `ScanValidationResult`.
