@@ -13,7 +13,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 ### Operational scan surfaces (dashboard)
 
 - `src/components/dashboard/DashboardView.tsx` — **Primary operational scan surface.** On code received from `DashboardSearchBar`, calls `executeScanWithAutoActionsAction(code)`. Displays result in `ActiveCardZone`. ⚠️ It does **not** mount `useExternalScanner` — the dashboard has no global HID listener.
-- `src/components/dashboard/DashboardSearchBar.tsx` — Manual code input + external reader. Calls `onScan(code)` → `DashboardView`. **Its focus IS the dashboard's reader support**: an HID reader types wherever focus is, and nothing else on this route listens. So the field is never `disabled` and never `readOnly` — it stays writable and focused throughout — and one `useEffect` keyed on `isScanning || isBlocked` both refocuses (after React commits, which is why it cannot live in `handleSubmit`'s continuation) and drains the scan queue.
+- `src/components/dashboard/DashboardSearchBar.tsx` — Manual code input + external reader. Calls `onScan(code)`. **Its focus IS the dashboard's reader support**: an HID reader types wherever focus is, and nothing else on this route listens. So the field is never `disabled` and never `readOnly` — it stays writable and focused throughout — and one `useEffect` keyed on `isScanning || isBlocked` both refocuses (after React commits, which is why it cannot live in `handleSubmit`'s continuation) and drains the scan queue.
   **Owns the scan queue**: a code read while the dashboard is busy is pushed to `queueRef` instead of being dropped, and drained one at a time as each scan completes. `isBlocked` (from `DashboardView`) holds the drain while a confirmation modal, a resume, or a manual action is pending.
 - `src/lib/actions/cards.ts` — `executeScanWithAutoActionsAction` (log + auto-actions), `resumeAutoActionsAction` (override continuation). See `modules/actions.md` for full pipeline.
 
@@ -27,7 +27,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 ### Hooks
 
 - `src/hooks/useQRScanner.ts` — html5-qrcode lifecycle: dynamic import, `facingMode: "environment"`, `fps: 10`, `qrbox: 250×250`.
-- `src/hooks/useExternalScanner.ts` — HID barcode reader via `keydown` timing. `THRESHOLD_MS = 50ms` between chars (scanner); `MIN_LENGTH = 4`. Enter flushes buffer. Human input resets buffer. Used by both `DashboardView` (operational) and `ScanClient` (informational).
+- `src/hooks/useExternalScanner.ts` — HID barcode reader via `keydown` timing. `THRESHOLD_MS = 50ms` between chars (scanner); `MIN_LENGTH = 4`. Enter flushes buffer. Human input resets buffer.
 - `src/hooks/useScanMode.ts` — Derives `showCamera` / `showExternalReader` from `ScanMode`.
 
 ### Settings

@@ -18,7 +18,7 @@ Does **not** own field definitions (see `fields`) or card type configuration (se
 - `src/lib/dal/card-designs.ts` — `listCardDesigns`, `getCardDesignById`, `createCardDesign`, `updateCardDesign`, `archiveCardDesign`, `duplicateCardDesign`, `linkDesignToCardType`, `unlinkDesignFromCardType`, `listDesignsForCardType`, `listCardTypesForDesign`, `getDesignLinkCounts`, `validateDesignAgainstCardType`.
 - `src/lib/actions/card-designs.ts` — Server Actions for all CRUD, link/unlink, validation, and `listDesignsForCardTypeAction` (OPERATOR+).
 - `src/app/(dashboard)/card-designs/page.tsx` — List view (MASTER). Parallel-fetches designs + link counts.
-- `src/app/(dashboard)/card-designs/[id]/edit/page.tsx` — Editor shell (MASTER). Uses `nextDynamic` via loader wrapper.
+- `src/app/(dashboard)/card-designs/[id]/edit/page.tsx` — Editor shell (MASTER). Uses the loader wrapper.
 - `src/components/card-designs/CardDesignListClient.tsx` — Client list with kind filter, archive, duplicate.
 - `src/components/card-designs/NewDesignModal.tsx` — Create modal; auto-fills CR80 / passbook defaults on kind change. Requires the user to pick a card type and links the design via `linkDesignToCardTypeAction` immediately after create.
 - `src/components/card-designs/CardDesignCard.tsx` — Design tile with action dropdown.
@@ -33,7 +33,7 @@ Does **not** own field definitions (see `fields`) or card type configuration (se
 - `src/components/card-designs/editor/TextEditOverlay.tsx` — Portal `<textarea>` positioned via the node's `getAbsolutePosition()`-derived screen rect, with floating ✓/✗ toolbar; Enter commits, Shift+Enter inserts newline, Escape cancels, click-outside commits.
 - `src/components/card-designs/editor/TemplatePicker.tsx` — Modal listing kind-matched starter templates with `renderDesignToDataURL` thumbnails; confirms before replacing a non-empty design.
 - `src/components/card-designs/CardDesignPreviewButton.tsx` — "Ver diseño" button on card detail; opens modal with no extra fetch.
-- `src/components/card-designs/CardDesignPreviewModal.tsx` — Preview + "Descargar PNG" modal; renders on mount, closes on Escape/backdrop. Reused by the in-editor preview using `buildMockPreviewData`. The on-screen `<img>` never uses the export size; only the download re-renders at it.
+- `src/components/card-designs/CardDesignPreviewModal.tsx` — Preview + "Descargar PNG" modal; renders on mount, closes on Escape/backdrop. Reused by the in-editor preview. The on-screen `<img>` never uses the export size; only the download re-renders at it.
 - `src/components/card-types/CardTypeLinkedDesigns.tsx` — Linked designs section on card-type detail; supports link/unlink per kind slot.
 - `scripts/veredillasPersonalCardDesign.ts` — Re-runnable script that writes the "Carnet Personal Veredillas II" design (488×296 px transcription of the legacy printed card) and links it to that card type. Logo asset in `scripts/assets/veredillas-logo.png`. `pnpm design:veredillas-personal`.
 

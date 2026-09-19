@@ -3,9 +3,9 @@
 # edit, justified in the commit message. Modules not listed are capped at 12288 bytes.
 docs/context/modules/actions.md	24315
 docs/context/modules/auth-tenants.md	16859
-docs/context/modules/card-designs.md	20076
+docs/context/modules/card-designs.md	20033
 docs/context/modules/cards.md	34479
-docs/context/modules/dashboard.md	26938
+docs/context/modules/dashboard.md	26853
 docs/context/modules/fields.md	22421
 docs/context/modules/history.md	22876
 docs/context/modules/infrastructure.md	30754
