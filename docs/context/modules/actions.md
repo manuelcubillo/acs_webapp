@@ -60,7 +60,7 @@ Two columns carry the frozen card state (migration 0022):
 | `card_snapshot_id` | The `card_snapshots` row holding the card's field state as this row observed it. `SET NULL`, never `CASCADE` — an audit row must not be destroyed by a snapshot disappearing. **NULL means "written before 2026-08-28"**; there is no backfill, exactly like `metadata.scanLogId`. |
 | `snapshot_created` | Whether THIS row's write produced that snapshot, i.e. whether it changed anything. Stored, not derived: the derivation is a window function over the largest table in the schema and is wrong whenever two rows share a timestamp — which the scan path produces routinely. |
 
-`card_edit` rows are written by `updateCard` (see `modules/cards.md`), carry a null `action_definition_id`, and are excluded from the feed permanently and from `/history` until the A2 read-path change.
+`card_edit` rows are written by `updateCard` (see `modules/card-snapshots.md`), carry a null `action_definition_id`, and are excluded from the feed permanently and from `/history` until the A2 read-path change.
 
 **The `metadata` contract.** Untyped jsonb with several producers. Keys read by more than one layer are declared in `src/lib/dal/metadata-keys.ts` — never spell one inline, a typo fails silently as a row that never matches.
 
