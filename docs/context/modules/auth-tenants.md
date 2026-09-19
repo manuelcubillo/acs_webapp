@@ -159,14 +159,6 @@ See ADR `2026-04-26-account-deletion-feedback-token.md`.
 - Writes to: `tenants`, `tenant_members`, `departure_feedback`, Better Auth tables.
 - Does not log to `action_logs`.
 
-## Open TODOs
-
-- [ ] `TODO: API_AUTH` (`src/lib/api/auth.ts` ~line 170) — `getTenantFromHeader` uses raw `x-tenant-id` with no authentication. Replace with API key lookup where each key carries a pre-configured role.
-
-## Future considerations
-
-- Finer-grained role checks in some tenant management endpoints (no code tag).
-
 ## Recent changes
 
 - 2026-08-25 — Moved member management from top-level `/members` to `/settings/members`. Removed the `DashboardShell` sidebar entry (`Miembros`, `minRole: admin`, plus the now-unused `Users` icon import); added a `SettingsNav` entry instead (no `requiredRole` — same admin floor as the `settings/layout.tsx` gate). Page and client behavior unchanged; only the route and shell wrapper moved.

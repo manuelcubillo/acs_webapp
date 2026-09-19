@@ -149,17 +149,6 @@ Called from `CardActions` (card detail page) and `DashboardView` (active card zo
 - Triggered by: `dashboard` (operational scan via `DashboardSearchBar` / `DashboardView`), `cards` (manual execution on detail page), external API. Note: `scanning` describes the input surface but delegates to `dashboard` for the operational pipeline.
 - Feeds: `dashboard` (activity feed).
 
-## Open TODOs
-
-- [ ] Atomicity — revisit when/if a transaction-capable driver replaces Neon HTTP, or add a compensating-write strategy.
-- [ ] **R3 — insufficient-balance validation for the invitation tenant.** Scan-time `warning` + a real block at `GUEST_ENTRY` riding `allow_override_on_error`, `GUEST_EXIT` never gated. Must gate purchase-mode (R4) cards too — neither model has a floor. Not implementable inside the strategy: the seam sits below where scan results are assembled, and `ActionStrategyContext` carries neither `operatorOverride` nor `allowOverrideOnError`. The gate belongs inside `executeAction`, not per-caller (the external route bypasses caller-level gates). Must **not** use `scan_validations` — that model is a conjunction, the real condition is a sum. See ADR `2026-08-27-invitation-accounting.md`.
-- [ ] **Invitation audit trail is incomplete** — `half_spent` / `half_refunded` / `none` log `before_value === after_value`; the real mutation is an unlogged `setFieldValue`. See the same TODO in `history` / `dashboard`.
-- [ ] **Possible unlogged writes on the invitation tenant** — the pre-2026-08-27 stub was live code (a name-matched `accesos` branch with a floating `.then()`), not the safe no-op ADR `2026-07-09` claimed.
-
-## Future considerations
-
-- Plugin/handler registry for `executeAction` extensibility (no code tag; design not started).
-
 ## Recent changes
 
 - 2026-08-30 — **Invitation refund by visit duration.** The half-day slot is gone: `GUEST_EXIT` now refunds when the visit lasted **at most 5 hours** (`REFUND_WINDOW_HOURS`, inclusive, milliseconds) and entry and exit share a `Europe/Madrid` day. The counter model survives — `spent` = `full_spent` entries inside the window, `refunded` = `half_refunded` exits **since the oldest counted entry** (not since the same cutoff, or a stale refund would swallow a fresh entry's) — which is what keeps it order-independent for several guests on one card. `resolveSlot` / `InvitationSlot` / `AFTERNOON_START_HOUR` / `LocalMoment` / `invitationSlot` deleted; `resolveLocalMoment` → `resolveLocalDate`; `SlotCounters` → `RefundCounters`; new `selectSettlements`, `earliestExecutedAt`, `buildRefundCounters`. `invitationMode` writes `duration`, keeping `slot` for pre-change and legacy-import rows. No schema change, no migration, no backfill, no context change; two production files (`resync.ts` follows the renames). 49 → 60 unit tests. ADR `2026-08-30-invitation-duration-refund.md`.

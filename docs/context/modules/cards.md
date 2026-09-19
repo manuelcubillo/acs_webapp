@@ -302,10 +302,6 @@ Restore reuses `restoreCardAction` (admin+master) / `restoreCardTypeAction` (mas
 - Writes to: `cards`, `field_values`.
 - Owns `executeScanWithAutoActionsAction` and `resumeAutoActionsAction` — the operational scan pipeline. Cross-referenced by `actions` (auto-action execution), `scanning` (input surface), `dashboard` (result display).
 
-## Open TODOs
-
-- [ ] None specific (no tagged `TODO:` comments in source as of sync date).
-
 ## Recent changes
 
 - 2026-09-08 — A `select` field can hold several options. `CardForm` needed no change (`useCardForm` values are `unknown`), but `SelectInput` gained a checkbox-popover variant, `SelectRenderer` renders one chip per selection, and the card-list text filters now match inside `value_json`. ADR `2026-09-08-multi-select-storage.md`.

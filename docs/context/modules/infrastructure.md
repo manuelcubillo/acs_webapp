@@ -249,20 +249,6 @@ that exact violation returns `false` and must be rethrown.
 - Consumed by: every module.
 - Dependencies on other modules: none (this is foundation).
 
-## Open TODOs
-
-- [ ] `CRON_SECRET` is absent from the Vercel project → the daily purge has never run in production. Adding it makes the first run physically delete every archived record past its tenant retention.
-- [ ] Production's `__drizzle_migrations` is still empty. Run `pnpm db:journal:sync:prod` before the next `db:migrate:prod`.
-- [ ] Migration `0022_card_snapshots.sql` is applied locally (dev + test) but **not to Neon**. It is additive and needs no backfill; it must go out with the code, since `createCard` / `updateCard` / `executeAction` / `logScanEntry` all write the new columns.
-- [ ] `S3_BUCKET` is blank in `.env.prod` (Vercel marks it Sensitive and will not read it back), so `pnpm dev:prod` shows no photos until it is filled in from the Cloudflare panel.
-- [ ] `TODO: API_AUTH` — external API authentication (`src/lib/api/auth.ts`).
-- [ ] Atomicity for `executeAction` (documented in `modules/actions.md`).
-- [ ] RSC payload carries a serialized node-postgres `Result` (`command`/`rowCount`/`_parsers`/`RowCtor`, rows included), which leaks a photo object key that `stripCardListPhotoKeys` cannot reach — it redacts mapped card data, not driver objects. Observed on `/cards` in dev on 2026-08-02, with the Next dev overlay active; **not verified against a production build**, so whether it is dev-only instrumentation is still open. Predates the 2026-08-02 photo work.
-
-## Future considerations
-
-- Janitor cron for orphaned photo objects (replacement uploads write a new key; the previous one is left for an out-of-band sweep). Would follow the `/api/cron/*` + `vercel.json` pattern established by the purge job.
-
 ## Recent changes
 
 - 2026-09-08 — **Photo caching decoupled from photo freshness.** `cardPhotoRoute` gained `updatedAt` → `?v=<epoch s>`, sourced from `cards.updated_at`; an edit is a new URL, so freshness no longer depends on how long anything is cached. That freed the route to sign for 7 days (the SigV4 ceiling, confirmed against the installed `@smithy/signature-v4`: 604800 accepted, 604801 rejected), cache its redirect for 6, and ask the store for `immutable` bytes via a new `responseCacheControl` on `ReadUrlOptions` — previously the object response carried **no** cache directive at all and fell back to undefined heuristic caching. The shared `DEFAULT_READ_TTL` / `DEFAULT_TTL_SECONDS` stay at 15 min on purpose: every other caller ships the signed URL as a bearer token. Fixed on the way: the route set its `Cache-Control` on downloads too while signing them with the 15-min default, which the new `max-age` would have turned into a live 403. Card-level token, not the photo field's own — the alternative duplicates `route.ts`'s "which photo field is primary" rule into two DAL files and fails silently when they drift. ADR `2026-09-08-photo-cache-version-token.md`.

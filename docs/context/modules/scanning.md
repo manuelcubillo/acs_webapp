@@ -122,10 +122,6 @@ Keystrokes arriving faster than `THRESHOLD_MS` (50ms) between characters are cla
 - Writes to: `action_logs` — only on the operational path, via `logScanEntry` inside `executeScanWithAutoActionsAction`.
 - Feeds: `dashboard` (activity feed) — operational scans only.
 
-## Open TODOs
-
-- [ ] None specific (no tagged `TODO:` comments in source as of sync date).
-
 ## Recent changes
 
 - 2026-08-30 — **Codes read during a scan are queued, not dropped.** The `isScanning` early-return in `handleSubmit` discarded them; at a door that is an unlogged entry. `DashboardSearchBar` now holds a FIFO `queueRef`, drains one code per return to idle, and shows the depth in the hint bar. The input lost its `readOnly` too — it was swallowing the very characters the queue needs. New `isBlocked` prop from `DashboardView` (`showAutoActionModal || isResumingAutoActions || showManualActionModal || isConfirmingManualAction || isExecutingActionId !== null`) holds the drain while those flows own `activeCard`; without it a queued scan could land between an override modal opening and the operator confirming, and the resume would run the paused card's actions against the new one. Verified live: three codes dispatched in one tick produced exactly three scan rows, 140 ms apart, in order. No ADR — extends the fix below.

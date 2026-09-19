@@ -129,10 +129,6 @@ anterior o igual a», «es posterior o igual a») carry the meaning. ADR
 - Consumed by: `cards` (via `useCardForm` and `ScanAlerts`), `card-types` (wizard UIs for both engines), `scanning` (triggers scan validation re-eval after actions).
 - Reads: `field_definitions.validation_rules`, `scan_validations`.
 
-## Open TODOs
-
-- [ ] None specific as of last extraction.
-
 ## Recent changes
 
 - 2026-09-08 — Multi-select works. `validateAllowMultiple` demanded an array while `mapValueToColumn` threw on one, so enabling the rule made the field unsubmittable; both halves are fixed and the storage decision (shape-dispatched `value_text` / `value_json`) is ADR `2026-09-08-multi-select-storage.md`. `validateOptions` gained the arity check and both select validators now accept either shape. New `__tests__/multi-select.test.ts`.

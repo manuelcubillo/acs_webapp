@@ -170,10 +170,6 @@ Note: export uses the browser Canvas API, **not** `Stage.toDataURL()` — the Ko
 - Consumed by: `cards` (preview button on card detail page).
 - Schema tables: `card_designs`, `card_type_designs` (both in `access-control.ts`).
 
-## Open TODOs
-
-- [ ] `TODO: pkpass` — Apple Wallet `.pkpass` generation (see ADR `2026-04-26-card-design-konva.md` deferred section).
-
 ## Recent changes
 
 - 2026-08-06 — Designs gained a configurable **physical export size**: `output_width_cm` / `output_height_cm` / `output_lock_aspect` on `card_designs` (migration `0019_lucky_gateway.sql`), a new dependency-free `export-size.ts` (300 DPI conversions + padlock maths + `resolveOutputRaster`), an optional `output` on `renderDesignToDataURL` that swaps the uniform `scale` for independent axis scales, a "Tamaño de exportación" section in the canvas properties panel (two nullable cm inputs, padlock locked by default, px caption, "Usar tamaño del diseño" for mm designs, "Quitar"), and cm props threaded from `/cards/[code]` → `CardDesignPreviewButton` → `CardDesignPreviewModal`. Export-only by construction: editor canvas, `layout` jsonb, `width_units` / `height_units` / `unit` and the on-screen preview are untouched, and a design with NULL cm exports exactly as before (verified: 976 × 592 legacy vs 1011 × 613 configured). ADR `2026-08-06-card-design-export-size.md`.

@@ -157,10 +157,6 @@ Payloads are stripped of `photo` object keys at the Server Action boundary (`loa
 - Calls: `executeScanWithAutoActionsAction` and `resumeAutoActionsAction` (from `modules/cards.md`) — dashboard is the primary operational scan surface.
 - Related: `modules/history.md` also reads from `action_logs` but for full-history audit/export with advanced filtering, not the live feed.
 
-## Open TODOs
-
-- [ ] **Invitation tenant: entries/exits can render as no-ops.** For `scan_strategy = 'invitation'`, `GUEST_ENTRY` paid with a half-credit and `GUEST_EXIT` (refunding or not) log `before_value === after_value` on `invitations`; the real `HALF_INVITATION` change goes through the unlogged `setFieldValue`. Only `metadata.invitationSettlement` records what happened, and no surface reads it. Fix belongs here, not in the strategy. ADRs `2026-08-27-invitation-accounting.md`, `2026-08-30-invitation-duration-refund.md` (the 2026-08-30 rule change removed `invitationSlot`; it neither helps nor worsens this gap).
-
 ## Recent changes
 
 - 2026-09-08 — **Feed photos gained a version token, and a thumbnail bug it would otherwise have caused.** `getActivityFeed` and `feed-entries.ts` both build `cardPhotoUrl` with the card's `updatedAt` (one extra column on a query that already joined `cards`), so an edited photo refreshes despite the route's new multi-day cache. In the same pass the scan/resume/refresh actions stopped shipping photo keys and signed URLs and now redact to a boolean — which broke `makeEntry`'s `hasPhoto`, written as `typeof f.value === "string"` back when the value was always a signed URL: every feed thumbnail silently vanished until the predicate became a truthiness test. `ActiveCardZone` passes `activeCard.updatedAt` from both `SummaryGrid` branches; neither needed a lookup map, since both already hold the card. ADRs `2026-09-08-photo-cache-version-token.md`, `2026-09-08-card-payload-photo-key-redaction.md`.

@@ -82,10 +82,6 @@ Depends on `field_definitions`, `action_definitions`, `scan_validations` (owned 
 - Reads from / writes to: `fields` (field definitions), `actions` (action definitions), `validations` (scan validations).
 - Consumed by: `cards` (CardType drives the Card form dynamically), `card-designs` (link picker fetches card type list; detail page shows linked designs).
 
-## Open TODOs
-
-- [ ] None specific to this module as of last extraction. Inspect source for newer `TODO:` tags.
-
 ## Recent changes
 
 - 2026-09-08 — The field editor was simplified for the master configuring a card type. «Valor por defecto» now matches the field type (`DefaultValueInput`) and disappears for a photo; the rules configurator shows Spanish labels instead of raw identifiers (`minLength` → «Longitud mínima»); and `mustBeTrue`, `pastOnly`/`futureOnly`, `maxSizeKb`/`allowedFormats` no longer appear, which leaves `boolean` and `photo` with no «Reglas de validación» section at all. Owned by `fields` / `validations`. ADR `2026-09-08-validation-rules-configurator-surface.md`.
