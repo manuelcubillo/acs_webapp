@@ -1,7 +1,7 @@
 # ADR: Card snapshots — immutable frozen state behind the audit log (write path)
 
 **Date**: 2026-08-28
-**Status**: accepted
+**Status**: accepted; the "`updateCardCode` does not snapshot" clause superseded by `2026-08-28-card-snapshots-read-path.md` (`updateCardCode` snapshots since commit `930ddd5`)
 **Modules affected**: cards, actions, history, dashboard, fields, infrastructure
 
 ## Context
