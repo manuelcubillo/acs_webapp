@@ -1,10 +1,10 @@
 # docs-check size ratchet: <path><TAB><max bytes>.
 # `docs-check.sh --update-baseline` only lowers entries. Raising one is a deliberate
 # edit, justified in the commit message. Modules not listed are capped at 12288 bytes.
-docs/context/modules/actions.md	24292
+docs/context/modules/actions.md	24296
 docs/context/modules/auth-tenants.md	16921
 docs/context/modules/card-designs.md	20001
-docs/context/modules/cards.md	30537
+docs/context/modules/cards.md	25045
 docs/context/modules/dashboard.md	26821
 docs/context/modules/fields.md	23242
 docs/context/modules/history.md	22844

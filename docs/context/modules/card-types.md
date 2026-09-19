@@ -25,13 +25,9 @@ Field definition, action definition, and scan validation details are owned by th
 - `src/components/card-types/steps/ReviewStep.tsx` — Read-only summary.
 - `src/hooks/useCardTypeWizard.ts` — 5-step state + sequential Server Action submit.
 - `src/lib/dal/card-types.ts` — `listCardTypes` (excludes archived), `listArchivedCardTypes` (trash listing: only archived, joins the archiver's name + grouped cascade card count), `getCardTypeWithFullSchema`, create/update (descriptive fields only).
-- `src/lib/actions/card-types.ts` — Server Actions for create/update, plus `setPresenceControlAction(cardTypeId, enabled)` (MASTER). Lifecycle moved out (see below).
+- `src/lib/actions/card-types.ts` — Server Actions for create/update, plus `setPresenceControlAction(cardTypeId, enabled)` (MASTER). Lifecycle moved out (see `modules/lifecycle.md`).
 - `src/lib/server/presence/provisioning.ts` — `enablePresenceControl` / `disablePresenceControl`. One data-modifying CTE each, idempotent in both directions.
-- `src/lib/server/lifecycle/card-types.ts` — `activate/deactivate/archive/restoreCardType`; archive cascades to cards in one CTE.
-- `src/lib/server/lifecycle/purge.ts` — `hardDeleteArchivedCardType` (single-statement CASCADE delete of a type + all its cards/schema) and `hardDeleteAllArchived`. Phase 4. ADR `2026-07-17-card-lifecycle-trash-view.md`.
-- `src/lib/actions/lifecycle.ts` — `…CardTypeAction` Server Actions (MASTER), plus `purgeArchivedCardTypeNowAction` / `emptyTrashAction` (MASTER, phase 4).
-- `src/app/(dashboard)/archived/` — Trash view (ADMIN+): the "Tipos archivados" tab lists archived types with restore (MASTER) and permanent delete (MASTER, typed phrase). See `modules/cards.md`.
-- `src/components/card-types/CardTypeLifecycleControls.tsx` — Detail-page state controls (phase 3, MASTER): activate / deactivate / archive. Archive confirmation warns how many live cards will cascade, then redirects to `/card-types?flash=type-archived&n=<count>`.
+- Card-type lifecycle (state controls, archive cascade, trash, hard delete): `docs/context/modules/lifecycle.md`.
 - `src/components/card-types/CardTypeLinkedDesigns.tsx` — Linked designs section on detail page; link/unlink per kind slot (MASTER interactive; OPERATOR read-only).
 
 ## Data model (relevant subset)
@@ -75,7 +71,6 @@ Depends on `field_definitions`, `action_definitions`, `scan_validations` (owned 
 
 - **New wizard step** → add `steps/<new>Step.tsx`, extend `useCardTypeWizard` state machine, add indicator position, extend submit pipeline.
 - **New CardType-level setting** → add column to `card_types`, extend `BasicInfoStep` (and `BasicInfo` in `useCardTypeWizard`), extend DAL and Server Actions. Presence control is the worked example end to end.
-- **Lifecycle transition** → do NOT add it to `updateCardType`; extend `src/lib/server/lifecycle/card-types.ts` so validation, cascade and audit stay in one place.
 - **New validation at submit** → there is no draft-level validator: step gating is the inline `canAdvance` expression in `src/hooks/useCardTypeWizard.ts`, which checks only `basicInfo.name`. Add the check there (draft-level) and in the corresponding DAL function (persistence-level).
 
 ## Module interactions

@@ -101,5 +101,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 - [ ] 2026-09-19 · process · W-14 (`e4ea983`) grew the header of `modules/cards.md`, `modules/fields.md` and `modules/validations.md` by 11 B each without raising their `scripts/docs-check.baseline` entries, so `pnpm docs:check` fails C3 on all three at HEAD. Raise the three entries in a commit that says why, or let the splits (W-16 … W-18) bring them under (seen in W-15)
 - [ ] 2026-09-19 · actions · `docs/context/modules/actions.md:63` says `card_edit` rows are excluded "from `/history` until the A2 read-path change"; A2 landed 2026-08-28 and `/history` lists them (`src/lib/history/log-types.ts:26`, label "Edición") (seen in W-16)
 - [ ] 2026-09-19 · cards · The pruning note at the end of `docs/context/modules/cards.md` Recent changes points to a section "Code allocation"; the section is "Code assignment (manual or automatic)" (seen in W-16)
+- [ ] 2026-09-19 · cards · `docs/context/modules/cards.md` Recent changes, 2026-08-25 entry, reads `` `DashboardView`'"'"'s paused state `` — a shell-quoting artifact where `'s` was meant (seen in W-17)
 
 ## Done

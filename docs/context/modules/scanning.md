@@ -47,7 +47,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 Entry: `DashboardSearchBar` only — manual input or external reader keystrokes, both captured by its focused input. There is no `useExternalScanner` on this route.
 
 1. Code received → `DashboardView.onScan(code)` → `executeScanWithAutoActionsAction(code)`.
-2. Full pipeline in `src/lib/actions/cards.ts`: log scan entry (always, even for an archived card), evaluate the **lifecycle gate** (phase 2, see `modules/cards.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
+2. Full pipeline in `src/lib/actions/cards.ts`: log scan entry (always, even for an archived card), evaluate the **lifecycle gate** (phase 2, see `modules/lifecycle.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
 3. A code read while a scan is in flight is QUEUED, not dropped — see "Scan queue" below. Result (`ScanWithAutoActionsResult`, now carrying `lifecycleGate`) displayed in `ActiveCardZone`: card details, auto-action feedback, manual action buttons. Off-state → orange (`--state-override`) surface; archived → red denial, no actions.
 4. If `pausedForConfirmation=true` (blocking scan validations **or** an inactive/expired card with override allowed), the override modal appears → operator confirms → `resumeAutoActionsAction`. Archived never opens the modal.
 5. Entry visible in the activity feed.
