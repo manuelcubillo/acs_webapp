@@ -1,11 +1,10 @@
 /**
- * Server Actions — Tenants (admin)
+ * Server Actions — Tenants
  *
- * These actions are intended for super-admins / internal tooling.
- * Regular tenant users cannot create or delete other tenants.
- *
- * For now there is no role check beyond `requireAuth()`.
- * Add an `isSuperAdmin` guard once roles are introduced.
+ * Onboarding (`createTenantWithMasterAction`: session only, the user has no
+ * tenant yet) and the current tenant's own settings (role-guarded). There are
+ * no cross-tenant admin actions: a signed-in user never reaches another
+ * tenant's row from here.
  */
 
 "use server";
@@ -26,10 +25,8 @@ import {
 } from "@/lib/api";
 import {
   createTenant,
-  getTenantById,
   updateTenant,
   updateTenantSettings,
-  listTenants,
   deleteTenant,
   addMember,
   upsertDashboardSettings,
@@ -39,16 +36,8 @@ import type { Tenant } from "@/lib/dal";
 
 // ─── Zod schemas ─────────────────────────────────────────────────────────────
 
-const CreateTenantSchema = z.object({
-  name: z.string().min(1).max(200),
-});
-
 const CreateTenantWithMasterSchema = z.object({
   name: z.string().min(1, "El nombre de la organización es requerido").max(200),
-});
-
-const UpdateTenantSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
 });
 
 const UpdateTenantSettingsSchema = z.object({
@@ -62,19 +51,6 @@ const UpdateTenantSettingsSchema = z.object({
 });
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
-
-/**
- * Create a new tenant.
- */
-export async function createTenantAction(
-  input: unknown,
-): Promise<ActionResult<Tenant>> {
-  return actionHandler(async () => {
-    await requireAuth();
-    const data = CreateTenantSchema.parse(input);
-    return createTenant({ name: data.name });
-  });
-}
 
 /**
  * Bootstrap a new tenant for the currently authenticated user.
@@ -133,42 +109,6 @@ export async function createTenantWithMasterAction(
 }
 
 /**
- * Get a tenant by ID.
- */
-export async function getTenantAction(
-  id: string,
-): Promise<ActionResult<Tenant>> {
-  return actionHandler(async () => {
-    await requireAuth();
-    return getTenantById(id);
-  });
-}
-
-/**
- * List all tenants.
- */
-export async function listTenantsAction(): Promise<ActionResult<Tenant[]>> {
-  return actionHandler(async () => {
-    await requireAuth();
-    return listTenants();
-  });
-}
-
-/**
- * Update a tenant's name.
- */
-export async function updateTenantAction(
-  id: string,
-  input: unknown,
-): Promise<ActionResult<Tenant>> {
-  return actionHandler(async () => {
-    await requireAuth();
-    const data = UpdateTenantSchema.parse(input);
-    return updateTenant(id, data);
-  });
-}
-
-/**
  * Update tenant-level settings (e.g. scan mode).
  * Master only.
  */
@@ -212,18 +152,5 @@ export async function setCurrentTenantLogoAction(
       .object({ key: z.string().min(1).nullable() })
       .parse(input);
     return updateTenant(tenantId, { logoObjectKey: data.key });
-  });
-}
-
-/**
- * Delete a tenant and cascade all associated data.
- * This is irreversible — use with caution.
- */
-export async function deleteTenantAction(
-  id: string,
-): Promise<ActionResult<void>> {
-  return actionHandler(async () => {
-    await requireAuth();
-    await deleteTenant(id);
   });
 }
