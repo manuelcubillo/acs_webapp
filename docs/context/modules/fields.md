@@ -10,7 +10,8 @@ Validation rules per field type are stored here (in `validation_rules` jsonb) bu
 
 ## Key files
 
-- `src/lib/dal/field-definitions.ts` — CRUD + `getCommonFieldDefinitions(tenantId, cardTypeIds[])`.
+- `src/lib/dal/field-definitions.ts` — Field-definition CRUD.
+- `src/lib/dal/common-fields.ts` — `getCommonFieldDefinitions`: fields whose `name` + `fieldType` pair appears in every given card type (see "Shared fields across card types").
 - `src/lib/fields/system.ts` — `excludeSystemFields` / `excludeSystemActions`. Applied **at each consumer**, never inside a DAL read (constraint #27). Grep either name to enumerate every surface that has declared its intent.
 - `src/lib/fields/date-input-value.ts` — `toDateInputValue`: any stored date shape (`Date`, ISO string, `YYYY-MM-DD`) → the `YYYY-MM-DD` a native date input accepts, everything else → `""`. Unit-tested. Consumed by `DateInput`.
 - `src/lib/dal/field-values.ts` — Read/write with `mapValueToColumn` / `extractValue`. A `select` dispatches on the value's SHAPE: a string goes to `value_text`, an array to `value_json`.
@@ -19,12 +20,13 @@ Validation rules per field type are stored here (in `validation_rules` jsonb) bu
 - `src/components/card-types/fields/FieldEditor.tsx` — Slide-in panel, create/edit `FieldDefinitionDraft`.
 - `src/components/card-types/fields/FieldList.tsx` — `@dnd-kit/core` drag-drop reorder.
 - `src/components/card-types/fields/FieldTypeSelector.tsx` — 6-type visual grid. `onChange` is optional (safe to render from server components, `readOnly` mode available).
-- `src/components/card-types/fields/ValidationRulesEditor.tsx` — Per-field validation toggle/config. Renders `getValidationRulesForFieldType`, so field-CONFIGURATION rules never appear here; returns `null` when a type has none (today: `select`) and the parent hides the heading with it.
+- `src/components/card-types/fields/ValidationRulesEditor.tsx` — Per-field validation toggle/config. Renders `getValidationRulesForFieldType`, so field-CONFIGURATION rules never appear here; returns `null` when a type has none (today: `boolean`, `photo` and `select`) and the parent hides the heading with it.
 - `src/components/card-types/fields/DefaultValueInput.tsx` — The "Valor por defecto" control, shaped by the field type (number input / date picker / Sí-No / the configured options). Exports `hasDefaultValue`, which is false for `photo` — the parent hides the label with it. Storage stays a `text` column, so each type serialises the way its own input already produces it. The date and dropdown variants carry an explicit clear button (`Clearable`): neither can be emptied on its own — Radix forbids an empty `SelectItem`, and a native date input fights being cleared.
 - `src/components/card-types/fields/SelectOptionsEditor.tsx` — The `select` configuration panel: options added one at a time (add / rename inline / delete / drag-reorder via `@dnd-kit`), plus the `allowMultiple` switch. Duplicates rejected case-insensitively; the option string doubles as the dnd id.
 - `src/components/cards/DynamicFieldRenderer.tsx` — `switch(fieldType) → *Renderer`.
 - `src/components/cards/DynamicFieldInput.tsx` — `switch(fieldType) → *Input`.
-- `src/components/cards/renderers/` — `TextRenderer`, `NumberRenderer`, `BooleanRenderer`, `DateRenderer`, `PhotoRenderer` (thumbnail; given the card `code` + `fieldDefinitionId` it derives its own `src` from the stable route, and unless `enlargeable={false}` a click opens a lightbox with a **Descargar** button), `SelectRenderer`.
+- `src/components/cards/renderers/` — `TextRenderer`, `NumberRenderer`, `BooleanRenderer`, `DateRenderer`, `SelectRenderer`.
+- `src/components/shared/PhotoRenderer.tsx` — Photo thumbnail; given the card `code` + `fieldDefinitionId` it derives its own `src` from the stable route, and unless `enlargeable={false}` a click opens a lightbox with a **Descargar** button. In `shared/` since ADR `2026-08-25-active-card-zone-stable-photo-route.md`.
 - `src/components/cards/inputs/` — `TextInput`, `NumberInput`, `BooleanInput`, `DateInput`, `PhotoInput` (wraps `PhotoUploader` with kind `card-photo`, `enableWebcam` + `enableCrop` on), `SelectInput` (options via `getSelectOptions` from `@/lib/validation/rules`).
 - `src/components/shared/WebcamCaptureDialog.tsx` + `src/hooks/useWebcamCapture.ts` — webcam capture in a shadcn `Dialog` (getUserMedia lifecycle, rear-camera preference, multi-camera switch, guaranteed track release; captures a PNG `File`).
 - `src/components/shared/ImageCropDialog.tsx` — `react-easy-crop` crop step (Free / 1:1 / 3:4 presets + zoom); returns a source-pixel `cropRect`. Used by both sources.
@@ -42,7 +44,7 @@ Validation rules per field type are stored here (in `validation_rules` jsonb) bu
 | `field_type`        | Enum: `text | number | boolean | date | photo | select`                            |
 | `is_required`       | bool. Read by both engines: the form engine rejects a blank value, and at scan time a **non-mandatory** field with no value makes its scan validations skip instead of fail. See `modules/validations.md`. |
 | `position`          | Order in card layout                                                               |
-| `default_value`     | jsonb                                                                              |
+| `default_value`     | text                                                                               |
 | `validation_rules`  | jsonb — interpreted by form validation engine; `select` options live here too      |
 | `is_system`         | bool. Server-provisioned row: created and retired by feature code, never by a user, and excluded from every configuration surface. General mechanism — see constraint #27 and `src/lib/fields/system.ts`. Presence control is its first consumer. |
 | `is_active`         | Soft delete                                                                        |
@@ -81,10 +83,10 @@ Card photos support two capture sources and an interactive crop, in both edit + 
 3. Either source routes through `ImageCropDialog` (`react-easy-crop`), which returns a source-pixel `cropRect`.
 4. `PhotoUploader` runs `optimizeImage(file, CARD_PHOTO_PROFILE, { cropRect })` (canvas resize → max 3000×4000px, WebP @ 0.82, ≤ 2.5 MB, EXIF stripped; an explicit `cropRect` overrides the profile's centre-crop). Profile in `src/lib/images/profiles.ts`.
 5. `requestPhotoUploadUrlAction` returns a 60-second presigned PUT and a `<tenantId>/cards/<owner>/<random>.webp` key.
-6. Browser PUTs the optimized blob directly to R2/MinIO.
+6. Browser PUTs the optimized blob directly to the bucket (driver chosen by `STORAGE_DRIVER`; which one each environment uses is in `docs/ENVIRONMENTS.md`).
 7. `confirmPhotoUploadAction` HEADs the object, validates size + content-type, and returns the signed read URL.
 8. `PhotoInput` stores the **object key** in form state; the parent persists it via the standard card update.
-9. On render (server component), `signCardPhotos` / `buildPhotoReadUrlMap` mints fresh 15-minute signed URLs before passing to client renderers.
+9. On the card edit page only, `buildPhotoReadUrlMap` mints a 15-minute signed URL for `PhotoInput`'s preview (`initialReadUrl`). Every renderer uses the stable route instead (see "Photo display").
 
 ### Photo display
 
@@ -122,7 +124,7 @@ The `PhotoRenderer` lightbox shows a **Descargar** button when the card `code` +
 
 Options live inside `validation_rules.rules` (no dedicated `options` column), as `{ rule: "options", value: string[] }`, and `allowMultiple` beside them. **That is storage, not meaning**: both describe what the field IS, so the wizard edits them in `SelectOptionsEditor` and the «Reglas de validación» section is hidden for a `select` entirely. `FIELD_CONFIGURATION_RULES` names the split; both rules keep their `RULES_BY_FIELD_TYPE` + `VALIDATOR_REGISTRY` entries and are still enforced on submit. ADR `2026-09-08-select-options-are-configuration.md`.
 
-Read them **only** via `getSelectOptions(validationRules)` / `getAllowMultiple(validationRules)` from `@/lib/validation/rules` — never by walking the jsonb inline. The rule names are exported alongside as `SELECT_OPTIONS_RULE` / `ALLOW_MULTIPLE_RULE` and are what `RULES_BY_FIELD_TYPE.select` and the `VALIDATOR_REGISTRY` keys both derive from, so the wizard that writes the options and every layer that reads them cannot desync. Consumers: `SelectInput` (card form), `FieldFilterBuilder` (card list + history filters), `validateAllowMultiple`, `SelectOptionsEditor`. See `modules/validations.md`.
+Read them **only** via `getSelectOptions(validationRules)` / `getAllowMultiple(validationRules)` from `@/lib/validation/rules` — never by walking the jsonb inline. The rule names are exported alongside as `SELECT_OPTIONS_RULE` / `ALLOW_MULTIPLE_RULE` and are what `RULES_BY_FIELD_TYPE.select` and the `VALIDATOR_REGISTRY` keys both derive from, so the wizard that writes the options and every layer that reads them cannot desync. Consumers (grep `getSelectOptions` / `getAllowMultiple` for the current list): `SelectInput` (card form), `FieldFilterBuilder` (card list + history filters), `validateOptions` / `validateAllowMultiple`, `FieldEditor` (which passes the options to `SelectOptionsEditor` as props), `ReviewStep`, `FieldList` and the card-type detail page. See `modules/validations.md`.
 
 ⚠️ An inline read that misses returns `[]`, not an error — the failure surfaces as a silently empty dropdown, which is exactly how this went unnoticed in two layers at once.
 
@@ -136,11 +138,9 @@ An option may contain **any** character, commas included. The previous editor wa
 
 ### Shared fields across card types
 
-`getCommonFieldDefinitions(cardTypeIds: string[])` (in `src/lib/dal/common-fields.ts`) returns fields whose `name + fieldType` pair appears in **all** given card types. Photo fields are excluded. Used by:
+`getCommonFieldDefinitions(cardTypeIds: string[])` (in `src/lib/dal/common-fields.ts`) returns fields whose `name + fieldType` pair appears in **all** given card types. Photo fields are excluded. Its one caller is `getCommonFieldDefinitionsAction` (`src/lib/actions/action-history.ts`), which feeds the field-filter builders of the card list (`CardList.tsx`) and of history (`HistoryFieldFilters.tsx`).
 
-- Column selection on multi-card-type table views.
-- Cross-card-type search filters and history field filters.
-- Summary field configuration in dashboard settings.
+Column merging on multi-card-type tables is a different mechanism: `mergeFieldColumns` (`src/components/cards/mergeFieldColumns.ts`), client-side, no database.
 
 ## Extension points
 
