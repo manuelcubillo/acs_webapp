@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { scanValidations, fieldDefinitions } from "@/lib/db/schema";
 import { SCAN_RULE_META } from "@/lib/validation/scan-rules";
 import { NotFoundError, ValidationError } from "./errors";
+import { assertCardTypeInTenant, cardTypeInTenant } from "./tenant-scope";
 import type {
   ScanValidation,
   ScanValidationWithField,
@@ -49,18 +50,24 @@ function assertRuleCompatible(rule: string, fieldType: FieldType): void {
  * Create a new scan validation rule for a card type.
  *
  * Validates:
- *   1. The target field belongs to the same card type.
- *   2. The rule is compatible with the field type.
- *   3. The value has the correct shape for the rule.
+ *   1. The card type belongs to the caller's tenant.
+ *   2. The target field belongs to the same card type.
+ *   3. The rule is compatible with the field type.
+ *   4. The value has the correct shape for the rule.
  *
  * @param cardTypeId - Card type UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - Scan validation data.
  * @returns The created scan validation enriched with field info.
+ * @throws {NotFoundError} If the card type does not exist within the tenant.
  */
 export async function createScanValidation(
   cardTypeId: string,
+  tenantId: string,
   input: CreateScanValidationInput,
 ): Promise<ScanValidationWithField> {
+  await assertCardTypeInTenant(cardTypeId, tenantId);
+
   // Validate field belongs to this card type
   const [field] = await db
     .select()
@@ -115,18 +122,26 @@ export async function createScanValidation(
 /**
  * Update an existing scan validation.
  *
- * @param id    - Scan validation UUID.
- * @param input - Fields to update.
+ * @param id       - Scan validation UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @param input    - Fields to update.
  * @returns The updated scan validation enriched with field info.
+ * @throws {NotFoundError} If the scan validation does not exist within the tenant.
  */
 export async function updateScanValidation(
   id: string,
+  tenantId: string,
   input: UpdateScanValidationInput,
 ): Promise<ScanValidationWithField> {
+  const inTenant = and(
+    eq(scanValidations.id, id),
+    cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+  );
+
   const [existing] = await db
     .select()
     .from(scanValidations)
-    .where(eq(scanValidations.id, id))
+    .where(inTenant)
     .limit(1);
 
   if (!existing) throw new NotFoundError("ScanValidation", id);
@@ -153,7 +168,7 @@ export async function updateScanValidation(
       ...(input.isActive !== undefined && { isActive: input.isActive }),
       updatedAt: new Date(),
     })
-    .where(eq(scanValidations.id, id))
+    .where(inTenant)
     .returning();
 
   const [field] = await db
@@ -174,13 +189,23 @@ export async function updateScanValidation(
 /**
  * Deactivate a scan validation (soft delete).
  *
- * @param id - Scan validation UUID.
+ * @param id       - Scan validation UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @throws {NotFoundError} If the scan validation does not exist within the tenant.
  */
-export async function deactivateScanValidation(id: string): Promise<void> {
+export async function deactivateScanValidation(
+  id: string,
+  tenantId: string,
+): Promise<void> {
+  const inTenant = and(
+    eq(scanValidations.id, id),
+    cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+  );
+
   const [existing] = await db
     .select({ id: scanValidations.id })
     .from(scanValidations)
-    .where(eq(scanValidations.id, id))
+    .where(inTenant)
     .limit(1);
 
   if (!existing) throw new NotFoundError("ScanValidation", id);
@@ -188,19 +213,26 @@ export async function deactivateScanValidation(id: string): Promise<void> {
   await db
     .update(scanValidations)
     .set({ isActive: false, updatedAt: new Date() })
-    .where(eq(scanValidations.id, id));
+    .where(inTenant);
 }
 
 /**
  * Reorder scan validations for a card type.
  *
+ * Ids that are not rules of `cardTypeId` are skipped.
+ *
  * @param cardTypeId - Card type UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
  * @param orderedIds - Scan validation IDs in the desired new order.
+ * @throws {NotFoundError} If the card type does not exist within the tenant.
  */
 export async function reorderScanValidations(
   cardTypeId: string,
+  tenantId: string,
   orderedIds: string[],
 ): Promise<void> {
+  await assertCardTypeInTenant(cardTypeId, tenantId);
+
   // NOTE: neon-http does not support interactive transactions (db.transaction).
   // Updates are performed sequentially — acceptable for a low-frequency
   // admin reorder operation.
@@ -212,6 +244,7 @@ export async function reorderScanValidations(
         and(
           eq(scanValidations.id, orderedIds[i]),
           eq(scanValidations.cardTypeId, cardTypeId),
+          cardTypeInTenant(scanValidations.cardTypeId, tenantId),
         ),
       );
   }
@@ -222,10 +255,13 @@ export async function reorderScanValidations(
  * Ordered by position ascending.
  *
  * @param cardTypeId - Card type UUID.
- * @returns Active scan validations with field metadata.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @returns Active scan validations with field metadata; empty when the card
+ *   type belongs to another tenant.
  */
 export async function getScanValidationsByCardType(
   cardTypeId: string,
+  tenantId: string,
 ): Promise<ScanValidationWithField[]> {
   return db
     .select({
@@ -254,6 +290,7 @@ export async function getScanValidationsByCardType(
       and(
         eq(scanValidations.cardTypeId, cardTypeId),
         eq(scanValidations.isActive, true),
+        cardTypeInTenant(scanValidations.cardTypeId, tenantId),
       ),
     )
     .orderBy(asc(scanValidations.position));

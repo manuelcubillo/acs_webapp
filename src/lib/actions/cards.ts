@@ -162,7 +162,7 @@ export async function getCardByCodeAction(
 
     // Run scan validations (never throws — informational only). Validated on
     // the raw card: the rules read typed values, never photo keys.
-    const svRules = await getScanValidationsByCardType(card.cardTypeId);
+    const svRules = await getScanValidationsByCardType(card.cardTypeId, tenantId);
     const scanResult = validateScan(card.fields, svRules);
 
     // Both callers are client components that address photos through the
@@ -200,7 +200,7 @@ export async function executeScanWithAutoActionsAction(
     const card = await getCardByCode(code, tenantId);
 
     // 2. Run initial scan validations (pure — never throws)
-    const svRules = await getScanValidationsByCardType(card.cardTypeId);
+    const svRules = await getScanValidationsByCardType(card.cardTypeId, tenantId);
     const baseScanResult = validateScan(card.fields, svRules);
 
     // 3. Log the scan entry (log_type = "scan"). ALWAYS — an operational scan is
@@ -462,7 +462,7 @@ export async function resumeAutoActionsAction(
     }
 
     // 3. Run current validations for final state tracking
-    const svRules = await getScanValidationsByCardType(card.cardTypeId);
+    const svRules = await getScanValidationsByCardType(card.cardTypeId, tenantId);
     const initialScanResult = validateScan(card.fields, svRules);
 
     const autoActions: AutoActionResult[] = [];
@@ -619,7 +619,7 @@ export async function validateBeforeActionAction(
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
     const card = await getCardById(cardId, tenantId);
-    const svRules = await getScanValidationsByCardType(card.cardTypeId);
+    const svRules = await getScanValidationsByCardType(card.cardTypeId, tenantId);
     const scanResult = validateScan(card.fields, svRules);
 
     // Lifecycle gate so the client can pre-empt a denied/blocked action or open

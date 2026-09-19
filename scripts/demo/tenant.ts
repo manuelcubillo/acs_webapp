@@ -367,7 +367,7 @@ async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
   for (const validation of spec.validations) {
     const field = requireField(ctx, validation.field);
     if (validationKeys.has(`${field.id}:${validation.rule}`)) continue;
-    await createScanValidation(cardTypeId, {
+    await createScanValidation(cardTypeId, TENANT_ID, {
       fieldDefinitionId: field.id,
       rule: validation.rule,
       value: validation.value,
