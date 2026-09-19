@@ -101,8 +101,8 @@ export async function getSummaryFieldsForCardTypeAction(
   cardTypeId: string,
 ): Promise<ActionResult<CardTypeSummaryField[]>> {
   return actionHandler(async () => {
-    await requireOperator();
-    return getSummaryFieldsForCardType(cardTypeId);
+    const { tenantId } = await requireOperator();
+    return getSummaryFieldsForCardType(cardTypeId, tenantId);
   });
 }
 
