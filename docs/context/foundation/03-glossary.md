@@ -1,71 +1,59 @@
 # 03 · Glossary
 
-**Last updated**: 2026-08-24
-
-Domain-specific terminology used consistently across code, docs, and UI.
+**Last verified**: 2026-09-18 @ cc8e85a
 
 ## Entities
 
-**Tenant** — An organization (typically a residential community) that owns its own card types, cards, members, and configuration. Tenants are isolated at the data layer by `tenant_id`.
+**Tenant** — an organization owning card types, cards, members and settings; isolated by `tenant_id`.
 
 **Member** — A user associated with a tenant, carrying a `role` (`operator`, `admin`, `master`). Users can belong to multiple tenants via `tenant_members`.
 
-**CardType** — A template that defines the shape of a family of cards: its fields, actions, scan validations, and summary configuration. Created via the 5-step wizard. Always belongs to one tenant.
+**CardType** — template for a family of cards: fields, actions, scan validations, feed and grid configuration, optional design links. Built in the 5-step wizard. Belongs to one tenant.
 
-**Card** — An instance of a CardType. Has a client-facing `code` (unique per tenant), a `status`, and a set of `FieldValue` rows keyed to the CardType's `FieldDefinition` rows.
+**Card** — an instance of a CardType: client-facing `code` (unique per tenant), a `status`, one `FieldValue` per `FieldDefinition`.
 
-**FieldDefinition** — A field declaration on a CardType: name, label, type (`text | number | boolean | date | photo | select`), required flag, position, and validation rules. Never hard-deleted. Field type cannot change once values exist.
+**FieldDefinition** — a field on a CardType: `name`, `label`, `field_type`, required flag, position, `validation_rules`. Never hard-deleted; `field_type` is frozen once values exist.
 
-**FieldValue** — A single field on a single Card. Stored with a type-specific column (`value_text`, `value_number`, etc.).
+**FieldValue** — one field of one card, in the typed column for its type.
 
-**ActionDefinition** — A named action attached to a CardType. Has `action_type` (`increment | decrement | check | uncheck | toggle`) and a `target_field_definition_id` pointing to the field it mutates. `config` jsonb holds per-type params (e.g. `{ amount }` for increment).
+**ActionDefinition** — a named action on a CardType: `action_type`, `target_field_definition_id`, `config` (`{ amount }` for increment / decrement, default 1), `is_auto_execute`, `is_operator_visible`.
 
-**ActionLog** — A single row in the unified `action_logs` table. `log_type` is `scan` or `action`. Scans log the raw scan event; action rows log an execution with `before_value` / `after_value` in metadata.
+**ActionLog** — a row of `action_logs`; `log_type` is `scan`, `action`, `lifecycle` or `card_edit`. Action rows carry `before_value` / `after_value` in `metadata`.
 
-**ScanValidation** — A rule attached to a CardType, evaluated against a Card's current state at scan time. Per-field, typed, with severity (`error` | `warning`). **Never blocks** action execution — informational only.
+**ScanValidation** — a per-field rule on a CardType, evaluated against the card's current values at scan time; severity `error` | `warning`. Informational (constraint #9).
 
-## Flows and concepts
+**CardSnapshot** — immutable copy of a card's field state; each log row points at the one it observed (`01-architecture.md` §5).
 
-**Operational scan** — A scan that is logged, triggers auto-actions, and appears in the activity feed. Entry points: scan page, external reader keystroke on a scan-enabled page.
+## Flows
 
-**Informational consultation** — A read-only card lookup. Not logged, does not trigger auto-actions, does not appear in the feed. Entry points: direct navigation, card list click, search bar.
+**Operational scan** — logged, runs auto-actions, appears in the feed. Entry: the dashboard search bar, by typed code or HID reader.
 
-**Auto-action** — An action attached to a CardType flagged to run automatically on every operational scan. Auto-actions execute **sequentially, stopping on first failure**.
+**Informational consultation** — read-only lookup; not logged, no auto-actions, not in the feed. Entry: `/cards/[code]` by any route, including the `/cards/scan` page.
 
-**Override flow** — When an auto-action fails during an operational scan, if the tenant has `allow_override_on_error = true` a modal appears and the operator can explicitly continue the action despite the error. Controlled per-tenant in settings.
+**Auto-action** — an action with `is_auto_execute`, run on every operational scan; sequential, stops at the first failure.
 
-**Override confirmation** — The explicit operator acknowledgement inside the override flow. Logged distinctly so audits can identify overridden executions.
+**Override flow** — with `dashboard_settings.allow_override_on_error = true`, an error-level failure pauses the run and a modal lets the operator continue explicitly; the decision is logged as `operator_override` in `metadata`.
 
-**Summary field** — A field flagged (per card type, via `card_type_summary_fields`) to be shown in compact representations: activity feed rows, card list tables, table column defaults.
+**Summary field** — a field chosen per card type (`card_type_summary_fields`) for the feed row and the card list's default columns.
 
-**Activity feed** — The unified, time-ordered view of operational scans and action executions for a tenant. Backed by `getActivityFeed` with `tenant_id` denormalized on `action_logs` for single-table reads.
+**Activity feed** — time-ordered `scan` and `action` rows of the tenant, read through `getActivityFeed`.
 
-**Scan mode** — Tenant-level setting controlling input methods: `camera`, `external_reader`, or `both`. Affects the `/cards/scan` page and operator dashboards.
+**Scan mode** — tenant setting `camera` | `external_reader` | `both`; drives the `/cards/scan` page.
 
-**Presence control** — Per-CardType feature answering "who is inside the facility right now?". A designated boolean field (`card_types.presence_field_definition_id`) is flipped by an auto-executed toggle action on every operational scan. Enabled by a single checkbox in the wizard; everything it needs is provisioned server-side. Read at `/presence` ("Recinto"). Presence is **state**, not events — `action_logs` cannot answer it, because a scan row has no direction. See ADR `2026-08-24-presence-control.md`.
+**Presence control** — per-CardType feature answering "who is inside now?": a designated boolean (`card_types.presence_field_definition_id`) flipped by an auto-executed toggle. One wizard checkbox; provisioned server-side; read at `/presence` ("Recinto"). State, not events.
 
-**Toggle action** — An `action_type` that flips a boolean field: `!(current ?? false)`. A missing value counts as `false`, so the first execution yields `true`. General-purpose — available to any boolean field on any card type, not presence-only. Renders as a switch, not a button.
+**Toggle action** — `action_type` that flips a boolean: `!(current ?? false)`. Any boolean field. Renders as a `Switch`.
 
-**System field / System action** — A `field_definition` or `action_definition` with `is_system = true`: provisioned and retired by server-side feature code, invisible in every configuration surface, never hard-deleted. Constraint #27.
+**System field / action** — `is_system = true`: provisioned and retired by feature code, hidden from every configuration surface, never hard-deleted (constraint #27).
 
-**Operator-visible action** — An action with `is_operator_visible = true`, meaning it renders as a control on the card detail and the dashboard's active-card panel. Independent of `is_auto_execute` ("runs on operational scan") since 2026-08-24; all four combinations are meaningful.
+**Operator-visible action** — `is_operator_visible = true`: a control on the card detail and the dashboard panel. Independent of `is_auto_execute`.
 
-**Common field definitions** — Fields shared across multiple card types by name+type. Computed by `getCommonFieldDefinitions(tenantId, cardTypeIds[])`. Used for cross-card-type filtering and column selection.
+**Common field definitions** — fields sharing `name` + `field_type` across the given card types: `getCommonFieldDefinitions` (`src/lib/dal/common-fields.ts`), photo fields excluded. Cross-type filtering and column selection.
 
 ## Roles
 
-**Operator** — Day-to-day user. Can scan, view cards, execute actions.
-
-**Admin** — Operator + Card CRUD + member management.
-
-**Master** — Admin + CardType definition + tenant settings (scan mode, dashboard settings, override policy).
+**Operator** — scan, view, execute actions. **Admin** — + card CRUD, member management. **Master** — + card types, dashboard and tenant settings, override policy.
 
 ## Technical terms
 
-**Server Action** — Next.js server-side function called from a client component. All mutations in this project go through Server Actions, wrapped by `actionHandler`.
-
-**DAL** — Data Access Layer. All DB reads/writes live in `src/lib/dal/<domain>.ts`. DAL functions accept `tenantId` explicitly and throw typed errors.
-
-**actionHandler** — Wrapper in `src/lib/api/response.ts` that catches DAL errors and produces a uniform `{ success, data?, error?, code?, fieldErrors? }` shape for Server Actions.
-
-**Lazy DB Proxy** — The object exported from `src/lib/db/index.ts`. Proxies property access to a real Drizzle instance created on first use. Prevents build-time database connections.
+**Server Action** — server function called from a client component; all mutations, wrapped by `actionHandler`. **DAL** — `src/lib/dal/<domain>.ts`; accepts `tenantId`, throws typed errors. **actionHandler** — `src/lib/api/response.ts`; normalises errors into `{ success, data?, error?, code?, fieldErrors? }`. **Lazy DB proxy** — `src/lib/db/index.ts`; connects on first use, never at build.

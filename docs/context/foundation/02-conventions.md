@@ -1,135 +1,74 @@
 # 02 · Conventions
 
-**Last updated**: 2026-06-06
+**Last verified**: 2026-09-18 @ cc8e85a
 
 ## Code style
 
-- All code comments and JSDoc in **English**.
-- One component / one function per file when reasonable.
-- `@/` alias maps to `src/`.
-- Barrel exports in `src/lib/api/index.ts` and `src/lib/dal/index.ts`. New DAL / API helpers must be re-exported.
-- Shared components (used by 2+ domains) go in `src/components/shared/`.
+- Comments and JSDoc in English. One component / one significant function per file. When logic is non-obvious, a short JSDoc says **why**.
+- `@/` → `src/`. Barrel exports in `src/lib/api/index.ts` and `src/lib/dal/index.ts`; a new public DAL / API helper is re-exported there.
+- Shared components (2+ domains) in `src/components/shared/`; shadcn primitives in `src/components/ui/`; theme and brand providers in `src/components/providers/`.
 
 ## Server / client boundary
 
-Heavy pages use a two-file pattern:
+`page.tsx`: async server component, guard + data fetch, `export const dynamic = "force-dynamic"`. `<Name>Client.tsx`: client component, UI state. Auth checks and DB access never reach the client.
 
-- `page.tsx` — **server component**, `async`, does auth + data fetch. `export const dynamic = "force-dynamic"`.
-- `<Name>Client.tsx` — **client component**, handles UI state and interactions.
-
-This keeps auth checks and DB access off the client and keeps data-fetching co-located with the route.
-
-## List view state lives in the URL
-
-A filterable list page keeps its complete view — filters, view mode, page — in the query string, not in client state alone. The server page parses it and renders **that** result set (one query, no corrective refetch), and the client component publishes every change back with `history.replaceState` (no router navigation: the rows on screen were just fetched). This is what makes a filtered list shareable, reloadable, and restorable after opening a row.
-
-Each such surface owns a dependency-free `parse…Params` / `build…Query` / `sanitize…Query` module, built on the shared readers in `src/lib/navigation/query-codec.ts`. Parsing is deliberately lenient — it reads a URL anyone can type, so an unusable value is dropped rather than thrown at the Zod boundary, where it would surface as a silently empty list. `sanitize` is the parse-then-build round trip, and the only way a query received from another page (a `?cq=` / `?hq=` return blob) may be turned into an href.
-
-Implemented by `/history` and `/cards` — see `modules/history.md`, `modules/cards.md` and ADR `2026-08-02-card-list-url-state-and-return.md`.
-
-⚠️ Scroll offsets are the exception: they stay in `sessionStorage`, one-shot and keyed by the query they were taken under. And they are never `window.scrollY` — `DashboardShell` scrolls an inner `<main data-slot="page-scroll">`, so a dashboard page's offset comes from `readPageScroll` / `restorePageScroll` in `src/lib/navigation/return-scroll.ts`.
+List pages keep their whole view (filters, mode, page) in the URL; the server renders that result set and the client publishes changes with `history.replaceState`. Scroll offsets are the exception (`sessionStorage`, through `src/lib/navigation/return-scroll.ts`, because `DashboardShell` scrolls an inner `<main data-slot="page-scroll">`). Codec: `src/lib/navigation/query-codec.ts`. Details in `modules/cards.md`, `modules/history.md`, ADR `2026-08-02-card-list-url-state-and-return.md`.
 
 ## Server Actions
 
-All frontend-facing mutations go through Server Actions wrapped by `actionHandler<T>`. Error mapping:
+Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (`src/lib/api/response.ts`). Zod parses at the boundary, before the DAL. Result: `{ success, data?, error?, code?, fieldErrors? }`.
 
-| Error                | Result shape                                                  |
-| -------------------- | ------------------------------------------------------------- |
-| `ZodError`           | `{ success: false, fieldErrors: Record<path, string[]> }`     |
-| `NotFoundError`      | `{ error, code: "NOT_FOUND" }`                                |
-| `DuplicateCodeError` | `{ error, code: "DUPLICATE_CODE" }`                           |
-| `ValidationError`    | `{ error, code: "VALIDATION_ERROR" }`                         |
-| `AuthenticationError`| `{ error, code: "UNAUTHENTICATED" }`                          |
-| `AuthorizationError` | `{ error, code: "UNAUTHORIZED" }`                             |
-| unknown              | `{ error: "An unexpected error occurred", code: "INTERNAL_ERROR" }` |
+| Thrown | `code` |
+| --- | --- |
+| `ZodError` | `VALIDATION_ERROR` + `fieldErrors: Record<path, string[]>` |
+| `NotFoundError` | `NOT_FOUND` |
+| `DuplicateCodeError` | `DUPLICATE_CODE` |
+| `ValidationError` | `VALIDATION_ERROR` |
+| `ForbiddenOperationError` | `FORBIDDEN_OPERATION` |
+| `AuthenticationError` / `AuthorizationError` | `UNAUTHENTICATED` / `UNAUTHORIZED` |
+| anything else | `INTERNAL_ERROR`, message `"An unexpected error occurred"` |
 
-Zod validation happens at the Server Action boundary, before calling the DAL.
+## DAL
 
-## DAL layer
-
-- Every DAL function accepts `tenantId` explicitly as a parameter. Never reads it from a global.
-- DAL functions throw typed errors (`NotFoundError`, `DuplicateCodeError`, `ValidationError`, `ForbiddenOperationError`). Never return null for an error condition.
-- Soft-delete filters (`isActive = true`) are applied by default. Include-inactive variants are opt-in.
+- Every DAL function accepts `tenantId` explicitly. Never from a global.
+- Typed errors from `src/lib/dal/errors.ts` (`NotFoundError`, `ValidationError`, `ForbiddenOperationError`, `DuplicateCodeError`); never `null` for an error condition.
+- Soft-delete filters (`is_active = true`, `notArchived`) apply by default; include-inactive variants are opt-in.
 
 ## Auth invariants
 
-- `tenant_id` is **always** extracted from the Better Auth session via `getCurrentTenant()`. Never from client input, URL, or headers (except for the external API — see `TODO: API_AUTH`).
-- Role guards (`requireOperator`, `requireAdmin`, `requireMaster`) throw on failure; call sites do not check the return value.
-- UUIDs are never exposed to the client as identifiers for cards. The public identifier is `code`, unique per `(tenant_id, code)`.
+- `tenantId` comes from the guard's `AuthContext` (`requireOperator` / `requireAdmin` / `requireMaster`), which reads the Better Auth session and re-checks membership. Never from client input, URL or headers, except the external API (`getTenantFromHeader`, `TODO: API_AUTH`).
+- Guards throw; call sites do not check a return value.
+- Card UUIDs are never exposed to the client; the public identifier is `code`, unique per `(tenant_id, code)`.
 
 ## Field value storage
 
-Field values are stored in type-specific columns:
+| Field type | Column |
+| --- | --- |
+| `text` | `value_text` |
+| `number` | `value_number` |
+| `boolean` | `value_boolean` |
+| `date` | `value_date` |
+| `photo` | `value_text`: the storage **object key**, never a URL |
+| `select` | `value_text` for one option, `value_json` (`string[]`) for several |
 
-| Field type | Column          |
-| ---------- | --------------- |
-| `text`     | `value_text`    |
-| `number`   | `value_number`  |
-| `boolean`  | `value_boolean` |
-| `date`     | `value_date`    |
-| `photo`    | `value_text` (URL)  |
-| `select`   | `value_text` (single string; multi-select is not implemented) |
+Write with `mapValueToColumn(fieldType, value)`, read with `extractValue(row, fieldType)`. Never touch the typed columns directly.
 
-Use `mapValueToColumn(fieldType, value)` when writing and `extractValue(fieldType, row)` when reading. Do not access the typed columns directly.
+`useCardForm` validates when `validate()` is called: on submit, not on blur; a field's error clears on `setValue`. The card-type wizard's edit mode maps DB ids onto `tempId` (`modules/card-types.md`).
 
-## Form validation timing
+## Texts
 
-`useCardForm.validate()` runs **on submit only**. Per-field errors clear on `setValue`. Do not validate on blur — it creates noisy UX in this domain.
+User-facing strings live in constants or message objects (`TEXT.X`), never inline in JSX. i18n itself is not implemented.
 
-## Edit mode tempId convention (CardType wizard)
+## UI primitives and colour
 
-When loading a CardType into edit mode, the wizard maps DB UUIDs to `tempId` fields so the diffing logic treats them as "existing":
+Rules are constraints #16–#20. How to apply them:
 
-```ts
-// Fields
-fieldDrafts[i].tempId = field.id;
-fieldDrafts[i].id     = field.id;
+- Primitives from `@/components/ui/*`; add with `pnpm dlx shadcn@latest add <name>`.
+- Class strings via `cn()` from `@/lib/utils`; `clsx` / `tailwind-merge` are imported nowhere else. `cva` for variants.
+- Colour: Tailwind utilities (`bg-primary`, `text-muted-foreground`, `border-state-warning-border`) or `var(--state-denied-icon)`, `var(--surface-2)`. Missing token → add it to Layer 2 in `src/app/globals.css` first. Every state = colour + icon + label.
+- `.dark` overrides the semantic layer; `[data-brand]` rewrites `--brand-*`, which `--primary`, `--accent` and `--ring` follow. Components never branch on theme or brand.
+- Inline `style={{…}}` only for dynamic values with no token (Konva positions, computed transforms).
 
-// Actions
-actionDrafts[i].targetFieldTempId = action.targetFieldDefinitionId;
+## Forbidden
 
-// Scan validations
-scanValidationDrafts[i].fieldTempId = sv.fieldDefinitionId;
-```
-
-New items created in the wizard get a generated `tempId` without a DB `id`.
-
-## Texts and i18n readiness
-
-All user-facing strings are declared in constants or message objects, prepared for i18n. i18n itself is not implemented — but never inline strings in JSX where a key in a constant would do.
-
-## Comments on non-obvious logic
-
-When a function has non-obvious reasoning (tempId mapping, auto-action sequencing, scan-validation re-evaluation), add a short JSDoc block explaining **why**, not just **what**. The code tells the what.
-
-## UI primitives + tokens
-
-- Every interactive primitive (button, input, dialog, badge, card, alert, tabs, separator, label, …) is imported from `@/components/ui/*`. Do NOT hand-roll a primitive that shadcn already provides — see ADR `2026-06-06-adopt-shadcn-ui.md`.
-- Add new primitives via `pnpm dlx shadcn@latest add <name>`. They land in `src/components/ui/`.
-- Compose className strings with `cn()` from `@/lib/utils`. Do not import `clsx` or `tailwind-merge` directly elsewhere.
-- Use `cva` (`class-variance-authority`) for variant typing on new components that mirror shadcn's pattern.
-
-## Color usage
-
-Source of truth: ADR `2026-06-06-design-system-tokens.md`. Three layers — primitives → semantic → density.
-
-- **Components consume Layer 2 only.** Tailwind utilities: `bg-primary`, `text-foreground`, `border-state-warning-border`, `text-muted-foreground`, etc. CSS vars: `var(--state-denied-icon)`, `var(--surface-2)`. Never reference a Layer 1 primitive (`--indigo-600`, `--red-50`) inside a component.
-- **Never hardcode.** No `#hex`, no `oklch(...)` literals in components or in CSS class bodies. If you need a color that does not have a semantic token, propose adding one to Layer 2 first.
-- **Reserved state semantics.** `--state-granted` (green) / `--state-denied` (red) / `--state-warning` (amber) / `--state-override` (orange) / `--state-info` (slate). These are RESERVED for scan / action / validation outcomes only. They are NEVER used decoratively. The brand accent (`--primary`) is always blue-violet (one of indigo / cobalt / violet) and MUST NOT take a state hue.
-- **Every state communicates via color + icon + label.** Color alone is never sufficient — colorblind users must be able to read the state.
-- **Inline `style={{...}}` is deprecated** for color and layout. Use Tailwind utilities. Inline `style` survives only for one-off dynamic values that have no token (e.g. computed transforms, Konva positions).
-- **Dark mode is automatic** — every semantic token has a `.dark` value. Components never branch on theme.
-- **Brand swap is automatic** — `data-brand` on `<html>` rewrites the `--brand-*` namespace; semantic tokens that reference `--brand-*` (`--primary`, `--ring`, `--accent`) update without component edits.
-- **Legacy `--color-*` variables are deprecated.** They still resolve for screens not yet migrated, but new code MUST use Layer 2 names.
-
-## Forbidden patterns
-
-- Hard-deleting `field_definitions` (never — only soft delete).
-- Changing `field_type` on a field with existing values (UI blocks this; DAL must also refuse).
-- Reading `tenantId` from headers or request body outside the external API route.
-- Inventing a new auth flow that bypasses the Better Auth session.
-- Adding middleware (`src/middleware.ts`) without coordinating a broader auth-architecture change.
-- Re-implementing a shadcn primitive locally.
-- Using a hardcoded hex / `oklch()` in a component.
-- Using `--state-*` tokens for decorative purposes.
-- Using `--color-*` legacy aliases in new code.
+Hard-deleting `field_definitions`; changing `field_type` with values present; reading `tenantId` from headers or body outside the external API; a new auth flow bypassing the Better Auth session; adding middleware without an ADR; re-implementing a shadcn primitive; `#hex` / `oklch()` in components; `--state-*` used decoratively; `--color-*` in new code.
