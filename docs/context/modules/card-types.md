@@ -75,7 +75,7 @@ Depends on `field_definitions`, `action_definitions`, `scan_validations` (owned 
 - **New wizard step** → add `steps/<new>Step.tsx`, extend `useCardTypeWizard` state machine, add indicator position, extend submit pipeline.
 - **New CardType-level setting** → add column to `card_types`, extend `BasicInfoStep` (and `BasicInfo` in `useCardTypeWizard`), extend DAL and Server Actions. Presence control is the worked example end to end.
 - **Lifecycle transition** → do NOT add it to `updateCardType`; extend `src/lib/server/lifecycle/card-types.ts` so validation, cascade and audit stay in one place.
-- **New validation at submit** → extend `useCardTypeWizard.validate()` (draft-level) and the corresponding DAL function (persistence-level).
+- **New validation at submit** → there is no draft-level validator: step gating is the inline `canAdvance` expression in `src/hooks/useCardTypeWizard.ts`, which checks only `basicInfo.name`. Add the check there (draft-level) and in the corresponding DAL function (persistence-level).
 
 ## Module interactions
 

@@ -10,7 +10,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 - `src/lib/auth.ts` — Better Auth server config.
 - `src/lib/auth-client.ts` — Better Auth browser client.
-- `src/lib/api/auth.ts` — `getCurrentTenant`, `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only).
+- `src/lib/api/auth.ts` — `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only).
 - `src/lib/dal/tenants.ts` — Tenant CRUD, scan mode, override setting.
 - `src/lib/auth/role-hierarchy.ts` — `ROLE_ORDER`, `canManage`, `canAssignRole` helpers (single source of truth for permission checks).
 - `src/lib/email/send.ts` — Shared Resend client + `sendInvitationEmail`. All delivery goes through `deliverEmail`, which logs the message and its action link instead of sending when `RESEND_APIKEY` is empty — the case in every environment except Vercel. To follow an invitation or reset flow locally, read the link from the server console.
@@ -70,7 +70,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 1. User submits username + password on `/login`.
 2. `authClient.signIn.username(...)` establishes session (requires `usernameClient()` plugin on both server and client).
-3. Session cookie is read server-side by `getCurrentTenant()` on each subsequent request.
+3. On each subsequent request the role guards (`requireOperator` / `requireAdmin` / `requireMaster`) read the session, take `tenantId` from `session.user.tenantId` and re-verify the `tenant_members` row.
 
 ### Password reset
 

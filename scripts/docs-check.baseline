@@ -2,7 +2,7 @@
 # `docs-check.sh --update-baseline` only lowers entries. Raising one is a deliberate
 # edit, justified in the commit message. Modules not listed are capped at 12288 bytes.
 docs/context/modules/actions.md	24315
-docs/context/modules/auth-tenants.md	16859
+docs/context/modules/auth-tenants.md	16953
 docs/context/modules/card-designs.md	20033
 docs/context/modules/cards.md	34479
 docs/context/modules/dashboard.md	26853
