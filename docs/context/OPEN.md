@@ -129,4 +129,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 - [ ] 2026-09-19 · actions · With the DAL copies deleted by W-31, the strategy context (`src/lib/action-strategies/context.ts`) holds the only remaining unscoped access to `field_values` / `field_definitions`: `getFieldType` and `readField` read a field definition by id alone and `setFieldValue` upserts on `(cardId, fieldDefinitionId)` without checking that the definition belongs to the card's card type or tenant. Safe by caller today — the card is bound by `createActionStrategyContext` and the invitation strategy's field ids are compile-time constants (tenant audit 2026-09-18, §"Invitation strategy writes") — but `pnpm dal:check` scans `src/lib/dal/*.ts` only, so this copy is invisible to the checker and a future strategy taking a field id from data would not be flagged (seen in W-31)
 
+- [ ] 2026-09-19 · cards · Renaming the card variable to `raw` in `src/app/(dashboard)/cards/[code]/page.tsx` makes the `previewLayout` IIFE's own `const raw = previewDesign.layout as unknown` (`:137`) shadow it. Harmless today (the inner binding is read only in the three lines below it) and no lint rule flags it, but the two `raw`s mean unrelated things in one function (seen in W-32)
+
 ## Done
