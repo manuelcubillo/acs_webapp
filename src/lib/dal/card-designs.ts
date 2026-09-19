@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { cardDesigns, cardTypeDesigns, fieldDefinitions } from "@/lib/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
 import { getCardTypeById } from "./card-types";
+import { cardTypeInTenant, assertCardTypeInTenant } from "./tenant-scope";
 import type {
   CardDesign,
   CardDesignRow,
@@ -304,7 +305,12 @@ export async function duplicateCardDesign(
  *
  * Enforces: a card type may have at most one design of each kind.
  *
- * @throws {NotFoundError}   If the design is not found within tenant.
+ * Both ids come from the client, so both are checked against the tenant: the
+ * design by its own `tenant_id`, the card type by `assertCardTypeInTenant`.
+ * Without the second check a master of tenant A could insert a link on tenant
+ * B's card type — a row B can neither see nor unlink.
+ *
+ * @throws {NotFoundError}   If the design or the card type is not found within tenant.
  * @throws {ValidationError} If the card type already has a design of this kind.
  */
 export async function linkDesignToCardType(
@@ -313,12 +319,14 @@ export async function linkDesignToCardType(
   cardTypeId: string,
 ): Promise<CardTypeDesign> {
   const design = await getCardDesignById(tenantId, cardDesignId);
+  await assertCardTypeInTenant(cardTypeId, tenantId);
 
   const [existing] = await db
     .select()
     .from(cardTypeDesigns)
     .where(
       and(
+        eq(cardTypeDesigns.tenantId, tenantId),
         eq(cardTypeDesigns.cardTypeId, cardTypeId),
         eq(cardTypeDesigns.kind, design.kind),
       ),
@@ -371,6 +379,11 @@ export async function unlinkDesignFromCardType(
  *   qr node       → field types: text, number, select
  *   barcode128    → field types: text, number, select
  *
+ * The card type id comes from the client, so the field query is scoped to the
+ * tenant through `card_type_id → card_types.tenant_id`: another tenant's card
+ * type yields no fields and reads exactly like an unknown one — every bound
+ * node is reported missing.
+ *
  * @returns { ok, missingFieldBindings } — IDs of fields that are missing or incompatible.
  */
 export async function validateDesignAgainstCardType(
@@ -386,6 +399,7 @@ export async function validateDesignAgainstCardType(
       .where(
         and(
           eq(fieldDefinitions.cardTypeId, cardTypeId),
+          cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
           eq(fieldDefinitions.isActive, true),
         ),
       ),
