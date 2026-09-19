@@ -9,7 +9,8 @@ This file is read at the start of every session. Keep it short; the real knowled
 1. Read `docs/context/INDEX.md` — it maps task keywords to the modules you need to load.
 2. Read `docs/context/foundation/` once per session (files 00 → 04). Skip if already loaded in this session.
 3. Read only the modules from `docs/context/modules/` that the INDEX identified for this task.
-4. Consult `docs/context/decisions/` only if a module's `Recent changes` section references an ADR relevant to the task.
+4. Run `pnpm docs:check --since`. Before relying on a module, open the files it lists as changed since that module's `Last verified`; a module without `Last verified` is unverified, so treat its claims as leads, not facts.
+5. Consult `docs/context/decisions/` only if a module's `Recent changes` section references an ADR relevant to the task.
 
 If the task doesn't match any row in the INDEX routing table, ask before coding — don't guess.
 
@@ -63,6 +64,6 @@ Full detail in `docs/context/foundation/00-overview.md`.
 - Skip reading the context docs "to save tokens". Read only the modules the INDEX routes to.
 - Modify `docs/context/foundation/` unless a fundamental change occurred (constraint changed, new convention adopted, stack component replaced, new table added).
 - Create a new module file in `docs/context/modules/` without asking first.
-- Edit historical ADRs in `docs/context/decisions/`. Supersede them with a new dated ADR instead.
+- Edit an ADR's earlier text in `docs/context/decisions/`. Supersede it with a new dated ADR, or append a dated `## Phase n` section to its arc; of an earlier ADR only the `Status` line changes.
 - Introduce `src/middleware.ts` or a new auth flow without a preceding ADR.
 - Add shadcn/ui or another component library without a preceding ADR.
