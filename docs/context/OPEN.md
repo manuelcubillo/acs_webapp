@@ -131,4 +131,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 - [ ] 2026-09-19 · cards · Renaming the card variable to `raw` in `src/app/(dashboard)/cards/[code]/page.tsx` makes the `previewLayout` IIFE's own `const raw = previewDesign.layout as unknown` (`:137`) shadow it. Harmless today (the inner binding is read only in the three lines below it) and no lint rule flags it, but the two `raw`s mean unrelated things in one function (seen in W-32)
 
+- [ ] 2026-09-19 · auth-tenants · External API calls made before W-33 leave no trace as such: `GET /api/cards/[code]` writes nothing, and `POST …/execute` writes an `action_logs` row carrying the victim tenant's own `tenant_id` and the caller-supplied `executedBy` from the request body (`src/app/api/cards/[code]/actions/[actionDefinitionId]/execute/route.ts:88`, stored verbatim by `executeAction`, `src/lib/dal/actions.ts:637`), with no channel marker separating it from an operator's execution. Anyone holding a tenant UUID could read every card of that tenant and execute its actions until this packet; production is unchecked (seen in W-33)
+
 ## Done
