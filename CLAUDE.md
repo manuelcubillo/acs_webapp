@@ -25,7 +25,7 @@ Follow `docs/context/UPDATE-PROTOCOL.md` strictly. The protocol is deterministic
 - Card UUIDs are never exposed to the client. The public Card identifier is `code`, unique per `(tenant_id, code)`.
 - Soft delete everywhere. Never hard-delete `field_definitions`, `card_types`, `action_definitions`, `scan_validations`, or `cards`.
 - `field_type` on a field with existing values cannot change. UI blocks; DAL refuses.
-- Scan validations inform but never block actions.
+- Scan validations inform: they never make a scan fail and never make an action fail server-side. An error-level failure halts the auto-action sequence and, with `allow_override_on_error`, pauses it for confirmation (constraint #9).
 - Auto-actions execute sequentially and stop on first failure. If tenant `allow_override_on_error = true`, the confirmation modal flow applies.
 - All code comments and JSDoc in English.
 - No middleware — `src/middleware.ts` does not exist. Auth is page-level via `requireOperator()` / `requireAdmin()` / `requireMaster()` guards.
@@ -36,7 +36,7 @@ Follow `docs/context/UPDATE-PROTOCOL.md` strictly. The protocol is deterministic
 - **Reserved state semantics**: `--state-granted` (green) / `--state-denied` (red) / `--state-warning` (amber) / `--state-override` (orange, distinct from amber) / `--state-info` (slate). RESERVED for scan/action/validation outcomes — NEVER decorative. Brand accent is blue-violet only.
 - **Every state uses color + icon + label** — color alone is insufficient.
 - **Inline `style={{...}}` is deprecated** for color and layout. Use Tailwind utilities + `cn()` from `@/lib/utils`. Files touched after 2026-06-06 must not introduce new inline-style color or layout.
-- **Legacy `--color-*` aliases are deprecated.** New code uses Layer 2 names (`--primary`, `--foreground`, `--border`, …).
+- **Legacy `--color-*` aliases were removed on 2026-06-07.** The `--color-*` names left in `@theme inline` only register Tailwind utilities; reference Layer 2 names (`--primary`, `--foreground`, `--border`, …) or their utilities.
 
 ## Code conventions (full list in `docs/context/foundation/02-conventions.md`)
 
@@ -60,7 +60,7 @@ Full detail in `docs/context/foundation/00-overview.md`.
 
 ## Do not
 
-- Skip reading the context docs "to save tokens". The modules are scoped precisely — typical overhead is ~2.5k tokens per task.
+- Skip reading the context docs "to save tokens". Read only the modules the INDEX routes to.
 - Modify `docs/context/foundation/` unless a fundamental change occurred (constraint changed, new convention adopted, stack component replaced, new table added).
 - Create a new module file in `docs/context/modules/` without asking first.
 - Edit historical ADRs in `docs/context/decisions/`. Supersede them with a new dated ADR instead.
