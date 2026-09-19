@@ -122,7 +122,7 @@ export async function getCardTypeWithFullSchema(
   const cardType = await getCardTypeById(id, tenantId);
 
   const [actionDefinitions, scanValidations] = await Promise.all([
-    getActionsForCardType(id),
+    getActionsForCardType(id, tenantId),
     getScanValidationsByCardType(id, tenantId),
   ]);
 

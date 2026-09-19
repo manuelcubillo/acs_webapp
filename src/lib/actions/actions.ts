@@ -98,8 +98,8 @@ export async function getActionsForCardTypeAction(
   cardTypeId: string,
 ): Promise<ActionResult<ActionDefinitionWithField[]>> {
   return actionHandler(async () => {
-    await requireOperator();
-    return getActionsForCardType(cardTypeId);
+    const { tenantId } = await requireOperator();
+    return getActionsForCardType(cardTypeId, tenantId);
   });
 }
 
@@ -113,9 +113,9 @@ export async function getCompatibleFieldsForActionAction(
   actionType: string,
 ): Promise<ActionResult<FieldDefinition[]>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const parsed = ActionTypeSchema.parse(actionType);
-    return getCompatibleFieldsForAction(cardTypeId, parsed);
+    return getCompatibleFieldsForAction(cardTypeId, tenantId, parsed);
   });
 }
 
@@ -196,9 +196,9 @@ export async function getActionLogsAction(
   input: unknown,
 ): Promise<ActionResult<PaginatedResult<ActionLog>>> {
   return actionHandler(async () => {
-    await requireOperator();
+    const { tenantId } = await requireOperator();
     const data = GetActionLogsSchema.parse(input ?? {});
-    return getActionLogs(cardId, data);
+    return getActionLogs(cardId, tenantId, data);
   });
 }
 
@@ -226,9 +226,9 @@ export async function createActionDefinitionAction(
   input: unknown,
 ): Promise<ActionResult<ActionDefinitionWithField>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const data = CreateActionDefinitionSchema.parse(input);
-    return createActionDefinition(cardTypeId, {
+    return createActionDefinition(cardTypeId, tenantId, {
       name: data.name,
       actionType: data.actionType,
       targetFieldDefinitionId: data.targetFieldDefinitionId,
@@ -250,9 +250,9 @@ export async function updateActionDefinitionAction(
   input: unknown,
 ): Promise<ActionResult<ActionDefinitionWithField>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const data = UpdateActionDefinitionSchema.parse(input);
-    return updateActionDefinition(id, data);
+    return updateActionDefinition(id, tenantId, data);
   });
 }
 
@@ -264,7 +264,7 @@ export async function deactivateActionDefinitionAction(
   id: string,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
-    await requireMaster();
-    await deactivateActionDefinition(id);
+    const { tenantId } = await requireMaster();
+    await deactivateActionDefinition(id, tenantId);
   });
 }

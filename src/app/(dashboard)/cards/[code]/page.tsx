@@ -100,7 +100,7 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
   // Fetch actions, scan validations, dashboard settings, linked designs, and
   // the current user's topbar profile in parallel
   const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds] = await Promise.all([
-    getActionsForCardType(card.cardTypeId).catch(() => []),
+    getActionsForCardType(card.cardTypeId, tenantId).catch(() => []),
     getScanValidationsByCardType(card.cardTypeId, tenantId).catch(() => []),
     getDashboardSettings(tenantId).catch(() => null),
     listDesignsForCardType(tenantId, card.cardTypeId).catch(() => []),

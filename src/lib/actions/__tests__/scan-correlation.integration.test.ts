@@ -39,7 +39,7 @@ beforeAll(async () => {
     isRequired: false,
   });
   // A second auto-action alongside presence, so grouping has more than one.
-  await createActionDefinition(cardType.id, {
+  await createActionDefinition(cardType.id, tenant.id, {
     name: "Contar visita",
     actionType: "increment",
     targetFieldDefinitionId: counter.id,

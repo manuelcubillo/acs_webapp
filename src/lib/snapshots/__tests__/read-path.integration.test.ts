@@ -216,7 +216,7 @@ describe("the feed's two producers agree about a scan row", () => {
       name: "saldo", label: "Saldo", fieldType: "number", isRequired: false,
     });
     // The auto-action every scan triggers: 10 → 9.
-    await createActionDefinition(cardType.id, {
+    await createActionDefinition(cardType.id, tenant.id, {
       name: "Consumir viaje",
       actionType: "decrement",
       targetFieldDefinitionId: saldo.id,

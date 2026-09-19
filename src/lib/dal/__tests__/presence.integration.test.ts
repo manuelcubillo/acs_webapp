@@ -134,7 +134,7 @@ describe("presence", () => {
   });
 
   it("the toggle is operator-visible AND auto-execute — the point of the split", async () => {
-    const actions = await getActionsForCardType(cardType.id);
+    const actions = await getActionsForCardType(cardType.id, tenant.id);
     const presence = actions.find((a) => a.id === presenceActionId)!;
     expect(presence.isAutoExecute).toBe(true);
     expect(presence.isOperatorVisible).toBe(true);

@@ -477,7 +477,7 @@ export async function resumeAutoActionsAction(
       // Fetch the action definition name for logging
       let actionName = `action_${actionId.slice(0, 8)}`;
       try {
-        const allActions = await getActionsForCardType(card.cardTypeId);
+        const allActions = await getActionsForCardType(card.cardTypeId, tenantId);
         const def = allActions.find((a) => a.id === actionId);
         if (def) actionName = def.name;
       } catch {

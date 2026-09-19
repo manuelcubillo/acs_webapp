@@ -339,7 +339,7 @@ async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
 
   for (const action of spec.actions) {
     if (actionNames.has(action.name)) continue;
-    await createActionDefinition(cardTypeId, {
+    await createActionDefinition(cardTypeId, TENANT_ID, {
       name: action.name,
       actionType: action.actionType,
       targetFieldDefinitionId: requireField(
