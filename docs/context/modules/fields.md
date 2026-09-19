@@ -26,10 +26,7 @@ Validation rules per field type are stored here (in `validation_rules` jsonb) bu
 - `src/components/cards/DynamicFieldRenderer.tsx` — `switch(fieldType) → *Renderer`.
 - `src/components/cards/DynamicFieldInput.tsx` — `switch(fieldType) → *Input`.
 - `src/components/cards/renderers/` — `TextRenderer`, `NumberRenderer`, `BooleanRenderer`, `DateRenderer`, `SelectRenderer`.
-- `src/components/shared/PhotoRenderer.tsx` — Photo thumbnail; given the card `code` + `fieldDefinitionId` it derives its own `src` from the stable route, and unless `enlargeable={false}` a click opens a lightbox with a **Descargar** button. In `shared/` since ADR `2026-08-25-active-card-zone-stable-photo-route.md`.
 - `src/components/cards/inputs/` — `TextInput`, `NumberInput`, `BooleanInput`, `DateInput`, `PhotoInput` (wraps `PhotoUploader` with kind `card-photo`, `enableWebcam` + `enableCrop` on), `SelectInput` (options via `getSelectOptions` from `@/lib/validation/rules`).
-- `src/components/shared/WebcamCaptureDialog.tsx` + `src/hooks/useWebcamCapture.ts` — webcam capture in a shadcn `Dialog` (getUserMedia lifecycle, rear-camera preference, multi-camera switch, guaranteed track release; captures a PNG `File`).
-- `src/components/shared/ImageCropDialog.tsx` — `react-easy-crop` crop step (Free / 1:1 / 3:4 presets + zoom); returns a source-pixel `cropRect`. Used by both sources.
 
 ## Data model (relevant subset)
 
@@ -74,51 +71,9 @@ Typed columns: `value_text`, `value_number`, `value_boolean`, `value_date`, `val
 4. Extend the form validation engine in `src/lib/validation/validators.ts` with rules for the new type.
 5. If the type uses a new storage column, extend the schema + `mapValueToColumn` + `extractValue`.
 
-### Photo upload
+### Photos
 
-Card photos support two capture sources and an interactive crop, in both edit + create, via the same shared `PhotoUploader` (`PhotoInput` passes `enableWebcam` + `enableCrop`; other photo kinds keep plain file upload).
-
-1. `PhotoInput` mounts `PhotoUploader` (kind: `card-photo`, owner: card UUID for edit mode, draft UUID for create).
-2. Source is a file pick **or** a webcam still (`WebcamCaptureDialog` / `useWebcamCapture` → a PNG `File`, then the camera stream is released).
-3. Either source routes through `ImageCropDialog` (`react-easy-crop`), which returns a source-pixel `cropRect`.
-4. `PhotoUploader` runs `optimizeImage(file, CARD_PHOTO_PROFILE, { cropRect })` (canvas resize → max 3000×4000px, WebP @ 0.82, ≤ 2.5 MB, EXIF stripped; an explicit `cropRect` overrides the profile's centre-crop). Profile in `src/lib/images/profiles.ts`.
-5. `requestPhotoUploadUrlAction` returns a 60-second presigned PUT and a `<tenantId>/cards/<owner>/<random>.webp` key.
-6. Browser PUTs the optimized blob directly to the bucket (driver chosen by `STORAGE_DRIVER`; which one each environment uses is in `docs/ENVIRONMENTS.md`).
-7. `confirmPhotoUploadAction` HEADs the object, validates size + content-type, and returns the signed read URL.
-8. `PhotoInput` stores the **object key** in form state; the parent persists it via the standard card update.
-9. On the card edit page only, `buildPhotoReadUrlMap` mints a 15-minute signed URL for `PhotoInput`'s preview (`initialReadUrl`). Every renderer uses the stable route instead (see "Photo display").
-
-### Photo display
-
-`PhotoRenderer` has **two addressing modes**. Given `cardCode` +
-`fieldDefinitionId` it builds the `<img src>` itself from
-`cardPhotoRoute(code, { fieldDefinitionId, updatedAt })` — a stable,
-session-authed route that mints the signature per request, so the image cannot
-expire in place, the browser can cache it, and it survives a client-side refetch
-that carries no URL. Without those props it falls back to treating `value` as a
-ready-made URL. In both modes `value` is the presence signal (empty → dash).
-
-Every card surface now uses the route — lists, card detail and `ActiveCardZone`
-alike; only the external API and the card-detail server page (for the design
-preview) still consume signed URLs, and neither goes through this component.
-
-`updatedAt` is the **card's**, threaded from each view through
-`DynamicFieldRenderer`, and serialises to `?v=`. It is what keeps a replaced
-photo from being served out of the browser's cache, which matters because the
-route now caches for days. See ADRs `2026-08-02-card-list-photos-stable-route.md`
-and `2026-09-08-photo-cache-version-token.md`.
-
-The thumbnail's longer side is capped at `--photo-thumbnail-size` (Layer-3 layout-chrome var in `globals.css`, currently `6rem`/96px), consumed as `max-h-[var(--photo-thumbnail-size)] max-w-[var(--photo-thumbnail-size)]`. Aspect ratio is always preserved (no crop, no stretch); `self-start` + `shrink-0` cancel the flex-stretch imposed by the parent `flex flex-col` wrapper in `CardDetailClient.tsx`. Both variants share a `THUMBNAIL_CLASS` constant so they cannot drift.
-
-**The lightbox is opt-out.** By default (`enlargeable`, defaulting to `true`) clicking the thumbnail opens a shadcn `Dialog` with the full-size image (`max-h-[90vh] w-auto object-contain`); the `DialogContent` uses `w-fit` so the surface hugs the image (no black gutter for portrait photos). With `enlargeable={false}` the component renders a bare `<img>` — no handler, no `cursor-pointer`, no `aria-label` — so the click reaches whatever ancestor owns it. Both card list views pass `false`, because their row already navigates to the card detail; card detail keeps the default. See `modules/cards.md` → "Photo rendering in lists".
-
-Thumbnails are `loading="lazy"` + `decoding="async"`. Each one costs a round trip to the photo route (session check + `getCardByCode` + a signature), so a 50-row list would otherwise spend 50 of them to paint the handful of rows on screen. This mitigates rather than removes the N+1 — the browser's prefetch margin is generous — and the batch endpoint noted in ADR `2026-08-02-card-list-photos-stable-route.md` remains the real fix if it ever matters.
-
-`ActiveCardZone` renders its `photo` summary cell through `PhotoRenderer` in route mode, with a `className` override for the panel's two-row sizing — it stopped hand-rolling an `<img>` over a signed URL in ADR `2026-08-25-active-card-zone-stable-photo-route.md`. `ActivityFeedEntryRow` (36px `object-cover` avatar on scan rows) and `HistoryTableRow` (the Resumen column) still build a bare `<img>` from `cardPhotoRoute` rather than mounting `PhotoRenderer`, because the 6rem thumbnail and its lightbox are too heavy for a feed or audit row. All three pass the card's `updatedAt`. See `modules/dashboard.md` and `modules/history.md`.
-
-### Photo download (named by card code)
-
-The `PhotoRenderer` lightbox shows a **Descargar** button when the card `code` + `fieldDefinitionId` are supplied (threaded via `DynamicFieldRenderer`). In practice that means **the card detail page only**: the button lives inside the lightbox, and both list views disable it with `enlargeable={false}`. The href comes from `cardPhotoRoute(code, { fieldDefinitionId, updatedAt, download: true })`, which 302s to a signed URL whose `Content-Disposition` names the file `<code>_<fieldName>_<random>.<ext>`. The **stored object key is unchanged** (still random UUID); the `<random>` in the filename is that key's final segment, so a downloaded file is traceable back to its bucket object, and `<fieldName>` disambiguates multi-photo cards. Route + storage plumbing live in `infrastructure`. ADR `2026-07-19-webcam-capture-and-crop.md`.
+The `photo` type's upload, display and download flows are in `modules/photos.md`.
 
 ### Select options — configuration, not validation
 

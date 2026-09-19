@@ -186,7 +186,7 @@ so the photo advertised "Ampliar foto" and then never enlarged. Consequence: the
 **Descargar** button lives in the lightbox, so it is card-detail-only. Thumbnails
 are also `loading="lazy"`, because each one costs a photo-route round trip
 (session check + `getCardByCode` + signature) and a 50-row page was firing 50 of
-them to paint ~4 visible rows. See `modules/fields.md` → "Photo display".
+them to paint ~4 visible rows. See `modules/photos.md` → "Photo display".
 
 ### Column visibility and hydration
 

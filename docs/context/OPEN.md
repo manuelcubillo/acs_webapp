@@ -102,5 +102,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 - [ ] 2026-09-19 · actions · `docs/context/modules/actions.md:63` says `card_edit` rows are excluded "from `/history` until the A2 read-path change"; A2 landed 2026-08-28 and `/history` lists them (`src/lib/history/log-types.ts:26`, label "Edición") (seen in W-16)
 - [ ] 2026-09-19 · cards · The pruning note at the end of `docs/context/modules/cards.md` Recent changes points to a section "Code allocation"; the section is "Code assignment (manual or automatic)" (seen in W-16)
 - [ ] 2026-09-19 · cards · `docs/context/modules/cards.md` Recent changes, 2026-08-25 entry, reads `` `DashboardView`'"'"'s paused state `` — a shell-quoting artifact where `'s` was meant (seen in W-17)
+- [ ] 2026-09-19 · tooling · `scripts/docs-check.ignore` line 10 exempts `PhotoRenderer` in `docs/context/modules/infrastructure.md`, but W-18 moved that `photo-routes.ts` bullet to `modules/photos.md`: the entry is now dead and `photos.md:18` warns C2 (`PhotoRenderer not found in src/lib/storage/photo-routes.ts`). Re-key the entry to `docs/context/modules/photos.md` (seen in W-18)
+- [ ] 2026-09-19 · fields · The pruning note at the end of `docs/context/modules/fields.md` Recent changes says the `?v=` photo cache token and the `PhotoRenderer` lightbox opt-out are described "under \"Photo display\""; that section is now in `modules/photos.md` (seen in W-18)
 
 ## Done
