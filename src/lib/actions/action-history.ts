@@ -135,9 +135,11 @@ export async function getFieldDefinitionsForFilterAction(
   cardTypeId: string,
 ): Promise<ActionResult<FilterableFieldDefinition[]>> {
   return actionHandler(async () => {
-    await requireOperator();
+    const { tenantId } = await requireOperator();
     const parsed = z.string().uuid().parse(cardTypeId);
-    return excludeSystemFields(await getFilterableFieldDefinitions(parsed));
+    return excludeSystemFields(
+      await getFilterableFieldDefinitions(parsed, tenantId),
+    );
   });
 }
 
@@ -151,12 +153,14 @@ export async function getCommonFieldDefinitionsAction(
   cardTypeIds: string[],
 ): Promise<ActionResult<CommonFieldDefinition[]>> {
   return actionHandler(async () => {
-    await requireOperator();
+    const { tenantId } = await requireOperator();
     const parsed = z.array(z.string().uuid()).min(1).parse(cardTypeIds);
     // Filtered at the boundary, not in the DAL: `getCommonFieldDefinitions` is
     // the unfiltered source of truth, and both consumers of THIS action
     // (CardList's and HistoryFilters' field-filter builders) are user-facing
     // pickers. A system field is not something an operator filters on.
-    return excludeSystemFields(await getCommonFieldDefinitions(parsed));
+    return excludeSystemFields(
+      await getCommonFieldDefinitions(parsed, tenantId),
+    );
   });
 }
