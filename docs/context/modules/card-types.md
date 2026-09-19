@@ -68,7 +68,7 @@ Depends on `field_definitions`, `action_definitions`, `scan_validations` (owned 
 
 ### Detail view
 
-`getCardTypeWithFullSchema(cardTypeId)` returns `{ cardType, fieldDefinitions, actionDefinitions, scanValidations }` in a single call. Used by detail page and edit page loaders.
+`getCardTypeWithFullSchema(cardTypeId, tenantId)` checks the tenant through `getCardTypeById`, then returns the card type's own columns spread at the top level plus `fieldDefinitions`, `actionDefinitions` and `scanValidations` (`CardTypeWithFullSchema extends CardType`; there is no `cardType` key). Used by detail page and edit page loaders.
 
 ## Extension points
 

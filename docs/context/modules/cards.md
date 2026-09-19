@@ -45,7 +45,7 @@ Card lifecycle: creation, editing, viewing, searching, and the multiple UI repre
 - `src/lib/snapshots/payload.ts` — **Pure**, no DB and no React: `buildCardSnapshotPayload`, `hashCardSnapshotPayload`, `canonicalPayloadJson`, `CARD_SNAPSHOT_PAYLOAD_VERSION`. The payload shape and its canonical hash. Unit-tested in `__tests__/payload.unit.test.ts` (20 cases).
 - `src/lib/snapshots/source.ts` — `loadCardSnapshotSource` / `buildCardSnapshotFromDb`. ONE query, anchored on `cards` with LEFT JOINs outward, so a card type with no field definitions still yields the card's identity. The single reason a snapshot cannot be built from what a caller already holds — see "Card snapshots" below.
 - `src/lib/snapshots/ensure-snapshot.ts` — `ensureCardSnapshot`: the dedupe + chain + pointer update, as one data-modifying CTE.
-- `src/lib/snapshots/capture.ts` — `captureCardSnapshot(tenantId, cardId)`: load → build → ensure. What the four write paths call.
+- `src/lib/snapshots/capture.ts` — `captureCardSnapshot(tenantId, cardId)`: load → build → ensure. What the five write paths call.
 - `src/lib/snapshots/diff.ts` — **Pure**: `diffSnapshots(previous, current)` → the field-level changes the `/history` Detail column renders, plus the synthetic `__code` / `__cardType` entries. `previous === null` returns nothing — a V0 is a state, not a transition. 13 unit tests.
 - `src/lib/snapshots/project.ts` — **Pure**, and separate from `resolve.ts` precisely so the CLIENT can import it: `projectSnapshotFields` (config decides which fields, payload supplies values + labels) and `sanitizePayloadForClient` (strips photo object keys).
 - `src/lib/snapshots/resolve.ts` — server-only: `loadSnapshotsForLogRows` (one query per page over the DISTINCT snapshot ids + their predecessors), `distinctSnapshotIds`, `loadClientSnapshots` (the sanitised map a Server Action returns).
@@ -145,7 +145,7 @@ with empty edit rows.
 `field_values` ROWS — a field with no value is absent — and its definitions come
 from `getFieldDefinitionsByCardType`, which filters `is_active = true`. Neither
 carries the card type name. So `loadCardSnapshotSource` is one extra indexed
-query, shared by all four paths rather than four projections that could
+query, shared by all five paths rather than five projections that could
 disagree. The scan path goes from ~6 queries to ~7.
 
 No backfill: a pre-existing card bootstraps its V0 lazily on the first scan or
@@ -183,7 +183,7 @@ The value grid renders `excludeSystemFields(card.fields)`: a system field's valu
 
 ### Search
 
-`searchCardsAction` supports multi-card-type search with a `codeContains` partial match **and** field-level filters (same 14 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
+`searchCardsAction` supports multi-card-type search with a `codeContains` partial match **and** field-level filters (same 15 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
 
 ### View state in the URL
 
