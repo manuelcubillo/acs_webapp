@@ -440,7 +440,9 @@ export async function getCompatibleFieldsForAction(
  * of this docblock claimed a surrounding transaction; there has never been one.
  *
  * Steps:
- *   1. Load action definition + target field (type, name, label)
+ *   1. Load the card within the tenant, then the action definition + target
+ *      field (type, name, label), restricted to the card's own card type —
+ *      nothing is read from or written to the card before both are found
  *   2. Read current field value for this card
  *   3. Resolve the tenant's action strategy and compute the new value
  *      (see src/lib/action-strategies) — a custom strategy may also write
@@ -453,8 +455,12 @@ export async function getCompatibleFieldsForAction(
  *      before_value, after_value }, plus any strategy- or caller-supplied keys,
  *      stamped with the snapshot id and whether this row created it
  *
- * @param input - Execution payload (includes tenantId for log denormalization).
+ * @param input - Execution payload. `tenantId` scopes the card and is
+ *                denormalized into the log row.
  * @returns Audit log + before/after values.
+ * @throws {NotFoundError} If the card does not exist within the tenant, or the
+ *   action definition is unknown, inactive or of another card type — a foreign
+ *   id behaves exactly like an unknown one.
  */
 export async function executeAction(
   input: ExecuteActionInput,
@@ -464,7 +470,22 @@ export async function executeAction(
   // field update, the field mutation stands but the audit entry is lost — an
   // acceptable trade-off for this driver.
 
-  // 1. Load action definition joined with target field
+  // 1a. Load the card, scoped to the tenant. First, so that another tenant's
+  //     card id fails before any field value of it is read or written.
+  const [cardRow] = await db
+    .select()
+    .from(cards)
+    .where(and(eq(cards.id, input.cardId), eq(cards.tenantId, input.tenantId)))
+    .limit(1);
+
+  if (!cardRow) {
+    throw new NotFoundError("Card", input.cardId);
+  }
+
+  // 1b. Load action definition joined with target field — only a definition
+  //     of the card's own card type. The tenant follows from the card, so this
+  //     one predicate refuses another tenant's definition (and another card
+  //     type's of the same tenant) exactly like an unknown or inactive id.
   const [actionDef] = await db
     .select({
       id: actionDefinitions.id,
@@ -484,6 +505,7 @@ export async function executeAction(
       and(
         eq(actionDefinitions.id, input.actionDefinitionId),
         eq(actionDefinitions.isActive, true),
+        eq(actionDefinitions.cardTypeId, cardRow.cardTypeId),
       ),
     )
     .limit(1);
@@ -516,28 +538,16 @@ export async function executeAction(
   // "standard" strategy delegates to the relocated computeNewValue switch, so
   // the default path is unchanged. See src/lib/action-strategies.
   //
-  // NOTE(perf): this adds two indexed PK lookups per execution — the tenant's
-  // scan_strategy and the card row for the strategy context. Every caller of
-  // executeAction already holds the card; a future optimization can thread
-  // `card` + `scanStrategy` through ExecuteActionInput to drop these lookups.
+  // NOTE(perf): this adds an indexed PK lookup per execution — the tenant's
+  // scan_strategy; a future optimization can thread `scanStrategy` through
+  // ExecuteActionInput to drop it. The strategy context's card is the row
+  // step 1a loaded; do not replace that load with a card threaded in by the
+  // caller, even though every caller holds one: it is the tenant check.
   const [tenantRow] = await db
     .select({ scanStrategy: tenants.scanStrategy })
     .from(tenants)
     .where(eq(tenants.id, input.tenantId))
     .limit(1);
-
-  const [cardRow] = await db
-    .select()
-    .from(cards)
-    .where(eq(cards.id, input.cardId))
-    .limit(1);
-
-  if (!cardRow) {
-    // Cards.field_values has a FK to cards, so a missing card would already
-    // fail on write; failing here is an earlier, clearer error and never fires
-    // for real callers (which load the card before executing).
-    throw new NotFoundError("Card", input.cardId);
-  }
 
   const strategyAction: StrategyAction = {
     id: actionDef.id,
