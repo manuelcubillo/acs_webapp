@@ -2,13 +2,10 @@
  * Field Values DAL
  *
  * Helpers for mapping dynamic field values to/from their typed database
- * columns, plus CRUD operations on individual field values.
+ * columns.
  */
 
-import { eq, and } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { fieldValues, fieldDefinitions } from "@/lib/db/schema";
-import { NotFoundError, ValidationError } from "./errors";
+import { ValidationError } from "./errors";
 import type { FieldType, FieldValue } from "./types";
 
 // ─── Type → column mapping ─────────────────────────────────────────────────
@@ -149,104 +146,4 @@ export function extractValue(row: FieldValue, fieldType: FieldType): unknown {
     default:
       return row.valueJson;
   }
-}
-
-// ─── CRUD ───────────────────────────────────────────────────────────────────
-
-/**
- * Set (upsert) a single field value for a card.
- *
- * Looks up the field definition to determine the correct typed column,
- * then inserts or updates the value using the unique constraint
- * `(card_id, field_definition_id)`.
- *
- * @param cardId            - The card's internal UUID.
- * @param fieldDefinitionId - The field definition UUID.
- * @param value             - The value to persist.
- * @returns The upserted field_values row.
- * @throws {NotFoundError} If the field definition doesn't exist.
- */
-export async function setFieldValue(
-  cardId: string,
-  fieldDefinitionId: string,
-  value: unknown,
-): Promise<FieldValue> {
-  // Fetch field definition to know the type.
-  const [fd] = await db
-    .select()
-    .from(fieldDefinitions)
-    .where(eq(fieldDefinitions.id, fieldDefinitionId))
-    .limit(1);
-
-  if (!fd) {
-    throw new NotFoundError("FieldDefinition", fieldDefinitionId);
-  }
-
-  const typed = mapValueToColumn(fd.fieldType, value);
-
-  const [result] = await db
-    .insert(fieldValues)
-    .values({
-      cardId,
-      fieldDefinitionId,
-      ...typed,
-    })
-    .onConflictDoUpdate({
-      target: [fieldValues.cardId, fieldValues.fieldDefinitionId],
-      set: {
-        ...typed,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
-
-  return result;
-}
-
-/**
- * Get all field values for a card.
- *
- * @param cardId - The card's internal UUID.
- * @returns Array of field_values rows.
- */
-export async function getFieldValues(cardId: string): Promise<FieldValue[]> {
-  return db
-    .select()
-    .from(fieldValues)
-    .where(eq(fieldValues.cardId, cardId));
-}
-
-/**
- * Delete all field values for a card.
- * Used internally when rebuilding a card's values in a transaction.
- *
- * @param cardId - The card's internal UUID.
- */
-export async function deleteFieldValues(cardId: string): Promise<void> {
-  await db.delete(fieldValues).where(eq(fieldValues.cardId, cardId));
-}
-
-/**
- * Check whether a specific field value exists for a card + definition pair.
- *
- * @param cardId            - The card's internal UUID.
- * @param fieldDefinitionId - The field definition UUID.
- * @returns true if a row exists.
- */
-export async function fieldValueExists(
-  cardId: string,
-  fieldDefinitionId: string,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: fieldValues.id })
-    .from(fieldValues)
-    .where(
-      and(
-        eq(fieldValues.cardId, cardId),
-        eq(fieldValues.fieldDefinitionId, fieldDefinitionId),
-      ),
-    )
-    .limit(1);
-
-  return !!row;
 }

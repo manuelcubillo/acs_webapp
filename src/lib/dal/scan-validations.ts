@@ -17,7 +17,6 @@ import { SCAN_RULE_META } from "@/lib/validation/scan-rules";
 import { NotFoundError, ValidationError } from "./errors";
 import { assertCardTypeInTenant, cardTypeInTenant } from "./tenant-scope";
 import type {
-  ScanValidation,
   ScanValidationWithField,
   CreateScanValidationInput,
   UpdateScanValidationInput,
@@ -291,28 +290,6 @@ export async function getScanValidationsByCardType(
         eq(scanValidations.cardTypeId, cardTypeId),
         eq(scanValidations.isActive, true),
         cardTypeInTenant(scanValidations.cardTypeId, tenantId),
-      ),
-    )
-    .orderBy(asc(scanValidations.position));
-}
-
-/**
- * Get all scan validations for a card type without field enrichment (faster).
- * Used inside executeAction and scan flows where field info is already available.
- *
- * @param cardTypeId - Card type UUID.
- * @returns Active scan validation rows ordered by position.
- */
-export async function getRawScanValidationsByCardType(
-  cardTypeId: string,
-): Promise<ScanValidation[]> {
-  return db
-    .select()
-    .from(scanValidations)
-    .where(
-      and(
-        eq(scanValidations.cardTypeId, cardTypeId),
-        eq(scanValidations.isActive, true),
       ),
     )
     .orderBy(asc(scanValidations.position));
