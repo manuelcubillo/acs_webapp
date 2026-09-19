@@ -10,8 +10,10 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 - `src/lib/auth.ts` — Better Auth server config.
 - `src/lib/auth-client.ts` — Better Auth browser client.
-- `src/lib/api/auth.ts` — `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only).
+- `src/lib/api/auth.ts` — `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only). `getTenantFromHeader` throws `NotFoundError` on every call when `NODE_ENV=production`, so the external API answers 404 there instead of trusting `x-tenant-id`; the header path stays open in the other environments until per-tenant API keys exist (`TODO: API_AUTH`).
 - `src/lib/dal/tenants.ts` — Tenant CRUD, scan mode, override setting.
+- `src/lib/dal/tenant-scope.ts` — `cardTypeInTenant` (SQL predicate for the card-type child tables) and `assertCardTypeInTenant` (throws `NotFoundError` for a card type outside the tenant, any lifecycle status).
+- `scripts/dal-tenant-check.ts` — `pnpm dal:check` (warn-only unless `--strict`): warns on an exported DAL function that touches a card-type child table without using `tenantId` in a predicate, and on one that touches a table carrying a denormalised `tenant_id` (`action_logs`, …) without taking `tenantId` at all. A `get*` / `assert*` loader vouches only for the ids handed to it with the tenant. `scripts/dal-tenant-check.allow` lists the exceptions that are safe by caller, with the reason.
 - `src/lib/auth/role-hierarchy.ts` — `ROLE_ORDER`, `canManage`, `canAssignRole` helpers (single source of truth for permission checks).
 - `src/lib/email/send.ts` — Shared Resend client + `sendInvitationEmail`. All delivery goes through `deliverEmail`, which logs the message and its action link instead of sending when `RESEND_APIKEY` is empty — the case in every environment except Vercel. To follow an invitation or reset flow locally, read the link from the server console.
 - `src/lib/dal/members.ts` — Membership CRUD, role transitions, activate/deactivate/remove, profile update, last-master invariant. Filters `removedAt IS NULL` by default.
@@ -146,6 +148,10 @@ See ADR `2026-04-26-account-deletion-feedback-token.md`.
 1. `updateMemberRoleAction(memberId, newRole)` calls DAL.
 2. DAL checks: if this is the last `master`, refuse with `ForbiddenOperationError`.
 3. Same check in `removeMemberAction`.
+
+### Tenant scoping in the DAL
+
+Every exported DAL function that reads or writes `field_definitions`, `action_definitions`, `scan_validations`, `field_values`, `card_type_summary_fields` or `card_type_designs` takes `tenantId` and uses it in the statement: `eq(<table>.tenantId, tenantId)` where the table has the column, `cardTypeInTenant(<table>.cardTypeId, tenantId)` or `assertCardTypeInTenant` where tenancy is transitive through `card_type_id`. A foreign id behaves like a missing one. Server Actions pass the `tenantId` of their guard. `pnpm dal:check` flags a function that breaks the rule; the three functions it accepts without a predicate (`addFieldDefinition`, `reorderFieldDefinitions`, `getAutoExecuteActions`) are safe by caller and listed with their evidence in `scripts/dal-tenant-check.allow`.
 
 ## Extension points
 

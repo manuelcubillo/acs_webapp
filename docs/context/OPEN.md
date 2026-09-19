@@ -5,19 +5,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 ## Open
 
 ### Known defects with a remediation packet (audits of 2026-09-18)
-- [ ] 2026-09-18 · auth-tenants · `/api/cards/[code]` and `/api/cards/[code]/actions/[actionDefinitionId]/execute` take the tenant from the unauthenticated `x-tenant-id` header (`getTenantFromHeader`, `TODO: API_AUTH`); a holder of one tenant UUID reads every card of that tenant and executes its actions. Interim fix W-33 (needs PLAN Q-2); permanent fix needs per-tenant API keys (design + ADR).
-- [ ] 2026-09-18 · auth-tenants · `createTenantAction`, `getTenantAction`, `listTenantsAction`, `updateTenantAction`, `deleteTenantAction` (`src/lib/actions/tenants.ts`) are guarded by `requireAuth()` only: any signed-in user can list, rename or delete any tenant. → W-21
 - [ ] 2026-09-18 · auth-tenants · Better Auth accepts `tenantId` from the client on `POST /api/auth/update-user`: the additional field in `src/lib/auth.ts` lacks `input: false`. → W-22
-- [ ] 2026-09-18 · fields · `updateFieldDefinition`, `deactivateFieldDefinition`, `hasExistingValues`, `getFieldDefinitionsByCardType` have no tenant predicate; a master of one tenant can edit or deactivate another tenant's fields, including the system presence field. → W-24
-- [ ] 2026-09-18 · cards · `createCard` never checks that `cardTypeId` belongs to the caller's tenant. → W-24
-- [ ] 2026-09-18 · validations · The five scan-validation DAL functions (create, update, deactivate, reorder, get by card type) have no tenant predicate. → W-25
-- [ ] 2026-09-18 · actions · Action-definition create / update / deactivate, `getActionsForCardType`, `getCompatibleFieldsForAction` and `getActionLogs` have no tenant predicate; `is_system` rows are not refused. → W-26
-- [ ] 2026-09-18 · actions · `executeAction` loads the action definition by id alone and writes the field value before any tenant check on the card. → W-27
-- [ ] 2026-09-18 · dashboard · `setCardTypeSummaryFields` deletes by `card_type_id` alone; `getSummaryFieldsForCardType` reads by it alone. → W-28
-- [ ] 2026-09-18 · card-designs · `linkDesignToCardType` and `validateDesignAgainstCardType` never check the card type's tenant. → W-29
-- [ ] 2026-09-18 · history · `getFilterableFieldDefinitions` and `getCommonFieldDefinitions` read field definitions of any tenant's card types. → W-30
-- [ ] 2026-09-18 · validations · Dead unscoped DAL exports re-exported by the barrel: `setFieldValue`, `getFieldValues`, `deleteFieldValues`, `fieldValueExists` (`src/lib/dal/field-values.ts`) and `getRawScanValidationsByCardType` (`src/lib/dal/scan-validations.ts`). → W-31
-- [ ] 2026-09-18 · cards · `src/app/(dashboard)/cards/[code]/page.tsx` hands the `signCardPhotos()` result (15-minute signed URLs) to `CardDetailClient`; ruled a defect on 2026-09-19. → W-32
 
 ### Deferred by triage (2026-09-19; see `_work/PLAN.md` §3)
 - [ ] 2026-09-19 · auth-tenants · Per-tenant API keys for `/api/cards/*`, replacing `getTenantFromHeader`; needs a design and an ADR.
@@ -131,6 +119,20 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 - [ ] 2026-09-19 · cards · Renaming the card variable to `raw` in `src/app/(dashboard)/cards/[code]/page.tsx` makes the `previewLayout` IIFE's own `const raw = previewDesign.layout as unknown` (`:137`) shadow it. Harmless today (the inner binding is read only in the three lines below it) and no lint rule flags it, but the two `raw`s mean unrelated things in one function (seen in W-32)
 
+- [ ] 2026-09-19 · auth-tenants · Three further mentions of the external API still present `x-tenant-id` as the live tenant source without saying it is refused in production: `docs/context/foundation/01-architecture.md:48` (Header-authed routes), `docs/context/foundation/02-conventions.md:39` (Auth invariants) and `docs/context/modules/infrastructure.md:233` (New API Route extension point). W-34 item 4 named only `auth-tenants.md`, `04-constraints.md` #2 and `CLAUDE.md` (seen in W-34)
 - [ ] 2026-09-19 · auth-tenants · External API calls made before W-33 leave no trace as such: `GET /api/cards/[code]` writes nothing, and `POST …/execute` writes an `action_logs` row carrying the victim tenant's own `tenant_id` and the caller-supplied `executedBy` from the request body (`src/app/api/cards/[code]/actions/[actionDefinitionId]/execute/route.ts:88`, stored verbatim by `executeAction`, `src/lib/dal/actions.ts:637`), with no channel marker separating it from an operator's execution. Anyone holding a tenant UUID could read every card of that tenant and execute its actions until this packet; production is unchecked (seen in W-33)
 
 ## Done
+
+- [x] 2026-09-18 · auth-tenants · `/api/cards/[code]` and `/api/cards/[code]/actions/[actionDefinitionId]/execute` take the tenant from the unauthenticated `x-tenant-id` header (`getTenantFromHeader`, `TODO: API_AUTH`); a holder of one tenant UUID reads every card of that tenant and executes its actions. Interim fix W-33 (needs PLAN Q-2); permanent fix needs per-tenant API keys (design + ADR). — d887f43
+- [x] 2026-09-18 · auth-tenants · `createTenantAction`, `getTenantAction`, `listTenantsAction`, `updateTenantAction`, `deleteTenantAction` (`src/lib/actions/tenants.ts`) are guarded by `requireAuth()` only: any signed-in user can list, rename or delete any tenant. → W-21 — 450f2db
+- [x] 2026-09-18 · fields · `updateFieldDefinition`, `deactivateFieldDefinition`, `hasExistingValues`, `getFieldDefinitionsByCardType` have no tenant predicate; a master of one tenant can edit or deactivate another tenant's fields, including the system presence field. → W-24 — 2fd3078
+- [x] 2026-09-18 · cards · `createCard` never checks that `cardTypeId` belongs to the caller's tenant. → W-24 — 2fd3078
+- [x] 2026-09-18 · validations · The five scan-validation DAL functions (create, update, deactivate, reorder, get by card type) have no tenant predicate. → W-25 — 2986fd3
+- [x] 2026-09-18 · actions · Action-definition create / update / deactivate, `getActionsForCardType`, `getCompatibleFieldsForAction` and `getActionLogs` have no tenant predicate; `is_system` rows are not refused. → W-26 — f74d2da
+- [x] 2026-09-18 · actions · `executeAction` loads the action definition by id alone and writes the field value before any tenant check on the card. → W-27 — d14e694
+- [x] 2026-09-18 · dashboard · `setCardTypeSummaryFields` deletes by `card_type_id` alone; `getSummaryFieldsForCardType` reads by it alone. → W-28 — bfbe562
+- [x] 2026-09-18 · card-designs · `linkDesignToCardType` and `validateDesignAgainstCardType` never check the card type's tenant. → W-29 — 96a4cf2
+- [x] 2026-09-18 · history · `getFilterableFieldDefinitions` and `getCommonFieldDefinitions` read field definitions of any tenant's card types. → W-30 — b4af049
+- [x] 2026-09-18 · validations · Dead unscoped DAL exports re-exported by the barrel: `setFieldValue`, `getFieldValues`, `deleteFieldValues`, `fieldValueExists` (`src/lib/dal/field-values.ts`) and `getRawScanValidationsByCardType` (`src/lib/dal/scan-validations.ts`). → W-31 — 5a83b32
+- [x] 2026-09-18 · cards · `src/app/(dashboard)/cards/[code]/page.tsx` hands the `signCardPhotos()` result (15-minute signed URLs) to `CardDetailClient`; ruled a defect on 2026-09-19. → W-32 — 586f906

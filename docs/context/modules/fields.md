@@ -93,7 +93,7 @@ An option may contain **any** character, commas included. The previous editor wa
 
 ### Shared fields across card types
 
-`getCommonFieldDefinitions(cardTypeIds: string[])` (in `src/lib/dal/common-fields.ts`) returns fields whose `name + fieldType` pair appears in **all** given card types. Photo fields are excluded. Its one caller is `getCommonFieldDefinitionsAction` (`src/lib/actions/action-history.ts`), which feeds the field-filter builders of the card list (`CardList.tsx`) and of history (`HistoryFieldFilters.tsx`).
+`getCommonFieldDefinitions(cardTypeIds: string[], tenantId: string)` (in `src/lib/dal/common-fields.ts`) returns fields whose `name + fieldType` pair appears in **all** given card types. Photo fields are excluded. Its one caller is `getCommonFieldDefinitionsAction` (`src/lib/actions/action-history.ts`), which feeds the field-filter builders of the card list (`CardList.tsx`) and of history (`HistoryFieldFilters.tsx`).
 
 Column merging on multi-card-type tables is a different mechanism: `mergeFieldColumns` (`src/components/cards/mergeFieldColumns.ts`), client-side, no database.
 
