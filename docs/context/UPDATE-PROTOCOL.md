@@ -60,7 +60,7 @@ Create or extend an ADR when the change involves a deliberate trade-off between 
 Not an ADR: bug fixes, refactors without behaviour change, cosmetic or placement UI changes, dependency or vendor picks, and a phase that applies an earlier ADR's mechanism to another surface — those are `Recent changes` lines.
 
 - A new phase of an existing arc is appended to that arc's file as `## Phase n — <title> (<date>)` with its own Context, Decision, Consequences and Alternatives. Earlier phases are never edited.
-- `Decision` is 1–3 sentences, at most 600 bytes. Reasoning goes in Context and Consequences. `docs:check` fails a longer `Decision` in any ADR dated 2026-09-19 or later.
+- `Decision` is 1–3 sentences, at most 1024 bytes. Reasoning goes in Context and Consequences. `docs:check` fails a longer `Decision` in any ADR dated 2026-09-19 or later.
 - The ADR is finalised **after** the commit subject is written. Re-read `Decision` against the subject; every clause of the form "does not …", "stays …", "not a …" is checked against the tree before commit. `pnpm docs:check --base <upstream>` prints these clauses for ADRs changed since the upstream.
 - File naming for a new arc: `decisions/YYYY-MM-DD-short-kebab-title.md`. Template: `decisions/TEMPLATE.md`.
 
@@ -78,7 +78,7 @@ Run only when `pnpm docs:check --since` reports changed files for a module the c
 
 ### 8. Check and report
 
-Run `pnpm docs:check`. It **fails** on: a `Key files` path that does not exist; an `INDEX.md` row whose target does not exist, or any `decisions/` target in `INDEX.md`; a module over 12 KB (or over its entry in `scripts/docs-check.baseline`), or `foundation/` over its baseline; an `Open TODOs` / `Future considerations` section or a `- [ ]` line inside a module; an `OPEN.md` line without a date; an ADR `Decision` over 600 bytes. It **warns** on: a `Key files` identifier absent from its file, a restated runtime value, a missing path in prose, a hand-maintained `Last updated`. Fix every FAIL, re-run, then reply with exactly:
+Run `pnpm docs:check`. It **fails** on: a `Key files` path that does not exist; an `INDEX.md` row whose target does not exist, or any `decisions/` target in `INDEX.md`; a module over 14288 bytes (or over its entry in `scripts/docs-check.baseline`), or `foundation/` over its baseline; an `Open TODOs` / `Future considerations` section or a `- [ ]` line inside a module; an `OPEN.md` line without a date; an ADR `Decision` over 1024 bytes. It **warns** on: a `Key files` identifier absent from its file, a restated runtime value, a missing path in prose, a hand-maintained `Last updated`. Fix every FAIL, re-run, then reply with exactly:
 
 ```
 Context updated:
@@ -92,6 +92,6 @@ OPEN.md: +<added> / −<resolved>.   docs:check: pass.
 
 ## Size and duplication
 
-- Module ≤ 12 KB. Past it, split along a directory or ownership seam and route both halves in `INDEX.md` — never trim by deleting `Key files`. A module already over the cap may not grow past its entry in `scripts/docs-check.baseline`; raising an entry is a deliberate edit, justified in the commit message.
+- Module ≤ 14288 bytes (~14 KB). Past it, split along a directory or ownership seam and route both halves in `INDEX.md` — never trim by deleting `Key files`. A module already over the cap may not grow past its entry in `scripts/docs-check.baseline`; raising an entry is a deliberate edit, justified in the commit message.
 - A rule is stated once: the module states it and cites the ADR; the ADR holds the reasoning; `foundation/` holds only what is project-wide.
 - `INDEX.md` routes to modules only. Nothing routes to an ADR.

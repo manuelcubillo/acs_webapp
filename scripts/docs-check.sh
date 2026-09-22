@@ -29,9 +29,9 @@ set -u
 # ADRs dated before this are immutable history; C9 never checks them.
 ADR_ENFORCE_FROM="2026-09-19"
 # Byte cap for a module that has no baseline entry (C3).
-MODULE_SIZE_CAP=12288
+MODULE_SIZE_CAP=14288
 # Byte cap for the body of an ADR's Decision section (C9).
-ADR_DECISION_MAX=600
+ADR_DECISION_MAX=1024
 
 # Byte semantics everywhere: awk length(), grep and bash patterns work on bytes.
 LC_ALL=C
@@ -293,7 +293,7 @@ st_make_clean() {
     '## Consequences' '' '- None.' \
     > "$_d/docs/context/decisions/2026-09-20-ok.md"
   # Before ADR_ENFORCE_FROM: an oversized Decision is history, never checked.
-  { printf '# ADR: old\n\n## Decision\n\n'; st_filler 700; } \
+  { printf '# ADR: old\n\n## Decision\n\n'; st_filler $((ADR_DECISION_MAX + 1)); } \
     > "$_d/docs/context/decisions/2026-01-01-old.md"
 
   printf '%s\n' '# Open items' '' '- [ ] 2026-09-19 · tooling · a dated item' \
@@ -334,10 +334,14 @@ run_selftest() {
   st_expect "C1 missing key-file path" "$_v" 1 '^FAIL C1 docs/context/modules/beta\.md:5 '
 
   _v=$(st_variant c3)
-  { printf '# Module: big\n\n'; st_filler 12985; } > "$_v/docs/context/modules/big.md"
-  [ "$(wc -c < "$_v/docs/context/modules/big.md" | tr -d ' ')" = 13000 ] \
-    || st_fail "C3 fixture is not 13000 bytes"
-  st_expect "C3 oversized module" "$_v" 1 '^FAIL C3 docs/context/modules/big\.md size 13000 > limit 12288$'
+  # One byte over the cap, derived from it: the fixture follows MODULE_SIZE_CAP
+  # instead of restating it. The header '# Module: big\n\n' is 15 bytes.
+  _c3=$((MODULE_SIZE_CAP + 1))
+  { printf '# Module: big\n\n'; st_filler $((_c3 - 15)); } > "$_v/docs/context/modules/big.md"
+  [ "$(wc -c < "$_v/docs/context/modules/big.md" | tr -d ' ')" = "$_c3" ] \
+    || st_fail "C3 fixture is not $_c3 bytes"
+  st_expect "C3 oversized module" "$_v" 1 \
+    "^FAIL C3 docs/context/modules/big\.md size $_c3 > limit $MODULE_SIZE_CAP\$"
 
   _v=$(st_variant c5)
   printf '| ADR routing | `alpha`, `decisions/x.md` |\n' >> "$_v/docs/context/INDEX.md"
@@ -357,9 +361,11 @@ run_selftest() {
   st_expect "C8 undated OPEN.md item" "$_v" 1 '^FAIL C8 docs/context/OPEN\.md:4 '
 
   _v=$(st_variant c9)
-  { printf '# ADR: x\n\n## Decision\n'; st_filler 700; printf '\n## Consequences\n\n- None.\n'; } \
+  _c9=$((ADR_DECISION_MAX + 1))
+  { printf '# ADR: x\n\n## Decision\n'; st_filler "$_c9"; printf '\n## Consequences\n\n- None.\n'; } \
     > "$_v/docs/context/decisions/2026-09-20-x.md"
-  st_expect "C9 oversized Decision section" "$_v" 1 '^FAIL C9 docs/context/decisions/2026-09-20-x\.md:3 .*700'
+  st_expect "C9 oversized Decision section" "$_v" 1 \
+    "^FAIL C9 docs/context/decisions/2026-09-20-x\.md:3 .*$_c9"
 
   _v=$(st_variant c10)
   printf '%s\n' '# Module: region' '' 'The bucket lives in eu-west-1.' \

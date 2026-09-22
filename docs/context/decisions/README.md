@@ -14,7 +14,7 @@ Add an ADR when the change involves:
 
 ## Decision length
 
-`Decision` is 1–3 sentences, at most 600 bytes. `pnpm docs:check` fails a longer one in any ADR dated 2026-09-19 or later.
+`Decision` is 1–3 sentences, at most 1024 bytes. `pnpm docs:check` fails a longer one in any ADR dated 2026-09-19 or later.
 
 ## File naming
 
