@@ -6,7 +6,7 @@ Changing any rule here requires an ADR in `decisions/` that explicitly supersede
 
 ## Security and tenancy
 
-1. `tenant_id` is always derived from the authenticated session: the role guards in `src/lib/api/auth.ts` (`requireOperator` / `requireAdmin` / `requireMaster`) read `session.user.tenantId` and re-verify the `tenant_members` row on every call. Never accepted from client input, URL params or request body.
+1. `tenant_id` is always derived from the authenticated session: the role guards in `src/lib/api/auth.ts` (`requireOperator` / `requireAdmin` / `requireMaster`) read `session.user.tenantId` and re-verify the `tenant_members` row on every call. Never accepted from client input, URL params or request body. The claim itself is server-only: `input: false` in `src/lib/auth.ts`.
 2. The only exception is the external API (`/api/cards/...`), which reads the `x-tenant-id` header via `getTenantFromHeader`. Temporary; marked `TODO: API_AUTH`. Disabled in production (`NODE_ENV=production`) until then.
 3. Card UUIDs are never exposed to the client. The public Card identifier is `code`, unique per `(tenant_id, code)`.
 4. Every Server Action starts with a role guard (`requireOperator`, `requireAdmin`, `requireMaster`) before reading inputs. ADR-covered exceptions: `createTenantWithMasterAction` (onboarding; `requireAuth`, the user has no tenant yet; ADR `2026-04-25-tenant-bootstrap-best-effort.md`), `acceptInvitationAction` (the token is the authentication; ADR `2026-04-26-member-invitations.md`), `submitDepartureFeedbackAction` (unauthenticated goodbye page; ADR `2026-04-26-account-deletion-feedback-token.md`).

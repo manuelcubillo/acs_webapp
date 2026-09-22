@@ -10,11 +10,14 @@
 "use server";
 
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
 import {
   MIN_ARCHIVE_RETENTION_DAYS,
   MAX_ARCHIVE_RETENTION_DAYS,
+  user,
 } from "@/lib/db/schema";
 import {
   actionHandler,
@@ -63,8 +66,7 @@ const UpdateTenantSettingsSchema = z.object({
  *   1. Create the tenant row.
  *   2. Insert the caller as `master` in `tenant_members`.
  *   3. Seed default `dashboard_settings`.
- *   4. Update `user.tenantId` via Better Auth so the session reflects it
- *      on the next request.
+ *   4. Write `user.tenantId` so the session reflects it on the next request.
  *
  * If any step after (1) fails, the tenant is removed via compensating delete
  * (cascades clear member + settings) so the caller can retry cleanly.
@@ -92,10 +94,15 @@ export async function createTenantWithMasterAction(
     try {
       await addMember(tenant.id, userId, { role: "master" });
       await upsertDashboardSettings(tenant.id, {});
-      await auth.api.updateUser({
-        body: { tenantId: tenant.id },
-        headers: reqHeaders,
-      });
+      // The tenant claim is server-only (`input: false` in `src/lib/auth.ts`),
+      // so it is written straight to the column — the same way the invitation
+      // and member-creation paths do it. No session refresh is needed: the
+      // session cookie holds no copy of the user row, so the next guarded call
+      // re-reads the claim from the database.
+      await db
+        .update(user)
+        .set({ tenantId: tenant.id, updatedAt: new Date() })
+        .where(eq(user.id, userId));
     } catch (err) {
       // Compensating delete — cascades remove member + dashboard_settings.
       await deleteTenant(tenant.id).catch(() => {

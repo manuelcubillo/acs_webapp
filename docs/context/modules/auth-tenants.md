@@ -1,6 +1,6 @@
 # Module: auth-tenants
 
-**Last feature**: member management moved from top-level `/members` to `/settings/members` (Settings-nested, admin-gated via `settings/layout.tsx` + a new `SettingsNav` entry)
+**Last feature**: the session's tenant claim (`user.tenant_id`) is server-only — no Better Auth endpoint accepts it from a request, and onboarding writes the column directly
 
 ## Responsibility
 
@@ -8,7 +8,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 ## Key files
 
-- `src/lib/auth.ts` — Better Auth server config.
+- `src/lib/auth.ts` — Better Auth server config. The `tenantId` additional field is `input: false`: the tenant claim is server-only (ADR `2026-09-22-tenant-claim-is-server-only.md`).
 - `src/lib/auth-client.ts` — Better Auth browser client.
 - `src/lib/api/auth.ts` — `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only). `getTenantFromHeader` throws `NotFoundError` on every call when `NODE_ENV=production`, so the external API answers 404 there instead of trusting `x-tenant-id`; the header path stays open in the other environments until per-tenant API keys exist (`TODO: API_AUTH`).
 - `src/lib/dal/tenants.ts` — Tenant CRUD, scan mode, override setting.
@@ -64,7 +64,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 2. `authClient.signUp.email({ name, email, username, password })` creates the Better Auth user and an active session. `user.tenantId` is `null` at this point.
 3. Client pushes `/onboarding/create-tenant`. The `(dashboard)` layout would otherwise bounce them here on any other URL.
 4. User submits an organization name → `createTenantWithMasterAction({ name })` (in `src/lib/actions/tenants.ts`).
-5. Action runs sequentially under `requireAuth()` (no role yet): `createTenant` → `addMember(role: "master")` → `upsertDashboardSettings({})` → `auth.api.updateUser({ tenantId })`. Best-effort atomicity per ADR `2026-04-25-tenant-bootstrap-best-effort.md`; failures after step 1 trigger a compensating `deleteTenant`.
+5. Action runs sequentially under `requireAuth()` (no role yet): `createTenant` → `addMember(role: "master")` → `upsertDashboardSettings({})` → a direct write of `user.tenantId` (the claim is server-only, ADR `2026-09-22-tenant-claim-is-server-only.md`). Best-effort atomicity per ADR `2026-04-25-tenant-bootstrap-best-effort.md`; failures after step 1 trigger a compensating `deleteTenant`.
 6. Action refuses if `session.user.tenantId` is already set (one tenant per user).
 7. Client `router.refresh()` + push to `/dashboard`. The new `tenantId` is now in the session.
 
@@ -167,9 +167,8 @@ Every exported DAL function that reads or writes `field_definitions`, `action_de
 
 ## Recent changes
 
+- 2026-09-22 — The tenant claim is server-only: `input: false` on the `tenantId` additional field (`src/lib/auth.ts`) closes `POST /api/auth/update-user` and the `sign-up` body, and `createTenantWithMasterAction` writes `user.tenantId` directly instead of calling `auth.api.updateUser`. Both halves covered by `src/lib/__tests__/tenant-claim.integration.test.ts`. ADR `2026-09-22-tenant-claim-is-server-only.md`.
 - 2026-08-25 — Moved member management from top-level `/members` to `/settings/members`. Removed the `DashboardShell` sidebar entry (`Miembros`, `minRole: admin`, plus the now-unused `Users` icon import); added a `SettingsNav` entry instead (no `requiredRole` — same admin floor as the `settings/layout.tsx` gate). Page and client behavior unchanged; only the route and shell wrapper moved.
 - 2026-07-18 — Card lifecycle phase 5: master-gated retention settings UI at `/settings/retention` (new `SettingsNav` entry, `requiredRole: "master"`; `requireMaster()` on the page). Edits `tenants.archive_retention_days` (1–365) via the existing `updateTenantSettingsAction`. Pure UI — the phase-1 write path was already complete. Feeds the trash countdown (`/archived`) and the daily purge job (see `modules/infrastructure.md`). ADR `2026-07-18-card-lifecycle-purge-job.md`.
 - 2026-07-17 — Card lifecycle phase 4 added the `/archived` trash view, gated `requireAdmin()` at the page and via a new `DashboardShell` nav item with `minRole: "admin"` (operators never see it); permanent-delete / empty-trash actions re-guard with `requireMaster()`. Restoring a card type stays master-only. ADR `2026-07-17-card-lifecycle-trash-view.md`.
 - 2026-04-28 — Member avatar (`user.image`) and tenant logo (`tenants.logo_object_key`, migration 0015) wired through `PhotoUploader`. New actions: `setMyAvatarAction` (operator+ self-edit), `setCurrentTenantLogoAction` (master). New DAL helper `setUserAvatar`. `MemberWithUser.userImage` exposed by `listMembers`; the members page batch-signs avatars. `DashboardShell` shows tenant logo (sidebar) and user avatar (topbar) when present, falling back to initials. ADR `2026-04-27-photo-storage-r2-minio.md`.
-- 2026-04-26 — Replaced "Usuario existente" tab in `InviteMemberModal` with "Usuario nuevo" tab. Added `createAndAddMemberAction`: validates email uniqueness across all tenants, creates user via `auth.api.signUpEmail`, adds membership, links `user.tenantId`. `addExistingUserAction` retained for programmatic use only.
-- 2026-04-26 — Added account deletion flow. New `deleteAccountAction` (pre-creates `departure_feedback` row to capture PII), `DeleteAccountModal` / `DeleteTenantAccountModal` (last-master requires typed phrase), `/goodbye` page with optional feedback form via `?fid` token. ADR `2026-04-26-account-deletion-feedback-token.md`.
