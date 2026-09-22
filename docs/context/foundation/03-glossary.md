@@ -6,7 +6,7 @@
 
 **Tenant** — an organization owning card types, cards, members and settings; isolated by `tenant_id`.
 
-**Member** — A user associated with a tenant, carrying a `role` (`operator`, `admin`, `master`). Users can belong to multiple tenants via `tenant_members`.
+**Member** — A user associated with a tenant, carrying a `role` (`operator`, `admin`, `master`). Users can belong to multiple tenants via `tenant_members`; the session carries exactly one (`user.tenant_id`) and there is no switcher.
 
 **CardType** — template for a family of cards: fields, actions, scan validations, feed and grid configuration, optional design links. Built in the 5-step wizard. Belongs to one tenant.
 
@@ -48,7 +48,7 @@
 
 **Operator-visible action** — `is_operator_visible = true`: a control on the card detail and the dashboard panel. Independent of `is_auto_execute`.
 
-**Common field definitions** — fields sharing `name` + `field_type` across the given card types: `getCommonFieldDefinitions` (`src/lib/dal/common-fields.ts`), photo fields excluded. Cross-type filtering and column selection.
+**Common field definitions** — fields sharing `name` + `field_type` across the given card types: `getCommonFieldDefinitions` (`src/lib/dal/common-fields.ts`), photo fields excluded. Feeds the cross-type field filters of the card list and `/history`; merging duplicate columns is `mergeFieldColumns`, client-side.
 
 ## Roles
 

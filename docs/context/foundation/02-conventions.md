@@ -36,7 +36,7 @@ Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (
 
 ## Auth invariants
 
-- `tenantId` comes from the guard's `AuthContext` (`requireOperator` / `requireAdmin` / `requireMaster`), which reads the Better Auth session and re-checks membership. Never from client input, URL or headers, except the external API (`getTenantFromHeader`, `TODO: API_AUTH`).
+- `tenantId` comes from the guard's `AuthContext` (`requireOperator` / `requireAdmin` / `requireMaster`), which reads the Better Auth session and re-checks membership. Never from client input, URL or headers, except the external API (`getTenantFromHeader`, `TODO: API_AUTH`), which is refused outright in production. The claim itself is server-only (#1).
 - Guards throw; call sites do not check a return value.
 - Card UUIDs are never exposed to the client; the public identifier is `code`, unique per `(tenant_id, code)`.
 
@@ -71,4 +71,4 @@ Rules are constraints #16–#20. How to apply them:
 
 ## Forbidden
 
-Hard-deleting `field_definitions`; changing `field_type` with values present; reading `tenantId` from headers or body outside the external API; a new auth flow bypassing the Better Auth session; adding middleware without an ADR; re-implementing a shadcn primitive; `#hex` / `oklch()` in components; `--state-*` used decoratively; `--color-*` in new code.
+Hard-deleting `field_definitions`; changing `field_type` with values present; reading `tenantId` from headers or body outside the external API; a new auth flow bypassing the Better Auth session; giving `src/proxy.ts` any authorisation role without an ADR; re-implementing a shadcn primitive; `#hex` / `oklch()` in components; `--state-*` used decoratively; `--color-*` in new code.

@@ -29,7 +29,7 @@ Follow `docs/context/UPDATE-PROTOCOL.md` strictly. The protocol is deterministic
 - Scan validations inform: they never make a scan fail and never make an action fail server-side. An error-level failure halts the auto-action sequence and, with `allow_override_on_error`, pauses it for confirmation (constraint #9).
 - Auto-actions execute sequentially and stop on first failure. If tenant `allow_override_on_error = true`, the confirmation modal flow applies.
 - All code comments and JSDoc in English.
-- No middleware — `src/middleware.ts` does not exist. Auth is page-level via `requireOperator()` / `requireAdmin()` / `requireMaster()` guards.
+- No authorisation in middleware. `src/proxy.ts` (Next 16's renamed middleware file) only redirects cookie-less `/dashboard/:path*` requests to `/login`; authorisation is page-level via `requireOperator()` / `requireAdmin()` / `requireMaster()` guards. ADR `2026-09-22-proxy-cookie-redirect.md`.
 - Operational scans and informational consultations are distinct entry paths. Never blur them. See `docs/context/decisions/2026-03-20-operational-vs-informational.md`.
 - **All text displayed on pages must be in constants, not inline strings.** ❌ `<p>Delete account</p>` → ✅ `<p>{TEXT.DELETE_ACCOUNT}</p>`. This enables i18n and consistency.
 - **UI primitives come from shadcn/ui in `src/components/ui/`** — never hand-roll a primitive that exists there. Add new ones via `pnpm dlx shadcn@latest add <name>`. See ADR `2026-06-06-adopt-shadcn-ui.md`.
@@ -65,5 +65,5 @@ Full detail in `docs/context/foundation/00-overview.md`.
 - Modify `docs/context/foundation/` unless a fundamental change occurred (constraint changed, new convention adopted, stack component replaced, new table added).
 - Create a new module file in `docs/context/modules/` without asking first.
 - Edit an ADR's earlier text in `docs/context/decisions/`. Supersede it with a new dated ADR, or append a dated `## Phase n` section to its arc; of an earlier ADR only the `Status` line changes.
-- Introduce `src/middleware.ts` or a new auth flow without a preceding ADR.
+- Give `src/proxy.ts` an authorisation role, or introduce a new auth flow, without a preceding ADR.
 - Add shadcn/ui or another component library without a preceding ADR.

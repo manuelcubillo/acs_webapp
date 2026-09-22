@@ -42,10 +42,10 @@ HID readers are detected by an inter-character delay under 50 ms (`src/hooks/use
 
 Roles are hierarchical (`operator` 1 < `admin` 2 < `master` 3, `src/lib/auth/role-hierarchy.ts`). `requireOperator` / `requireAdmin` / `requireMaster` (`src/lib/api/auth.ts`) read the Better Auth session, take `tenantId` from `session.user.tenantId` and re-read the `tenant_members` row on every call; they throw, never return null. At least one active `master` per tenant is enforced in `src/lib/dal/members.ts`.
 
-Auth is page-level via guards, not middleware (`src/middleware.ts` does not exist).
+Authorisation is page-level via guards, never in middleware. `src/proxy.ts` (Next 16's renamed middleware file) redirects cookie-less `/dashboard/:path*` requests to `/login` and does nothing else; the `(dashboard)` layout guards the whole group. ADR `2026-09-22-proxy-cookie-redirect.md`.
 
 - **Server Actions** (`src/lib/actions/`): every browser mutation, wrapped by `actionHandler<T>` (`src/lib/api/response.ts`).
-- **Header-authed routes**: `GET /api/cards/[code]`, `POST /api/cards/[code]/actions/[actionDefinitionId]/execute`; tenant from `x-tenant-id` (`TODO: API_AUTH`, #2).
+- **Header-authed routes**: `GET /api/cards/[code]`, `POST /api/cards/[code]/actions/[actionDefinitionId]/execute`; tenant from `x-tenant-id` (`TODO: API_AUTH`, #2). Refused outright when `NODE_ENV=production`.
 - **Session-authed route**: `GET /api/photos/cards/[code]`, 302 to a signed storage URL (module `photos`, ADR `2026-07-17-stable-photo-routes.md`).
 - **Others**: `/api/auth/[...all]` (Better Auth), `/api/cron/purge-archived` (`CRON_SECRET` bearer).
 
