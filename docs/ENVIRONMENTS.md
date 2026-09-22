@@ -39,10 +39,10 @@ nunca repiten sus valores. Un cambio de proveedor se registra aquí.
 
 | Hecho | Valor | Verificado | Cómo |
 |---|---|---|---|
-| Driver de fotos (`STORAGE_DRIVER` en Vercel) | `s3` (AWS S3) | 2026-09-19 | el mantenedor; migración del 2026-09-05, commit `9493a71` |
-| Bucket de fotos (`S3_BUCKET`) | `aws-s3-acs-473090859996-eu-south-2-an` | 2026-09-19 | el mantenedor (PLAN Q-3) |
-| Región del bucket (`S3_REGION`) | `eu-south-2` | 2026-09-19 | el mantenedor (PLAN Q-3) |
-| Host de la base de datos | `ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech` | 2026-09-19 | host de `DATABASE_URL` en `.env.prod` |
+| Driver de fotos (`STORAGE_DRIVER` en Vercel) | `s3` (AWS S3) | 2026-09-22 | `.env.prod`; migración del 2026-09-05, commit `9493a71` |
+| Bucket de fotos (`S3_BUCKET`) | `aws-s3-acs-473090859996-eu-south-2-an` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
+| Región del bucket (`S3_REGION`) | `eu-south-2` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
+| Host de la base de datos | `ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech` | 2026-09-22 | host de `DATABASE_URL` en `.env.prod` |
 | `CRON_SECRET` en Vercel | ausente | sin fecha | tabla «Qué fichero define qué» |
 
 ---
@@ -195,7 +195,8 @@ destructivo, exige además `--force-remote` cuando el destino es remoto.
 Las fotos van al bucket que diga `STORAGE_DRIVER` en el fichero de env del
 comando. Para que se vean en el sitio desplegado tiene que ser **el mismo bucket
 que usa Vercel**: `.env.prod` se quedó en `r2` tras la migración a S3 del
-2026-09-05 y se corrigió el 2026-09-16 con `npx vercel env pull`.
+2026-09-05, se corrigió el 2026-09-16 con `npx vercel env pull` y desde el
+2026-09-22 lleva también el bucket, la región y las credenciales de S3.
 
 ---
 
@@ -356,12 +357,13 @@ necesiten. Si es un secreto, a Vercel también.
 **Las fotos no cargan con `pnpm db:pull-prod`.** Correcto: el volcado copia la
 base de datos, no el bucket. Los object keys apuntan al bucket de producción y local lee de MinIO.
 
-**¿Cómo se llama el bucket de producción?** El de «Hechos de producción». Va en
-`S3_BUCKET` dentro de `.env.prod`. Vercel marca esa variable como *Sensitive* y
-no deja volver a leer su valor, así que si algún día se pierde, se recupera
-listando los buckets con las credenciales de `.env.prod` (`aws s3 ls`) o desde
-la consola de AWS. El bucket de R2 anterior, `acs-img`, dejó de ser el de
-producción el 2026-09-05.
+**¿Cómo se llama el bucket de producción?** El de «Hechos de producción», y
+desde el 2026-09-22 `.env.prod` lo trae relleno junto con `S3_REGION` y las
+credenciales, así que `pnpm dev:prod` ve las fotos de producción sin tocar nada
+a mano. Vercel sigue marcando `S3_BUCKET` como *Sensitive* y no deja releer su
+valor: si algún día se pierde el fichero, el nombre se recupera listando los
+buckets con esas credenciales (`aws s3 ls`) o desde la consola de AWS. El bucket
+de R2 anterior, `acs-img`, dejó de ser el de producción el 2026-09-05.
 
 **¿Cómo se cambia el proveedor de producción?** Sin tocar la base de datos. Así
 se pasó de R2 a AWS S3 el 2026-09-05: crear el bucket con Block Public Access
