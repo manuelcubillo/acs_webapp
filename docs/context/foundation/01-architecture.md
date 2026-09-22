@@ -1,6 +1,6 @@
 # 01 · Architecture
 
-**Last verified**: 2026-09-18 @ cc8e85a
+**Last verified**: 2026-09-22 @ dbc2269
 
 Schema: `src/lib/db/schema/access-control.ts` (+ `auth.ts`, `relations.ts`); each table's docblock carries its rationale. This file keeps only what a session needs before it knows its task; the module named per row holds the rest.
 
@@ -33,10 +33,10 @@ Enums: `field_type` `text | number | boolean | date | photo | select`; `action_t
 
 Core invariant (ADR `2026-03-20-operational-vs-informational.md`): the entry path decides, never a toggle.
 
-- **Operational**: the dashboard only. `DashboardSearchBar` (typed code, or HID reader via `useExternalScanner`) → `executeScanWithAutoActionsAction(code)` → `ActiveCardZone`. Logs `log_type='scan'`, runs `is_auto_execute` actions sequentially, feeds the activity feed.
+- **Operational**: the dashboard only. `DashboardSearchBar` → `DashboardView` → `executeScanWithAutoActionsAction(code)` → `ActiveCardZone`. Typed codes and HID keystrokes both land in its autofocused input; `useExternalScanner` is **not** mounted on this route, so that focus is the only thing making a reader work here (module `scanning`). Logs `log_type='scan'`, runs `is_auto_execute` actions sequentially, feeds the activity feed.
 - **Informational**: everything landing on `/cards/[code]`, including the `/cards/scan` camera/reader page, which only does `router.push`. Never logged, never runs auto-actions; scan validations shown read-only.
 
-HID readers are detected by an inter-character delay under 50 ms (`src/hooks/useExternalScanner.ts`); camera scanning is `html5-qrcode`. Module `scanning`.
+HID readers are detected by an inter-character delay under 50 ms (`THRESHOLD_MS`, `src/hooks/useExternalScanner.ts`), mounted on `/cards/scan` and the card search only; camera scanning is `html5-qrcode`. Module `scanning`.
 
 ## 4. Auth, roles, API surface
 

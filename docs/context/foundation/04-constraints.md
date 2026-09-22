@@ -1,6 +1,6 @@
 # 04 · Non-negotiable Constraints
 
-**Last verified**: 2026-09-18 @ cc8e85a
+**Last verified**: 2026-09-22 @ dbc2269
 
 Changing any rule here requires an ADR in `decisions/` that explicitly supersedes it.
 

@@ -1,6 +1,6 @@
 # 02 · Conventions
 
-**Last verified**: 2026-09-18 @ cc8e85a
+**Last verified**: 2026-09-22 @ dbc2269
 
 ## Code style
 
@@ -25,7 +25,7 @@ Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (
 | `DuplicateCodeError` | `DUPLICATE_CODE` |
 | `ValidationError` | `VALIDATION_ERROR` |
 | `ForbiddenOperationError` | `FORBIDDEN_OPERATION` |
-| `AuthenticationError` / `AuthorizationError` | `UNAUTHENTICATED` / `UNAUTHORIZED` |
+| any `AppError` (`src/lib/api/errors.ts`) | its own `code`: `UNAUTHENTICATED`, `UNAUTHORIZED`, `UNPROCESSABLE`, `CARD_ARCHIVED`, `LIFECYCLE_BLOCKED`, `OVERRIDE_REQUIRED` |
 | anything else | `INTERNAL_ERROR`, message `"An unexpected error occurred"` |
 
 ## DAL

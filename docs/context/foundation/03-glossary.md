@@ -1,6 +1,6 @@
 # 03 · Glossary
 
-**Last verified**: 2026-09-18 @ cc8e85a
+**Last verified**: 2026-09-22 @ dbc2269
 
 ## Entities
 
