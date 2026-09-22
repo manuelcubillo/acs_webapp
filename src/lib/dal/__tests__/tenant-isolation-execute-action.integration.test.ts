@@ -28,7 +28,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
-import { asc, eq, inArray, like } from "drizzle-orm";
+import { asc, inArray, like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   tenants,

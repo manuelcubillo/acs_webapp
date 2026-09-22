@@ -85,6 +85,9 @@ export default function EditorCanvas({
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
   const shapeRefs = useRef<Record<string, Konva.Node | null>>({});
+  const registerShape = useCallback((id: string, n: Konva.Node | null) => {
+    shapeRefs.current[id] = n;
+  }, []);
   const [snapGuides, setSnapGuides] = useState<SnapGuides>({ x: [], y: [] });
   const [textEditId, setTextEditId] = useState<string | null>(null);
   const [textEditValue, setTextEditValue] = useState("");
@@ -498,7 +501,7 @@ export default function EditorCanvas({
                 fieldLabelById={fieldLabelById}
                 codeImages={codeImages}
                 staticImageUrls={staticImageUrls}
-                shapeRefs={shapeRefs}
+                registerShape={registerShape}
                 onSelect={() => {
                   if (!node.locked) onSelect(node.id);
                 }}
@@ -622,7 +625,8 @@ interface NodeShapeProps {
   codeImages: Record<string, HTMLImageElement>;
   /** Object-key → signed URL for static image nodes. */
   staticImageUrls: Record<string, string>;
-  shapeRefs: MutableRefObject<Record<string, Konva.Node | null>>;
+  /** Records the Konva node for `id` so the parent can attach the transformer. */
+  registerShape: (id: string, n: Konva.Node | null) => void;
   onSelect: () => void;
   onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => void;
   onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void;
@@ -638,7 +642,7 @@ function NodeShape({
   fieldLabelById,
   codeImages,
   staticImageUrls,
-  shapeRefs,
+  registerShape,
   onSelect,
   onDragMove,
   onDragEnd,
@@ -654,9 +658,7 @@ function NodeShape({
     onTap: onSelect,
     onDblClick,
     onDblTap: onDblClick,
-    ref: (n: Konva.Node | null) => {
-      shapeRefs.current[node.id] = n;
-    },
+    ref: (n: Konva.Node | null) => registerShape(node.id, n),
     opacity: node.locked ? 0.6 : 1,
   };
 
@@ -790,21 +792,20 @@ function ImageShape({ node, pxPerUnit, commonDragProps, staticImageUrls }: Image
     }
     return c.staticUrl ?? "";
   })();
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  // Keyed by src so a stale image is never shown after src changes.
+  const [loaded, setLoaded] = useState<{ src: string; img: HTMLImageElement } | null>(null);
+  const img = src && loaded?.src === src ? loaded.img : null;
 
   useEffect(() => {
-    if (!src) {
-      setImg(null);
-      return;
-    }
+    if (!src) return;
     let cancelled = false;
     const i = new window.Image();
     i.crossOrigin = "anonymous";
     i.onload = () => {
-      if (!cancelled) setImg(i);
+      if (!cancelled) setLoaded({ src, img: i });
     };
     i.onerror = () => {
-      if (!cancelled) setImg(null);
+      if (!cancelled) setLoaded(null);
     };
     i.src = src;
     return () => {

@@ -103,6 +103,8 @@ export default function FieldDefinitionsStep({
       {/* FieldEditor panel */}
       {editorOpen && (
         <FieldEditor
+          // Remount per field so the form re-initialises from the new draft.
+          key={editingField?.tempId ?? "new"}
           draft={editingField}
           onSave={handleSave}
           onClose={closeEditor}

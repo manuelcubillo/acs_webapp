@@ -430,17 +430,16 @@ export async function createAndAddMemberAction(
       );
     }
 
-    // Create the Better Auth user. tenantId is set after addMember succeeds.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const signUpBody = {
-      name: data.name,
-      email: data.email,
-      username: data.username,
-      password: data.password,
-      tenantId: null,
-    } as any;
-
-    const signUpResult = await auth.api.signUpEmail({ body: signUpBody });
+    // Create the Better Auth user. tenantId is server-only (`input: false`),
+    // so it starts at its null default and is set after addMember succeeds.
+    const signUpResult = await auth.api.signUpEmail({
+      body: {
+        name: data.name,
+        email: data.email,
+        username: data.username,
+        password: data.password,
+      },
+    });
 
     if (!signUpResult?.user?.id) {
       throw new ValidationError(

@@ -17,17 +17,11 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
-import { eq, and, like } from "drizzle-orm";
+import { like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  tenants,
-  cardTypes,
-  fieldDefinitions,
-  cards,
-  fieldValues,
-} from "@/lib/db/schema";
+import { tenants } from "@/lib/db/schema";
 
-import { createTenant, deleteTenant } from "../tenants";
+import { createTenant } from "../tenants";
 import {
   createCardType,
   getCardTypeById,
