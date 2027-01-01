@@ -1,7 +1,7 @@
 # ADR: Photo storage — Cloudflare R2 + MinIO behind a `CardPhotoStorage` interface
 
 **Date**: 2026-04-27
-**Status**: accepted (supersedes constraint `04-constraints.md` §21 `TODO: STORAGE`)
+**Status**: accepted (supersedes constraint `04-constraints.md` §21 `TODO: STORAGE`); production-store clause superseded by `2026-09-19-production-photo-storage-s3.md`
 **Modules affected**: fields, cards, card-designs, auth-tenants, infrastructure
 
 ## Context

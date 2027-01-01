@@ -20,7 +20,7 @@ import {
   PATTERN_PRESETS,
   SELECT_OPTIONS_RULE,
 } from "./rules";
-import type { FieldValidationContext, ValidatorFn } from "./types";
+import type { ValidatorFn } from "./types";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

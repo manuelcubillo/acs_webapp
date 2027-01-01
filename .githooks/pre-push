@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blocks a push only when the documentation checker FAILs (exact checks).
+# The DAL tenant checker is advisory: it prints and never blocks.
+root=$(git rev-parse --show-toplevel) || exit 1
+if ! bash "$root/scripts/docs-check.sh"; then
+  echo "pre-push: docs-check failed (see above). Fix it, or push with --no-verify and add a dated OPEN.md line saying why." >&2
+  exit 1
+fi
+(cd "$root" && pnpm -s dal:check) || true
+exit 0

@@ -6,7 +6,7 @@ Purpose: give any new chat session (human or AI) the minimum context needed to w
 
 - **`foundation/`** — Stable documents. Rarely change. Read once per session.
 - **`modules/`** — One file per business domain. Read only the ones relevant to the current task.
-- **`decisions/`** — Architecture Decision Records (ADRs). One file per non-trivial decision, dated.
+- **`decisions/`** — Architecture Decision Records (ADRs). One file per decision arc, dated; later phases are appended as dated sections.
 - **`INDEX.md`** — Router. Maps task keywords to the modules that must be read.
 - **`UPDATE-PROTOCOL.md`** — Recipe followed by Claude Code when the user says "update context".
 

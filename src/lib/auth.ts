@@ -44,10 +44,15 @@ export const auth = betterAuth({
   ],
   user: {
     additionalFields: {
+      // The session's tenant claim. `input: false` keeps it out of every
+      // client-writable endpoint (`update-user`, `sign-up`): it is the value
+      // the role guards trust as the tenant of record, so only server code may
+      // set it, by writing the column directly.
       tenantId: {
         type: "string",
         nullable: true,
         defaultValue: null,
+        input: false,
       },
     },
   },

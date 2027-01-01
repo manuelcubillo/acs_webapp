@@ -1,6 +1,6 @@
 # Module: history
 
-**Last updated**: 2026-09-08 · **Last feature**: field filters and the Detail column understand a multi-select value
+**Last feature**: field filters and the Detail column understand a multi-select value
 
 ## Responsibility
 
@@ -154,10 +154,6 @@ ADR `2026-08-02-history-url-state-and-return.md`.
 - Navigates to: `cards` — a row opens `/cards/[code]?from=history&hq=…` via `cardDetailHref`, and the detail page's back link depends on `sanitizeHistoryQuery` from this module's `filter-params.ts`. Changing the query keys changes what a return trip can restore. The origin now survives the card's edit page too.
 - Shares with `cards`: `src/lib/navigation/query-codec.ts` (URL readers) and `src/lib/navigation/return-scroll.ts` (scroll memory + page-scroll helpers). Both were extracted from this module — a change here affects `/cards`.
 - Produced by: `actions` (action log entries) and `scanning` (scan log entries via `executeScanWithAutoActionsAction`).
-
-## Open TODOs
-
-- [ ] **Invitation tenant: entries/exits can render as no-ops.** For `scan_strategy = 'invitation'`, `GUEST_ENTRY` paid with a half-credit and `GUEST_EXIT` (refunding or not) log `before_value === after_value` on `invitations`; the real `HALF_INVITATION` change goes through the unlogged `setFieldValue`. Only `metadata.invitationSettlement` records what happened, and no surface reads it. Fix belongs here, not in the strategy. ADRs `2026-08-27-invitation-accounting.md`, `2026-08-30-invitation-duration-refund.md` (the 2026-08-30 rule change removed `invitationSlot`; it neither helps nor worsens this gap).
 
 ## Recent changes
 

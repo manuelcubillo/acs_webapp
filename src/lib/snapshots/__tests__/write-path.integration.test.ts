@@ -58,7 +58,7 @@ beforeAll(async () => {
   await setCardTypeSummaryFields(cardType.id, tenant.id, {
     fieldDefinitionIds: [nameField.id],
   });
-  const inc = await createActionDefinition(cardType.id, {
+  const inc = await createActionDefinition(cardType.id, tenant.id, {
     name: "Sumar visita",
     actionType: "increment",
     targetFieldDefinitionId: counterField.id,

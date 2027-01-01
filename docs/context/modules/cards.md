@@ -1,10 +1,10 @@
 # Module: cards
 
-**Last updated**: 2026-09-08 · **Last feature**: the card form and its filters handle a multi-select value
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: the card form and its filters handle a multi-select value
 
 ## Responsibility
 
-Card lifecycle: creation, editing, viewing, searching, and the multiple UI representations (list, table, profile). Rendering dynamic fields on Cards. Does **not** own field-definition logic (see `fields`) or action execution (see `actions`).
+Cards: creation, editing, viewing, searching, and the multiple UI representations (list, table, profile). Rendering dynamic fields on Cards. Does **not** own field-definition logic (see `fields`), action execution (see `actions`), status transitions and trash (see `lifecycle`) or frozen snapshots (see `card-snapshots`).
 
 ## Key files
 
@@ -21,17 +21,13 @@ Card lifecycle: creation, editing, viewing, searching, and the multiple UI repre
 - `src/components/cards/CardDetailClient.tsx` — Client component managing card state, scan-result state, and action execution on the detail page. Mounts `CardActions` + `ScanAlerts`.
 - `src/app/(dashboard)/cards/[code]/edit/page.tsx` — Edit shell (ADMIN+). Renders `CardEditClient` (field values) + `CardLifecycleControls` (status). Re-reads the origin params and hands both children where to go, so leaving the editor keeps the detail's back link intact.
 - `src/app/(dashboard)/cards/[code]/edit/CardEditClient.tsx` — `CardForm` in edit mode. Save and cancel both go to `returnHref` (the detail, origin included).
-- `src/components/cards/CardLifecycleControls.tsx` — Activate / deactivate / archive a card (phase 3, ADMIN). Single action in flight, archive confirmed via `ConfirmDialog`, then redirects to the operator's filtered list (`listQuery` + `flash=card-archived`).
 - `src/components/cards/CardForm.tsx` — Uses `useCardForm`, renders `DynamicFieldInput` per field. Its `fields` prop is pre-filtered with `excludeSystemFields` by both loaders, so the operator can never set a system field by hand. `code` is a system column, so it is a dedicated `Input` outside that list, with its value and validation held in the component (`useCardForm` never sees it). `allowAutoCode` (create only) adds the automatic-assignment `Switch`; with it on, the code input is hidden, no code validation runs, and `onSubmit` receives `""`.
 - `src/components/cards/CardList.tsx` — Tabs: list / table / profile. Holds the view as one `CardListViewState`; every control goes through `commit`, which renders, publishes to the URL and refetches together. Owns the "Filtros" panel: card-type pills first (applied on click), then `FieldFilterBuilder` (a draft applied by "Aplicar filtros").
 - `src/components/cards/CardStatusFilter.tsx` — Segmented status filter (Todos / Activos / Inactivos), mirrors `CardViewToggle`. `Inactivos` groups inactive + expired.
-- `src/components/shared/ConfirmDialog.tsx` — Reusable confirmation modal on the `Dialog` primitive (`tone: default | destructive`). Used by the lifecycle controls and by trash restores.
-- `src/components/shared/ConfirmPhraseDialog.tsx` — Typed-phrase confirmation on `Dialog` (generalized from `DeleteTenantAccountModal`) for irreversible hard-deletes in the trash view. ADR `2026-07-17-card-lifecycle-trash-view.md`.
-- `src/components/shared/FlashMessage.tsx` — One-shot `?flash=` confirmation banner on the `Alert` primitive; strips the param via `history.replaceState` and auto-dismisses. ADR `2026-07-17-card-lifecycle-edit-controls.md`.
-- `src/app/(dashboard)/archived/page.tsx` — Trash view (ADMIN+; operator redirected). Loads `listArchivedCards` + `listArchivedCardTypes`, computes the purge countdown, renders `ArchivedClient`.
-- `src/app/(dashboard)/archived/ArchivedClient.tsx` — Two-tab trash UI (types / cards). Restore (cards admin+master, types master), permanent delete + "Vaciar papelera" (master, typed phrase). Neutral chrome only.
-- `src/lib/server/lifecycle/purge.ts` — Hard-delete primitive (phase 4): `hardDeleteArchivedCard` / `hardDeleteArchivedCardType` / `hardDeleteAllArchived`. Single-statement `DELETE` scoped to tenant + `status='archived'`, relying on the migration-0017 CASCADE chain. No purge audit (logs cascade away). ADR `2026-07-17-card-lifecycle-trash-view.md`.
+- `src/components/shared/CardStatusBadge.tsx` — Lifecycle-status chip (active / inactive / expired / archived) in neutral chrome, never a `--state-*` colour; icon + label.
+- `src/lib/cards/lifecycle-labels.ts` — `LIFECYCLE_STATUS_LABEL`: the Spanish status labels shared by `CardStatusBadge` and the `/history` Detail column. Dependency-free.
 - `src/components/cards/CardTableView.tsx` — Table + `useCardColumns` + `CardColumnSelector`. Passes `card.code` + the card's own `fieldDefinitionId` to each renderer (see "Photo rendering in lists").
+- `src/components/cards/mergeFieldColumns.ts` — `mergeFieldColumns`: collapses same-name fields across card types into one display column, client-side, no database (see "Photo rendering in lists" for the `fieldIdMap` consequence).
 - `src/components/cards/CardProfileView.tsx` — Single-card detail view. Same code + field-id threading as the table.
 - `src/components/cards/CardSearch.tsx` — Search + filter interface.
 - `src/components/shared/FieldFilterBuilder.tsx` — Field-level filter rows (field / operator / value), shared with `history`. A `select` field's value input is a dropdown populated by `getSelectOptions` (see `modules/fields.md` → "Select options"); every other type gets a typed `Input`. The text operators it produces match a multi-select's `value_json` array as well as `value_text`, via `src/lib/dal/field-value-sql.ts`.
@@ -41,29 +37,16 @@ Card lifecycle: creation, editing, viewing, searching, and the multiple UI repre
 - `src/hooks/useCardForm.ts` — Field values + `validateCard` + per-field error clearing.
 - `src/hooks/useCardColumns.ts` — localStorage-persisted column visibility. Reads storage in an effect **after** mount, never in the `useState` initializer (see "Column visibility and hydration").
 - `src/lib/dal/cards.ts` — `getCardByCode`, `getCardById`, `getCardLifecycleStatus` (light status-only lookup for the action gate), `countLiveCardsForCardType` (non-archived count for the archive cascade warning), `listArchivedCards` (trash listing: only archived, joins the archiver's name), `searchCards` (accepts a `status` filter: all/active/inactive), create/update. `createCard(cardTypeId, tenantId, code: string | null | undefined, values)` — a blank code triggers generation (see "Code assignment").
-- `src/lib/dal/scopes.ts` — `notArchived` / `onlyArchived` / `archivedViaType` reusable Drizzle scopes.
-- `src/lib/snapshots/payload.ts` — **Pure**, no DB and no React: `buildCardSnapshotPayload`, `hashCardSnapshotPayload`, `canonicalPayloadJson`, `CARD_SNAPSHOT_PAYLOAD_VERSION`. The payload shape and its canonical hash. Unit-tested in `__tests__/payload.unit.test.ts` (20 cases).
-- `src/lib/snapshots/source.ts` — `loadCardSnapshotSource` / `buildCardSnapshotFromDb`. ONE query, anchored on `cards` with LEFT JOINs outward, so a card type with no field definitions still yields the card's identity. The single reason a snapshot cannot be built from what a caller already holds — see "Card snapshots" below.
-- `src/lib/snapshots/ensure-snapshot.ts` — `ensureCardSnapshot`: the dedupe + chain + pointer update, as one data-modifying CTE.
-- `src/lib/snapshots/capture.ts` — `captureCardSnapshot(tenantId, cardId)`: load → build → ensure. What the four write paths call.
-- `src/lib/snapshots/diff.ts` — **Pure**: `diffSnapshots(previous, current)` → the field-level changes the `/history` Detail column renders, plus the synthetic `__code` / `__cardType` entries. `previous === null` returns nothing — a V0 is a state, not a transition. 13 unit tests.
-- `src/lib/snapshots/project.ts` — **Pure**, and separate from `resolve.ts` precisely so the CLIENT can import it: `projectSnapshotFields` (config decides which fields, payload supplies values + labels) and `sanitizePayloadForClient` (strips photo object keys).
-- `src/lib/snapshots/resolve.ts` — server-only: `loadSnapshotsForLogRows` (one query per page over the DISTINCT snapshot ids + their predecessors), `distinctSnapshotIds`, `loadClientSnapshots` (the sanitised map a Server Action returns).
-- `src/lib/snapshots/index.ts` — barrel. ⚠️ Do NOT import it from a client component; it re-exports the DB-backed resolver and the `node:crypto` hasher. Import `./project` or `./diff` directly.
-- `src/lib/server/lifecycle/` — lifecycle service: `state-machine.ts` (pure rules), `scan-gate.ts` (pure `resolveLifecycleGate` + `buildLifecycleScanCheck`), `cards.ts`, `card-types.ts`, `retention.ts`.
-- `src/lib/actions/lifecycle.ts` — Server Actions: `activate/deactivate/archive/restoreCardAction` (ADMIN), `…CardTypeAction` (MASTER), and the phase-4 hard-delete: `purgeArchivedCardNowAction` / `purgeArchivedCardTypeNowAction` / `emptyTrashAction` (MASTER).
-- `src/lib/actions/cards.ts` — Server Actions: `getCardByCodeAction` (informational lookup), `executeScanWithAutoActionsAction` (operational scan + auto-actions), `resumeAutoActionsAction` (override continuation), `validateBeforeActionAction`, `createCardAction`, `updateCardAction`, `updateCardCodeAction`, `deleteCardAction`, `listCardsAction`, `searchCardsAction`.
+- `src/lib/dal/photo-urls.ts` — `stripCardPhotoKeys` / `stripCardListPhotoKeys`: the photo-key redaction every card producer runs before a client sees the card (see "Photo rendering in lists").
+- `src/lib/actions/cards.ts` — Server Actions: `getCardByCodeAction` (informational lookup), `getCardByIdAction`, `executeScanWithAutoActionsAction` (operational scan + auto-actions), `resumeAutoActionsAction` (override continuation), `validateBeforeActionAction`, `createCardAction`, `updateCardAction`, `updateCardCodeAction`, `deleteCardAction` (deprecated wrapper over `deactivateCard`), `listCardsAction`, `searchCardsAction`.
 - `src/app/api/cards/[code]/route.ts` — External GET by code (uses `x-tenant-id`).
 
 ## Data model (relevant subset)
 
 - `cards(id, code, card_type_id, tenant_id, status, archived_at, archived_by, status_before_archive, archived_via_type_id, current_snapshot_id, timestamps)` — unique `(tenant_id, code)`.
 - `field_values(id, card_id, field_definition_id, value_text, value_number, value_boolean, value_date, value_json, timestamps)`.
-- `card_snapshots(id, tenant_id, card_id, previous_snapshot_id, payload, content_hash, created_at)` — immutable. `card_id` `NOT NULL` + `CASCADE`; `cards.current_snapshot_id` and `action_logs.card_snapshot_id` are both `SET NULL`.
 
 Primary lookup: `code + tenantId`. UUID is internal only.
-
-`status` is `lifecycle_status` (`active | inactive | archived | expired`). `expired` is reserved for a future auto-expiry mechanism — nothing sets it, and the lifecycle service treats it exactly like `inactive`. Trash columns are non-null only when `status = 'archived'` (DB CHECK). See `foundation/01-architecture.md §1b`.
 
 ## Main flows
 
@@ -113,58 +96,9 @@ design. ADR `2026-08-06-autogenerated-card-codes.md`.
 
 ⚠️ `initialValues` is scoped to **the fields the form renders**, not all of `card.fields`. `useCardForm` seeds its state from that map and submits it **wholesale**, so a value included but not rendered is silently re-written on every save. For the presence field that is not harmless: the re-write fires the `field_values_touch` trigger and "Dentro desde" would reset whenever somebody edited an unrelated field.
 
-### Card snapshots (write path)
+### Card snapshots
 
-Every card mutation freezes the resulting state into `card_snapshots` via
-`captureCardSnapshot`, so a log row can say what the card looked like *then*
-instead of resolving values *now*. Deduplicated by content hash — a scan that
-changes nothing creates no snapshot, it points at the one in force.
-
-Five write paths, in the order that matters:
-
-| Path | When | Log row |
-| ---- | ---- | ------- |
-| `createCard` | after the initial `field_values` writes | none — creation auditing is out of scope |
-| `updateCard` | after the value upserts + the `updated_at` bump | `card_edit`, **only if `created === true`** |
-| `updateCardCode` | after the code write | `card_edit`, **only if `created === true`** |
-| `executeAction` | after the value write, read FRESH | the `action` row, stamped |
-| `logScanEntry` | BEFORE auto-actions run | the `scan` row, stamped |
-
-⚠️ **`logScanEntry`'s position is load-bearing.** The scan row is logged before
-any auto-action executes, so its snapshot is the state the operator's scan
-actually observed. Moving either the call or the capture inside it would make the
-scan row report the post-action state.
-
-⚠️ **`updateCard` gates on the hash, not on "an UPDATE ran".** `useCardForm`
-submits its seed map wholesale, so an ordinary save re-writes untouched values
-and every upsert reports a row affected. Gating on that would fill the history
-with empty edit rows.
-
-⚠️ **A snapshot cannot be built from what a caller already holds.**
-`CardWithFields.fields` comes from `enrichFieldValues`, which maps over
-`field_values` ROWS — a field with no value is absent — and its definitions come
-from `getFieldDefinitionsByCardType`, which filters `is_active = true`. Neither
-carries the card type name. So `loadCardSnapshotSource` is one extra indexed
-query, shared by all four paths rather than four projections that could
-disagree. The scan path goes from ~6 queries to ~7.
-
-No backfill: a pre-existing card bootstraps its V0 lazily on the first scan or
-edit, because `NULL IS DISTINCT FROM $hash`. ADR
-`2026-08-28-card-snapshots-write-path.md`.
-
-`code` is part of the payload, so `updateCardCode` versions the card too and
-writes its own `card_edit` row (`executedBy` threaded from `requireAdmin()`,
-like `updateCard`). It is the only write path whose change shows up in the
-Detail column under a synthetic field id rather than a real one.
-
-### Card snapshots (read path)
-
-`/history` and the dashboard feed both resolve a page of log rows through
-`loadSnapshotsForLogRows` + `projectSnapshotFields`, falling back to the live
-`field_values` join per row when `card_snapshot_id` is NULL. That fallback is the
-only thing serving pre-0022 rows and must not be deleted. Details in
-`modules/history.md` and `modules/dashboard.md`; ADR
-`2026-08-28-card-snapshots-read-path.md`.
+Every card mutation freezes the resulting state; the write paths, the dedupe rule and the read path are in `modules/card-snapshots.md`.
 
 ### Design preview (card detail)
 
@@ -183,7 +117,7 @@ The value grid renders `excludeSystemFields(card.fields)`: a system field's valu
 
 ### Search
 
-`searchCardsAction` supports multi-card-type search with a `codeContains` partial match **and** field-level filters (same 14 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
+`searchCardsAction` supports multi-card-type search with a `codeContains` partial match **and** field-level filters (same 15 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
 
 ### View state in the URL
 
@@ -252,7 +186,7 @@ so the photo advertised "Ampliar foto" and then never enlarged. Consequence: the
 **Descargar** button lives in the lightbox, so it is card-detail-only. Thumbnails
 are also `loading="lazy"`, because each one costs a photo-route round trip
 (session check + `getCardByCode` + signature) and a 50-row page was firing 50 of
-them to paint ~4 visible rows. See `modules/fields.md` → "Photo display".
+them to paint ~4 visible rows. See `modules/photos.md` → "Photo display".
 
 ### Column visibility and hydration
 
@@ -270,30 +204,15 @@ render-time default.
 reintroduces this. It is invisible in a fresh session (a first-time visitor's
 stored value equals the default) and no test covers it.
 
-### Lifecycle (phases 1–2 of 5)
+### Lifecycle
 
-`listCards` / `searchCards` exclude `archived` via the `notArchived` scope; `inactive` and `expired` stay visible. Transitions go through `src/lib/server/lifecycle/cards.ts` — never a direct `db.update(cards).set({ status })`. Each writes a `log_type = 'lifecycle'` audit row in the same CTE.
-
-⚠️ `getCardByCode` is deliberately **unfiltered**: the scan path, the card detail page and the external device API all share it. Archived cards are denied **explicitly** by the phase-2 gate (red, no override), never by a filter here.
-
-### Lifecycle scan gate (phase 2 of 5)
-
-`resolveLifecycleGate(status, allowOverrideOnError)` (`src/lib/server/lifecycle/scan-gate.ts`) is the single verdict for scanning/acting on a card: `allowed` (active) · `requires_override` / `blocked` (inactive/expired, per the tenant flag) · `denied_archived`. It is reused by `executeScanWithAutoActionsAction`, `resumeAutoActionsAction`, `validateBeforeActionAction`, the manual `executeActionAction` (`modules/actions.md`), and the external API. `inactive`/`expired` surface as a synthetic error-level scan check (`buildLifecycleScanCheck`) prepended to `validateScan`, so the existing pause/block/override path handles them; `archived` is a hard denial. The result carries `lifecycleGate` on `ScanWithAutoActionsResult` / `ValidateBeforeActionResult`. The scan is still logged for an archived card (constraint #10). See ADR `2026-07-17-card-lifecycle-scan-behaviour.md`.
-
-### Trash view + hard delete (phase 4 of 5)
-
-`/archived` (ADMIN+; operator redirected) lists archived types and cards via `listArchivedCardTypes` / `listArchivedCards` (`onlyArchived` scope + a LEFT join to `user` for the archiver's name). The page computes each row's purge date on the server with `getEffectiveRetentionDays` + `computePurgeDueAt` / `daysUntilPurge`, keeping the DAL free of a lifecycle dependency.
-
-Restore reuses `restoreCardAction` (admin+master) / `restoreCardTypeAction` (master); a card carrying `archivedViaType` can only be restored via its type (the service blocks the individual restore), so its button is disabled.
-
-**Hard delete** is the project's only physical delete. `src/lib/server/lifecycle/purge.ts` runs a single `DELETE … WHERE id=? AND tenant_id=? AND status='archived'`; the migration-0017 CASCADE chain removes the whole subtree atomically (Neon HTTP has no interactive transactions). No audit row is written — the card's `action_logs` cascade away with it. Master-only actions: `purgeArchivedCardNowAction`, `purgeArchivedCardTypeNowAction`, `emptyTrashAction` (the last runs one CTE that deletes archived types + their cascade + remaining individually-archived cards, kept disjoint via `card_type_id NOT IN del_types`). Every hard delete is gated by a typed phrase (`ConfirmPhraseDialog`). See ADR `2026-07-17-card-lifecycle-trash-view.md`.
+Status transitions, the lifecycle scan gate and the trash view are in `modules/lifecycle.md`.
 
 ## Extension points
 
 - **New Card view (e.g. kanban)** → add component under `src/components/cards/`, wire into `CardViewToggle`, extend `CardListView` + `CARD_LIST_PAGE_SIZE` in `list-params.ts`, add a tab in `CardList`.
 - **New searchable dimension** → extend `searchCards` params + UI in `CardSearch`, **and** the query keys in `src/lib/cards/list-params.ts` (both directions) plus `SearchCardsSchema`. If the dimension is shared across card types, use `getCommonFieldDefinitions` from `fields`.
 - **New surface linking to a card detail** → build the href with `cardDetailHref` and add the origin to `CardOrigin` + `resolveCardOrigin`, rather than hand-writing `?from=`.
-- **New Card-level status or workflow** → extend the `lifecycle_status` enum, teach `src/lib/server/lifecycle/state-machine.ts` the new transitions (its matrix test will fail until you do), update DAL scopes and UI states.
 - **Retune generated codes** (length, attempts) → `src/lib/card-codes/constants.ts` alone. Nothing persisted depends on those values, so there is no migration and no backfill; existing codes keep whatever length they were issued at. A code **format** (prefix, checksum, fixed width) is a different change: it needs a generator alongside `generateNumericCode` and a decision about where the choice is stored — see the ADR's deferred `code_generation` column.
 
 ## Module interactions
@@ -301,10 +220,6 @@ Restore reuses `restoreCardAction` (admin+master) / `restoreCardTypeAction` (mas
 - Reads from: `card-types` (schema), `fields` (definitions + rendering), `validations` (scan validation results), `actions` (available actions for a card), `card-designs` (linked design for preview).
 - Writes to: `cards`, `field_values`.
 - Owns `executeScanWithAutoActionsAction` and `resumeAutoActionsAction` — the operational scan pipeline. Cross-referenced by `actions` (auto-action execution), `scanning` (input surface), `dashboard` (result display).
-
-## Open TODOs
-
-- [ ] None specific (no tagged `TODO:` comments in source as of sync date).
 
 ## Recent changes
 

@@ -18,7 +18,7 @@ import {
   getScanValidationsByCardType,
   listDesignsForCardType,
 } from "@/lib/dal";
-import { signCardPhotos } from "@/lib/dal/photo-urls";
+import { signCardPhotos, stripCardPhotoKeys } from "@/lib/dal/photo-urls";
 import {
   resolveCardOrigin,
   type CardOrigin,
@@ -87,23 +87,27 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
   const isAdmin = role === "admin" || role === "master";
 
   // ── Data ──────────────────────────────────────────────────────────────────
-  let card;
+  let raw;
   try {
-    const raw = await getCardByCode(decodedCode, tenantId);
-    // Replace photo object keys with short-lived signed URLs before passing
-    // to client components / the design renderer.
-    card = await signCardPhotos(raw);
+    raw = await getCardByCode(decodedCode, tenantId);
   } catch {
     redirect("/cards");
   }
 
+  // Consumed by the client components: photo values are presence flags, never
+  // object keys (ADR `2026-09-08-card-payload-photo-key-redaction.md`).
+  const clientCard = stripCardPhotoKeys(raw);
+  // Consumed only by the design preview's photo map below — the one sanctioned
+  // signed-URL consumer on this page. Never crosses to a client component.
+  const signedCard = await signCardPhotos(raw);
+
   // Fetch actions, scan validations, dashboard settings, linked designs, and
   // the current user's topbar profile in parallel
   const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds] = await Promise.all([
-    getActionsForCardType(card.cardTypeId).catch(() => []),
-    getScanValidationsByCardType(card.cardTypeId).catch(() => []),
+    getActionsForCardType(raw.cardTypeId, tenantId).catch(() => []),
+    getScanValidationsByCardType(raw.cardTypeId, tenantId).catch(() => []),
     getDashboardSettings(tenantId).catch(() => null),
-    listDesignsForCardType(tenantId, card.cardTypeId).catch(() => []),
+    listDesignsForCardType(tenantId, raw.cardTypeId).catch(() => []),
     getCurrentUserProfile(),
     getPresenceActionIdsByCardType(tenantId).catch(
       (): Record<string, string> => ({}),
@@ -112,16 +116,16 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
 
   // The one action that renders as "Entrada / Salida" rather than a generic
   // toggle. Null when this card type does not participate in presence.
-  const presenceActionDefinitionId = presenceActionIds[card.cardTypeId] ?? null;
+  const presenceActionDefinitionId = presenceActionIds[raw.cardTypeId] ?? null;
 
   // Run scan validations (pure, never throws)
-  const scanResult = validateScan(card.fields, svRules);
+  const scanResult = validateScan(raw.fields, svRules);
 
   // Lifecycle gate — gates the action buttons and is surfaced by the status
   // badge. The detail page itself stays informational (no scan log, no
   // auto-actions); only manual action execution is affected.
   const lifecycleGate = resolveLifecycleGate(
-    card.status,
+    raw.status,
     settings?.allowOverrideOnError ?? false,
   );
 
@@ -143,7 +147,7 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
   // After signCardPhotos(), photo `f.value` is already a signed URL.
   const fieldValues: Record<string, string> = {};
   const photoValues: Record<string, string> = {};
-  for (const f of card.fields) {
+  for (const f of signedCard.fields) {
     if (f.fieldType === "photo") {
       photoValues[f.fieldDefinitionId] = String(f.value ?? "");
     } else if (f.fieldType === "boolean") {
@@ -203,7 +207,7 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
                 fieldValues={fieldValues}
                 photoValues={photoValues}
                 staticImageUrls={staticImageUrls}
-                cardCode={card.code}
+                cardCode={clientCard.code}
                 designName={previewDesign!.name}
                 outputWidthCm={previewDesign!.outputWidthCm}
                 outputHeightCm={previewDesign!.outputHeightCm}
@@ -222,7 +226,7 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
 
         {/* Lifecycle status — informational indicator (neutral, not a state color) */}
         <div className="mb-4">
-          <CardStatusBadge status={card.status} />
+          <CardStatusBadge status={raw.status} />
         </div>
 
         {/*
@@ -234,7 +238,7 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
           This page does NOT log a scan entry or run auto-actions.
         */}
         <CardDetailClient
-          initialCard={card}
+          initialCard={clientCard}
           actions={actions}
           presenceActionDefinitionId={presenceActionDefinitionId}
           initialScanResult={scanResult}
@@ -247,14 +251,14 @@ export default async function CardDetailPage({ params, searchParams }: CardDetai
         <div className="mt-4 flex gap-5 text-xs text-muted-foreground">
           <span>
             {TEXT.CREATED}{" "}
-            {new Date(card.createdAt).toLocaleDateString("es-ES", {
+            {new Date(raw.createdAt).toLocaleDateString("es-ES", {
               day: "2-digit", month: "2-digit", year: "numeric",
             })}
           </span>
-          {card.updatedAt && card.updatedAt !== card.createdAt && (
+          {raw.updatedAt && raw.updatedAt !== raw.createdAt && (
             <span>
               {TEXT.UPDATED}{" "}
-              {new Date(card.updatedAt).toLocaleDateString("es-ES", {
+              {new Date(raw.updatedAt).toLocaleDateString("es-ES", {
                 day: "2-digit", month: "2-digit", year: "numeric",
               })}
             </span>

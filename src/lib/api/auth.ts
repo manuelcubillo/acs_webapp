@@ -25,6 +25,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getMemberByUserId } from "@/lib/dal/members";
+import { NotFoundError } from "@/lib/dal/errors";
 import { AuthenticationError, AuthorizationError } from "./errors";
 import type { TenantRole } from "@/lib/dal/types";
 
@@ -169,10 +170,17 @@ export async function requireMaster(): Promise<AuthContext> {
  *
  * TODO: API_AUTH — implement API key lookup where each key carries a
  * pre-configured role (e.g. "operator" for read-only scanner devices).
+ * Disabled in production until per-tenant API keys exist.
  *
+ * @throws {NotFoundError} In production: the header authenticates nobody, so
+ *   every external API route answers 404 instead of trusting it.
  * @throws {AuthenticationError} If the header is absent or empty.
  */
 export function getTenantFromHeader(request: Request): string {
+  if (process.env.NODE_ENV === "production") {
+    throw new NotFoundError("Resource", "external API");
+  }
+
   const tenantId = request.headers.get("x-tenant-id");
   if (!tenantId) {
     throw new AuthenticationError("Missing x-tenant-id header");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
 import {
@@ -55,9 +55,12 @@ export default function DeleteTenantAccountModal({
   const [confirmPhrase, setConfirmPhrase] = useState("");
   const canConfirm = confirmPhrase.trim() === CONFIRM_PHRASE;
 
-  useEffect(() => {
+  // Clear the phrase on close by adjusting state during render, not in an effect.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) setConfirmPhrase("");
-  }, [isOpen]);
+  }
 
   const handleOpenChange = (open: boolean) => {
     if (!open && !isLoading) onCancel();

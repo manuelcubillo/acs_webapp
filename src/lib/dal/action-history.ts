@@ -19,6 +19,7 @@ import { eq, and, or, desc, inArray, ilike, gte, lte, isNotNull, sql } from "dri
 import type { SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { fieldValueTextEquals, fieldValueTextIlike } from "./field-value-sql";
+import { cardTypeInTenant } from "./tenant-scope";
 import {
   actionLogs,
   cards,
@@ -615,9 +616,15 @@ export async function getHistoryFilterOptions(
 /**
  * Returns active field definitions for a card type that can be used in
  * the field-level filter builder. Photo fields are excluded (not searchable).
+ *
+ * @param cardTypeId - The card type UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @returns The card type's filterable fields; empty when the card type
+ *   belongs to another tenant, exactly as for an unknown one.
  */
 export async function getFilterableFieldDefinitions(
   cardTypeId: string,
+  tenantId: string,
 ): Promise<FilterableFieldDefinition[]> {
   const rows = await db
     .select({
@@ -633,6 +640,7 @@ export async function getFilterableFieldDefinitions(
       and(
         eq(fieldDefinitions.cardTypeId, cardTypeId),
         eq(fieldDefinitions.isActive, true),
+        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
       ),
     )
     .orderBy(fieldDefinitions.position);

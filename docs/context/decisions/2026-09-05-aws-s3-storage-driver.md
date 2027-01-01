@@ -1,7 +1,7 @@
 # ADR: AWS S3 as a third storage driver
 
 **Date**: 2026-09-05
-**Status**: accepted (extends `2026-04-27-photo-storage-r2-minio.md`; does not supersede it)
+**Status**: accepted (extends `2026-04-27-photo-storage-r2-minio.md`; does not supersede it); "Production stays on R2" superseded by `2026-09-19-production-photo-storage-s3.md`
 **Modules affected**: infrastructure
 
 ## Context

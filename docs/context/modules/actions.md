@@ -1,6 +1,6 @@
 # Module: actions
 
-**Last updated**: 2026-08-30 · **Last feature**: Invitation refund by visit duration — a 5-hour window replaces the half-day slot
+**Last feature**: Invitation refund by visit duration — a 5-hour window replaces the half-day slot
 
 ## Responsibility
 
@@ -60,7 +60,7 @@ Two columns carry the frozen card state (migration 0022):
 | `card_snapshot_id` | The `card_snapshots` row holding the card's field state as this row observed it. `SET NULL`, never `CASCADE` — an audit row must not be destroyed by a snapshot disappearing. **NULL means "written before 2026-08-28"**; there is no backfill, exactly like `metadata.scanLogId`. |
 | `snapshot_created` | Whether THIS row's write produced that snapshot, i.e. whether it changed anything. Stored, not derived: the derivation is a window function over the largest table in the schema and is wrong whenever two rows share a timestamp — which the scan path produces routinely. |
 
-`card_edit` rows are written by `updateCard` (see `modules/cards.md`), carry a null `action_definition_id`, and are excluded from the feed permanently and from `/history` until the A2 read-path change.
+`card_edit` rows are written by `updateCard` (see `modules/card-snapshots.md`), carry a null `action_definition_id`, and are excluded from the feed permanently and from `/history` until the A2 read-path change.
 
 **The `metadata` contract.** Untyped jsonb with several producers. Keys read by more than one layer are declared in `src/lib/dal/metadata-keys.ts` — never spell one inline, a typo fails silently as a row that never matches.
 
@@ -134,7 +134,7 @@ Called when operator confirms the modal (`pausedForConfirmation=true` was return
 
 Called from `CardActions` (card detail page) and `DashboardView` (active card zone manual actions). Returns `{ success, data: { previousValue, newValue }, ... }`. UI re-renders with the new value and re-evaluates scan validations client-side.
 
-**Lifecycle gate (phase 2, server-side):** before executing, it loads the card's status (`getCardLifecycleStatus`) and runs `resolveLifecycleGate` (see `modules/cards.md`). `archived` → `CardArchivedError` (403); `inactive`/`expired` with override off → `LifecycleBlockedError` (422); with override on but no `operatorOverride` flag → `OverrideRequiredError` (422, client opens the override modal and retries); with the flag → executes and appends the lifecycle reason to `override_validation_errors`. This is a genuine server-side block — distinct from scan validations, which never block (constraint #9). The clients pre-check via `validateBeforeActionAction` (now returns `lifecycleGate`) for UX, but the server is the source of truth.
+**Lifecycle gate (phase 2, server-side):** before executing, it loads the card's status (`getCardLifecycleStatus`) and runs `resolveLifecycleGate` (see `modules/lifecycle.md`). `archived` → `CardArchivedError` (403); `inactive`/`expired` with override off → `LifecycleBlockedError` (422); with override on but no `operatorOverride` flag → `OverrideRequiredError` (422, client opens the override modal and retries); with the flag → executes and appends the lifecycle reason to `override_validation_errors`. This is a genuine server-side block — distinct from scan validations, which never block (constraint #9). The clients pre-check via `validateBeforeActionAction` (now returns `lifecycleGate`) for UX, but the server is the source of truth.
 
 ## Extension points
 
@@ -148,17 +148,6 @@ Called from `CardActions` (card detail page) and `DashboardView` (active card zo
 - Writes to: `field_values` (via execution), `action_logs`.
 - Triggered by: `dashboard` (operational scan via `DashboardSearchBar` / `DashboardView`), `cards` (manual execution on detail page), external API. Note: `scanning` describes the input surface but delegates to `dashboard` for the operational pipeline.
 - Feeds: `dashboard` (activity feed).
-
-## Open TODOs
-
-- [ ] Atomicity — revisit when/if a transaction-capable driver replaces Neon HTTP, or add a compensating-write strategy.
-- [ ] **R3 — insufficient-balance validation for the invitation tenant.** Scan-time `warning` + a real block at `GUEST_ENTRY` riding `allow_override_on_error`, `GUEST_EXIT` never gated. Must gate purchase-mode (R4) cards too — neither model has a floor. Not implementable inside the strategy: the seam sits below where scan results are assembled, and `ActionStrategyContext` carries neither `operatorOverride` nor `allowOverrideOnError`. The gate belongs inside `executeAction`, not per-caller (the external route bypasses caller-level gates). Must **not** use `scan_validations` — that model is a conjunction, the real condition is a sum. See ADR `2026-08-27-invitation-accounting.md`.
-- [ ] **Invitation audit trail is incomplete** — `half_spent` / `half_refunded` / `none` log `before_value === after_value`; the real mutation is an unlogged `setFieldValue`. See the same TODO in `history` / `dashboard`.
-- [ ] **Possible unlogged writes on the invitation tenant** — the pre-2026-08-27 stub was live code (a name-matched `accesos` branch with a floating `.then()`), not the safe no-op ADR `2026-07-09` claimed.
-
-## Future considerations
-
-- Plugin/handler registry for `executeAction` extensibility (no code tag; design not started).
 
 ## Recent changes
 

@@ -15,6 +15,7 @@ import {
   cardTypeSummaryFields,
   fieldDefinitions,
 } from "@/lib/db/schema";
+import { assertCardTypeInTenant, cardTypeInTenant } from "./tenant-scope";
 import type {
   DashboardSettings,
   CardTypeSummaryField,
@@ -89,15 +90,23 @@ export async function upsertDashboardSettings(
  * Get the configured summary fields for a card type, ordered by position.
  *
  * @param cardTypeId - Card type UUID.
- * @returns Ordered list of summary field rows.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @returns Ordered list of summary field rows; empty when the card type belongs
+ *   to another tenant.
  */
 export async function getSummaryFieldsForCardType(
   cardTypeId: string,
+  tenantId: string,
 ): Promise<CardTypeSummaryField[]> {
   return db
     .select()
     .from(cardTypeSummaryFields)
-    .where(eq(cardTypeSummaryFields.cardTypeId, cardTypeId))
+    .where(
+      and(
+        eq(cardTypeSummaryFields.cardTypeId, cardTypeId),
+        eq(cardTypeSummaryFields.tenantId, tenantId),
+      ),
+    )
     .orderBy(asc(cardTypeSummaryFields.position));
 }
 
@@ -194,18 +203,21 @@ export async function getFeedSummaryFieldConfig(
 
 /**
  * Replace the summary fields for a card type with a new ordered list.
- * Deletes all existing rows for the card type, then inserts the new ones.
+ * Deletes the tenant's existing rows for the card type, then inserts the new ones.
  *
  * @param cardTypeId - Card type UUID.
- * @param tenantId   - Tenant UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - New ordered list of field definition IDs.
  * @returns The newly created summary field rows.
+ * @throws {NotFoundError} If the card type does not exist within the tenant.
  */
 export async function setCardTypeSummaryFields(
   cardTypeId: string,
   tenantId: string,
   input: SetCardTypeSummaryFieldsInput,
 ): Promise<CardTypeSummaryField[]> {
+  await assertCardTypeInTenant(cardTypeId, tenantId);
+
   // Validate that all specified fields belong to this card type and are active.
   if (input.fieldDefinitionIds.length > 0) {
     const fields = await db
@@ -215,6 +227,7 @@ export async function setCardTypeSummaryFields(
         and(
           eq(fieldDefinitions.cardTypeId, cardTypeId),
           eq(fieldDefinitions.isActive, true),
+          cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
         ),
       );
 
@@ -233,10 +246,15 @@ export async function setCardTypeSummaryFields(
   // but this is acceptable for settings updates which are low-frequency and
   // admin-only. Use the WebSocket driver if atomicity is required.
 
-  // Delete existing summary fields for this card type.
+  // Delete the tenant's existing summary fields for this card type.
   await db
     .delete(cardTypeSummaryFields)
-    .where(eq(cardTypeSummaryFields.cardTypeId, cardTypeId));
+    .where(
+      and(
+        eq(cardTypeSummaryFields.cardTypeId, cardTypeId),
+        eq(cardTypeSummaryFields.tenantId, tenantId),
+      ),
+    );
 
   if (input.fieldDefinitionIds.length === 0) return [];
 

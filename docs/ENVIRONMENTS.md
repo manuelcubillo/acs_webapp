@@ -31,6 +31,24 @@ Las cuatro bases de datos viven en el mismo contenedor `acs-postgres` salvo Neon
 
 ---
 
+## Hechos de producción
+
+Lo que producción usa hoy y cuándo se comprobó. Es la única copia: los módulos
+y `foundation/` de `docs/context/`, los ADRs y `CLAUDE.md` citan esta tabla y
+nunca repiten sus valores. Un cambio de proveedor se registra aquí.
+
+| Hecho | Valor | Verificado | Cómo |
+|---|---|---|---|
+| Driver de fotos (`STORAGE_DRIVER` en Vercel) | `s3` (AWS S3) | 2026-09-22 | `.env.prod`; migración del 2026-09-05, commit `9493a71` |
+| Bucket de fotos (`S3_BUCKET`) | `aws-s3-acs-473090859996-eu-south-2-an` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
+| Región del bucket (`S3_REGION`) | `eu-south-2` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
+| Host de la base de datos | `ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech` | 2026-09-22 | host de `DATABASE_URL` en `.env.prod` |
+| Migraciones aplicadas | 23 de 23 (`0000` a `0022`), todas en el journal | 2027-01-01 | `drizzle.__drizzle_migrations` del backup de ese día, comparado con `drizzle/meta/_journal.json` |
+| Filas cruzadas entre comunidades | 0 en las siete consultas de control | 2027-01-01 | copia restaurada del backup de ese día |
+| `CRON_SECRET` en Vercel | ausente | sin fecha | tabla «Qué fichero define qué» |
+
+---
+
 ## Arranque desde cero
 
 ```bash
@@ -116,15 +134,13 @@ pnpm db:push-prod                                  # 3. producción
 
 **1. Las fotos van primero.** Los object keys viajan literalmente dentro del
 volcado (son texto en `field_values.value_text`), así que una key cuyo objeto
-no haya llegado a R2 se convierte en una foto rota en el instante del cambio.
-`push:photos` calcula qué objetos referencia la BD local, mira cuáles le faltan
-a R2 y sube solo esos. Es **aditivo**: nunca borra del bucket, así que los
+no haya llegado al bucket de producción se convierte en una foto rota en el
+instante del cambio. `push:photos` calcula qué objetos referencia la BD local,
+mira cuáles le faltan al bucket de producción y sube solo esos. Es **aditivo**:
+nunca borra del bucket, así que los
 objetos de filas que solo existían en producción sobreviven como huérfanos en
 vez de desaparecer. Cubre las fotos de carnet, la imagen de fondo incrustada en
 `card_designs.layout` (JSON, no una columna) y `tenants.logo_object_key`.
-
-En la práctica R2 y MinIO ya están casi sincronizados, así que el hueco suele
-ser de un puñado de ficheros: los subidos en local desde la última vez.
 
 **2. El ensayo.** Una rama de Neon es un clon copy-on-write de producción, así
 que el ensayo ejercita el mismo script contra los mismos datos y lo único en
@@ -146,7 +162,7 @@ de la base correcta.
 ⚠️ `backups/` está fuera de git y solo vive en tu máquina. Si el respaldo te
 importa, cópialo a otro sitio.
 
-**Lo que NO toca:** el bucket de R2 y las variables de Vercel.
+**Lo que NO toca:** el bucket de producción y las variables de Vercel.
 `BETTER_AUTH_SECRET` no cambia; las sesiones caen igualmente porque la tabla
 `session` se reemplaza, así que todo el mundo vuelve a entrar. Y ojo con las
 contraseñas: si alguien cambió la suya en producción, el volcado la revierte a
@@ -181,7 +197,8 @@ destructivo, exige además `--force-remote` cuando el destino es remoto.
 Las fotos van al bucket que diga `STORAGE_DRIVER` en el fichero de env del
 comando. Para que se vean en el sitio desplegado tiene que ser **el mismo bucket
 que usa Vercel**: `.env.prod` se quedó en `r2` tras la migración a S3 del
-2026-09-05 y se corrigió el 2026-09-16 con `npx vercel env pull`.
+2026-09-05, se corrigió el 2026-09-16 con `npx vercel env pull` y desde el
+2026-09-22 lleva también el bucket, la región y las credenciales de S3.
 
 ---
 
@@ -233,9 +250,9 @@ flujo de invitación o de reset:
 | `NEXT_PUBLIC_BETTER_AUTH_URL` | | ✅ | | | ✅ | | ✅ |
 | `CRON_SECRET` | | | ✅ | | ✅ | ✅ | ❌ **falta** |
 | `RESEND_APIKEY` | | | vacía | vacía | vacía | vacía | ✅ |
-| `STORAGE_DRIVER` / `S3_*` | ✅ minio | | | | ✅ minio | ✅ r2 | ✅ r2 |
+| `STORAGE_DRIVER` / `S3_*` | ✅ minio | | | | ✅ minio | ✅ s3 | ✅ s3 |
 
-`STORAGE_DRIVER` acepta `s3` (AWS S3), `r2` y `minio`. Producción usa `r2` hoy;
+`STORAGE_DRIVER` acepta `s3` (AWS S3), `r2` y `minio`. Producción: ver «Hechos de producción»;
 cambiar de proveedor es cambiar ese bloque de variables y copiar los objetos —
 la base de datos guarda object keys, no URLs, así que no hay nada que migrar en
 ella. Cada driver pide un juego distinto de `S3_*`: ver
@@ -340,24 +357,27 @@ la fila de "definida en"), y añádela a los ficheros de los entornos que la
 necesiten. Si es un secreto, a Vercel también.
 
 **Las fotos no cargan con `pnpm db:pull-prod`.** Correcto: el volcado copia la
-base de datos, no el bucket. Los object keys apuntan a R2 y local lee de MinIO.
+base de datos, no el bucket. Los object keys apuntan al bucket de producción y local lee de MinIO.
 
-**¿Cómo se llama el bucket de R2?** `acs-img`. Ya está en `S3_BUCKET` dentro de
-`.env.prod`. Vercel marca esa variable como *Sensitive* y no deja volver a leer
-su valor, así que si algún día se pierde, se recupera listando los buckets con
-las credenciales de `.env.prod` (`aws --endpoint-url "$S3_ENDPOINT" s3 ls`) o
-desde el panel de Cloudflare.
+**¿Cómo se llama el bucket de producción?** El de «Hechos de producción», y
+desde el 2026-09-22 `.env.prod` lo trae relleno junto con `S3_REGION` y las
+credenciales, así que `pnpm dev:prod` ve las fotos de producción sin tocar nada
+a mano. Vercel sigue marcando `S3_BUCKET` como *Sensitive* y no deja releer su
+valor: si algún día se pierde el fichero, el nombre se recupera listando los
+buckets con esas credenciales (`aws s3 ls`) o desde la consola de AWS. El bucket
+de R2 anterior, `acs-img`, dejó de ser el de producción el 2026-09-05.
 
-**¿Puedo pasar producción a AWS S3?** Sí, sin tocar la base de datos. Crea el
-bucket con Block Public Access activado, aplícale
-`infra/storage/s3-cors.json`, copia los objetos con `aws s3 sync` (los keys se
-conservan tal cual) y cambia en Vercel `STORAGE_DRIVER=s3`, `S3_REGION=<región
-real del bucket>` y las credenciales. `S3_ENDPOINT` puede quedarse: el driver
-`s3` la ignora a propósito y deriva el endpoint regional de `S3_REGION`. Ojo: en S3 el egress se paga por GB. Todos los pasos
-en `infra/storage/README.md` y el ADR
-`docs/context/decisions/2026-09-05-aws-s3-storage-driver.md`.
+**¿Cómo se cambia el proveedor de producción?** Sin tocar la base de datos. Así
+se pasó de R2 a AWS S3 el 2026-09-05: crear el bucket con Block Public Access
+activado, aplicarle `infra/storage/s3-cors.json`, copiar los objetos con
+`aws s3 sync` (los keys se conservan tal cual) y cambiar en Vercel
+`STORAGE_DRIVER`, `S3_REGION` (la región real del bucket) y las credenciales.
+`S3_ENDPOINT` puede quedarse: el driver `s3` la ignora a propósito y deriva el
+endpoint regional de `S3_REGION`. Ojo: en S3 el egress se paga por GB. Después,
+actualizar «Hechos de producción». Todos los pasos en `infra/storage/README.md`
+y el ADR `docs/context/decisions/2026-09-05-aws-s3-storage-driver.md`.
 
-**¿Cuántos objetos debería tener R2?** Los que referencie la base de datos:
+**¿Cuántos objetos debería tener el bucket de producción?** Los que referencie la base de datos:
 `pnpm push:photos` lo dice sin subir nada si no falta ninguno. El bucket tiene
 además objetos huérfanos —re-ejecuciones del backfill del legacy, y restos de
 bases anteriores bajo prefijos de tenants que ya no existen— que no estorban.

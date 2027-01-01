@@ -1,6 +1,6 @@
 # Module: auth-tenants
 
-**Last updated**: 2026-08-25 · **Last feature**: member management moved from top-level `/members` to `/settings/members` (Settings-nested, admin-gated via `settings/layout.tsx` + a new `SettingsNav` entry)
+**Last feature**: the session's tenant claim (`user.tenant_id`) is server-only — no Better Auth endpoint accepts it from a request, and onboarding writes the column directly
 
 ## Responsibility
 
@@ -8,10 +8,12 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 ## Key files
 
-- `src/lib/auth.ts` — Better Auth server config.
+- `src/lib/auth.ts` — Better Auth server config. The `tenantId` additional field is `input: false`: the tenant claim is server-only (ADR `2026-09-22-tenant-claim-is-server-only.md`).
 - `src/lib/auth-client.ts` — Better Auth browser client.
-- `src/lib/api/auth.ts` — `getCurrentTenant`, `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only).
+- `src/lib/api/auth.ts` — `requireAuth`, `requireRole`, `requireOperator`, `requireAdmin`, `requireMaster`, `getTenantFromHeader` (external API only). `getTenantFromHeader` throws `NotFoundError` on every call when `NODE_ENV=production`, so the external API answers 404 there instead of trusting `x-tenant-id`; the header path stays open in the other environments until per-tenant API keys exist (`TODO: API_AUTH`).
 - `src/lib/dal/tenants.ts` — Tenant CRUD, scan mode, override setting.
+- `src/lib/dal/tenant-scope.ts` — `cardTypeInTenant` (SQL predicate for the card-type child tables) and `assertCardTypeInTenant` (throws `NotFoundError` for a card type outside the tenant, any lifecycle status).
+- `scripts/dal-tenant-check.ts` — `pnpm dal:check` (warn-only unless `--strict`): warns on an exported DAL function that touches a card-type child table without using `tenantId` in a predicate, and on one that touches a table carrying a denormalised `tenant_id` (`action_logs`, …) without taking `tenantId` at all. A `get*` / `assert*` loader vouches only for the ids handed to it with the tenant. `scripts/dal-tenant-check.allow` lists the exceptions that are safe by caller, with the reason.
 - `src/lib/auth/role-hierarchy.ts` — `ROLE_ORDER`, `canManage`, `canAssignRole` helpers (single source of truth for permission checks).
 - `src/lib/email/send.ts` — Shared Resend client + `sendInvitationEmail`. All delivery goes through `deliverEmail`, which logs the message and its action link instead of sending when `RESEND_APIKEY` is empty — the case in every environment except Vercel. To follow an invitation or reset flow locally, read the link from the server console.
 - `src/lib/dal/members.ts` — Membership CRUD, role transitions, activate/deactivate/remove, profile update, last-master invariant. Filters `removedAt IS NULL` by default.
@@ -62,7 +64,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 2. `authClient.signUp.email({ name, email, username, password })` creates the Better Auth user and an active session. `user.tenantId` is `null` at this point.
 3. Client pushes `/onboarding/create-tenant`. The `(dashboard)` layout would otherwise bounce them here on any other URL.
 4. User submits an organization name → `createTenantWithMasterAction({ name })` (in `src/lib/actions/tenants.ts`).
-5. Action runs sequentially under `requireAuth()` (no role yet): `createTenant` → `addMember(role: "master")` → `upsertDashboardSettings({})` → `auth.api.updateUser({ tenantId })`. Best-effort atomicity per ADR `2026-04-25-tenant-bootstrap-best-effort.md`; failures after step 1 trigger a compensating `deleteTenant`.
+5. Action runs sequentially under `requireAuth()` (no role yet): `createTenant` → `addMember(role: "master")` → `upsertDashboardSettings({})` → a direct write of `user.tenantId` (the claim is server-only, ADR `2026-09-22-tenant-claim-is-server-only.md`). Best-effort atomicity per ADR `2026-04-25-tenant-bootstrap-best-effort.md`; failures after step 1 trigger a compensating `deleteTenant`.
 6. Action refuses if `session.user.tenantId` is already set (one tenant per user).
 7. Client `router.refresh()` + push to `/dashboard`. The new `tenantId` is now in the session.
 
@@ -70,7 +72,7 @@ Authentication (Better Auth), tenant management, multi-tenancy boundary, members
 
 1. User submits username + password on `/login`.
 2. `authClient.signIn.username(...)` establishes session (requires `usernameClient()` plugin on both server and client).
-3. Session cookie is read server-side by `getCurrentTenant()` on each subsequent request.
+3. On each subsequent request the role guards (`requireOperator` / `requireAdmin` / `requireMaster`) read the session, take `tenantId` from `session.user.tenantId` and re-verify the `tenant_members` row.
 
 ### Password reset
 
@@ -147,11 +149,15 @@ See ADR `2026-04-26-account-deletion-feedback-token.md`.
 2. DAL checks: if this is the last `master`, refuse with `ForbiddenOperationError`.
 3. Same check in `removeMemberAction`.
 
+### Tenant scoping in the DAL
+
+Every exported DAL function that reads or writes `field_definitions`, `action_definitions`, `scan_validations`, `field_values`, `card_type_summary_fields` or `card_type_designs` takes `tenantId` and uses it in the statement: `eq(<table>.tenantId, tenantId)` where the table has the column, `cardTypeInTenant(<table>.cardTypeId, tenantId)` or `assertCardTypeInTenant` where tenancy is transitive through `card_type_id`. A foreign id behaves like a missing one. Server Actions pass the `tenantId` of their guard. `pnpm dal:check` flags a function that breaks the rule; the three functions it accepts without a predicate (`addFieldDefinition`, `reorderFieldDefinitions`, `getAutoExecuteActions`) are safe by caller and listed with their evidence in `scripts/dal-tenant-check.allow`.
+
 ## Extension points
 
 - **New role** → extend `tenant_role` enum, update `ROLE_ORDER`, add `requireX()` guard, update `canSee` nav filter in `DashboardShell`.
 - **New tenant-level setting** → add column to `tenants`, extend `UpdateTenantSettingsInput` + `UpdateTenantSettingsSchema` (Zod), surface in `/settings/*` (typically `master`-gated). `archive_retention_days` is the worked example, end to end: schema column + constants, `UpdateTenantSettingsInput`/Schema, `updateTenantSettingsAction` (`requireMaster`), and the `/settings/retention` page + `RetentionSettings` client. Schema-only constants (bounds/defaults) are read in the server `page.tsx` and passed as props so the client never imports the Drizzle schema module.
-- **Route-level auth** → call the relevant `requireX()` at the top of the `page.tsx` server component. A top-level nav route (e.g. `/archived`, `requireAdmin()`) also needs a matching `minRole` on its `DashboardShell` nav item so the link is hidden below that role. A route nested under `/settings/*` (e.g. `/settings/members`) instead relies on `settings/layout.tsx`'s `requireAdmin()` gate and needs a `SettingsNav` entry (`requiredRole` only if stricter than admin, as `/settings/reader` and `/settings/retention` do for master). There is no middleware. Actions still re-guard independently (e.g. the trash view's permanent-delete actions call `requireMaster()`).
+- **Route-level auth** → call the relevant `requireX()` at the top of the `page.tsx` server component. A top-level nav route (e.g. `/archived`, `requireAdmin()`) also needs a matching `minRole` on its `DashboardShell` nav item so the link is hidden below that role. A route nested under `/settings/*` (e.g. `/settings/members`) instead relies on `settings/layout.tsx`'s `requireAdmin()` gate and needs a `SettingsNav` entry (`requiredRole` only if stricter than admin, as `/settings/reader` and `/settings/retention` do for master). `src/proxy.ts` only redirects cookie-less `/dashboard/:path*` requests to `/login`; it authorises nothing (ADR `2026-09-22-proxy-cookie-redirect.md`). Actions still re-guard independently (e.g. the trash view's permanent-delete actions call `requireMaster()`).
 
 ## Module interactions
 
@@ -159,19 +165,10 @@ See ADR `2026-04-26-account-deletion-feedback-token.md`.
 - Writes to: `tenants`, `tenant_members`, `departure_feedback`, Better Auth tables.
 - Does not log to `action_logs`.
 
-## Open TODOs
-
-- [ ] `TODO: API_AUTH` (`src/lib/api/auth.ts` ~line 170) — `getTenantFromHeader` uses raw `x-tenant-id` with no authentication. Replace with API key lookup where each key carries a pre-configured role.
-
-## Future considerations
-
-- Finer-grained role checks in some tenant management endpoints (no code tag).
-
 ## Recent changes
 
+- 2026-09-22 — The tenant claim is server-only: `input: false` on the `tenantId` additional field (`src/lib/auth.ts`) closes `POST /api/auth/update-user` and the `sign-up` body, and `createTenantWithMasterAction` writes `user.tenantId` directly instead of calling `auth.api.updateUser`. Both halves covered by `src/lib/__tests__/tenant-claim.integration.test.ts`. ADR `2026-09-22-tenant-claim-is-server-only.md`.
 - 2026-08-25 — Moved member management from top-level `/members` to `/settings/members`. Removed the `DashboardShell` sidebar entry (`Miembros`, `minRole: admin`, plus the now-unused `Users` icon import); added a `SettingsNav` entry instead (no `requiredRole` — same admin floor as the `settings/layout.tsx` gate). Page and client behavior unchanged; only the route and shell wrapper moved.
 - 2026-07-18 — Card lifecycle phase 5: master-gated retention settings UI at `/settings/retention` (new `SettingsNav` entry, `requiredRole: "master"`; `requireMaster()` on the page). Edits `tenants.archive_retention_days` (1–365) via the existing `updateTenantSettingsAction`. Pure UI — the phase-1 write path was already complete. Feeds the trash countdown (`/archived`) and the daily purge job (see `modules/infrastructure.md`). ADR `2026-07-18-card-lifecycle-purge-job.md`.
 - 2026-07-17 — Card lifecycle phase 4 added the `/archived` trash view, gated `requireAdmin()` at the page and via a new `DashboardShell` nav item with `minRole: "admin"` (operators never see it); permanent-delete / empty-trash actions re-guard with `requireMaster()`. Restoring a card type stays master-only. ADR `2026-07-17-card-lifecycle-trash-view.md`.
 - 2026-04-28 — Member avatar (`user.image`) and tenant logo (`tenants.logo_object_key`, migration 0015) wired through `PhotoUploader`. New actions: `setMyAvatarAction` (operator+ self-edit), `setCurrentTenantLogoAction` (master). New DAL helper `setUserAvatar`. `MemberWithUser.userImage` exposed by `listMembers`; the members page batch-signs avatars. `DashboardShell` shows tenant logo (sidebar) and user avatar (topbar) when present, falling back to initials. ADR `2026-04-27-photo-storage-r2-minio.md`.
-- 2026-04-26 — Replaced "Usuario existente" tab in `InviteMemberModal` with "Usuario nuevo" tab. Added `createAndAddMemberAction`: validates email uniqueness across all tenants, creates user via `auth.api.signUpEmail`, adds membership, links `user.tenantId`. `addExistingUserAction` retained for programmatic use only.
-- 2026-04-26 — Added account deletion flow. New `deleteAccountAction` (pre-creates `departure_feedback` row to capture PII), `DeleteAccountModal` / `DeleteTenantAccountModal` (last-master requires typed phrase), `/goodbye` page with optional feedback form via `?fid` token. ADR `2026-04-26-account-deletion-feedback-token.md`.

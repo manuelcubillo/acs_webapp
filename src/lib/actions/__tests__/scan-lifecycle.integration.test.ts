@@ -144,7 +144,7 @@ beforeAll(async () => {
   });
   numberFieldId = numberField.id;
 
-  const action = await createActionDefinition(cardType.id, {
+  const action = await createActionDefinition(cardType.id, tenant.id, {
     name: "Add credit",
     actionType: "increment",
     targetFieldDefinitionId: numberFieldId,

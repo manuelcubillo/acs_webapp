@@ -1,95 +1,97 @@
 # Update Protocol
 
-This document is executed when the user says **"update context"** (or equivalent) at the end of a feature or fix.
+Executed when the user says **"update context"** (or equivalent) at the end of a feature or fix.
 
 ## Goals
 
-1. Keep module documents in sync with real code.
-2. Capture non-trivial decisions as ADRs.
-3. Preserve foundation/ stability — only touch it when fundamentals change.
-4. Minimize future token cost by keeping entries concise.
+1. Module documents are true when written, and say when they were last checked.
+2. Non-trivial decisions are recorded once, in one ADR per arc.
+3. `foundation/` changes only when a fundamental changes.
+4. Runtime facts (what production runs on) live in exactly one place: `docs/ENVIRONMENTS.md`.
+
+## Rule of evidence
+
+A path, symbol, signature, count or behaviour is written into a document only if the writer opened the source file in this session. Nothing is written from memory, from a summary, or from another document. If a claim cannot be checked now, it is not written.
 
 ## Execution steps
 
-### 1. Identify scope of changes
+### 1. Identify scope
 
-Run, in this order:
+1. `git diff --name-only <last-commit-before-session>..HEAD`, or the session's file list.
+2. Read the commit subject(s) of the session. If a subject names a deploy, migration, environment or production change, add `docs/ENVIRONMENTS.md` to the scope even though no file under `src/` says so.
+3. Map touched files → modules via each module's `Key files`. `src/lib/db/schema/` → `infrastructure` + every module using the modified tables.
 
-1. `git diff --name-only <last-commit-before-session>..HEAD` to list touched files.
-2. If that's not available, list files modified or created during the session.
-3. Map touched files → affected modules using this rule:
-   - `src/lib/dal/<x>.ts` → look up `<x>` in each module's `Key files`.
-   - `src/lib/actions/<x>.ts` → same.
-   - `src/components/<x>/` → same.
-   - `src/app/(dashboard)/<route>/` → same.
-   - `src/lib/db/schema/` → affects `infrastructure` + every domain module using the modified tables.
-
-Produce an internal list of modules to update. Do not proceed until this list is explicit.
+Produce the explicit list of modules and of runtime facts that changed. Do not proceed until both are explicit.
 
 ### 2. Update each affected module
 
-For each module file, update only the sections where content actually changed:
+Header: `**Last verified**: <date> @ <sha> · **Last feature**: <one line>` (`Last verified` only where a verification pass set it). A sync updates `Last feature` and **never** changes `Last verified`; only a verification pass (step 7) does. There is no hand-maintained `Last updated`: `pnpm docs:check --since` prints each file's last commit date.
 
-- **`Last updated`** — today's date in `YYYY-MM-DD`.
-- **`Last feature`** — one-line description of the feature that triggered the update.
-- **`Key files`** — add new files, remove deleted ones. Keep one-line descriptions.
-- **`Data model`** — only if schema changed. Keep it minimal; full schema lives in `foundation/01-architecture.md`.
-- **`Main flows`** — update only if the behavior of an existing flow changed or a new flow was added.
-- **`Extension points`** — update if extension surface changed.
-- **`Module interactions`** — update only if the module now reads from / writes to / triggers something new.
-- **`Open TODOs`** — add new TODOs introduced; remove TODOs resolved by this feature.
-- **`Recent changes`** — prepend a new dated entry. Keep max 5 entries. Prune older ones.
+Sections, updated only where content changed:
 
-Do **not** rewrite sections that did not change. Consistency beats prose polish.
+- `Key files` — add / remove; one line per file; every backticked identifier in a bullet must occur in that file (`docs:check` warns otherwise).
+- `Data model` — only if the schema changed; columns and non-obvious invariants only. The schema itself is `src/lib/db/schema/`.
+- `Main flows` — only if a flow's behaviour changed or a flow was added. State the rule and cite the ADR; do not restate the ADR's reasoning.
+- `Extension points`, `Module interactions` — only if the surface changed.
+- `Recent changes` — prepend one dated entry of **at most 3 lines**: what changed, which files, which ADR. Max 5 entries; prune the oldest.
 
-### 3. Foundation updates (rare)
+No `Open TODOs` or `Future considerations` section in a module. Open items go to `docs/context/OPEN.md` (step 5). ⚠️ marks a deliberate invariant, never an open item.
 
-Modify a `foundation/` file **only if** one of these happened:
+Do not rewrite sections that did not change.
 
-- A non-negotiable constraint changed → `04-constraints.md`.
-- A new code pattern was adopted project-wide → `02-conventions.md`.
-- A new domain term was introduced → `03-glossary.md`.
-- A new table was added or an architectural pattern changed → `01-architecture.md`.
-- A stack component was upgraded/replaced or a new scope was added to the project → `00-overview.md`.
+### 3. Foundation (rare)
 
-If none of the above applies, **do not touch `foundation/`**.
+Touch `foundation/` only if:
 
-### 4. Create an ADR when warranted
+- a non-negotiable constraint changed → `04-constraints.md`;
+- a project-wide code pattern was adopted or a field-type / storage rule changed → `02-conventions.md` (check its tables);
+- a domain term or enum value was added → `03-glossary.md`;
+- a table was added or an architectural pattern changed → `01-architecture.md` (its table maps each table to its module);
+- a stack component or runtime requirement changed → `00-overview.md`.
 
-Create a new file in `decisions/` when the change involves:
+A foundation file re-checked against the tree gets `**Last verified**: <date> @ <sha>`.
 
-- A deliberate trade-off between two or more reasonable options.
-- A reversal of a previous decision (the new ADR must cite the superseded one).
-- A constraint or pattern that will affect future features.
+A runtime fact (production storage driver, bucket, region, DB host, cron secret presence) is never written into `foundation/`, a module or an ADR. It is edited in «Hechos de producción» in `docs/ENVIRONMENTS.md`, with its `Verificado` date, and cited from elsewhere by name. `docs:check` warns on a restated value.
 
-ADRs are **not** needed for: bug fixes, refactors without behavior change, cosmetic UI edits, dependency bumps.
+### 4. ADR — one per arc, append-only, written last
 
-File naming: `decisions/YYYY-MM-DD-short-kebab-title.md`.
+Create or extend an ADR when the change involves a deliberate trade-off between reasonable options, a reversal of a previous decision (cite it and add the supersession to its `Status` line), or a constraint that future features must respect.
 
-Use the template in `decisions/TEMPLATE.md`.
+Not an ADR: bug fixes, refactors without behaviour change, cosmetic or placement UI changes, dependency or vendor picks, and a phase that applies an earlier ADR's mechanism to another surface — those are `Recent changes` lines.
 
-### 5. Never create a new module without asking
+- A new phase of an existing arc is appended to that arc's file as `## Phase n — <title> (<date>)` with its own Context, Decision, Consequences and Alternatives. Earlier phases are never edited.
+- `Decision` is 1–3 sentences, at most 1024 bytes. Reasoning goes in Context and Consequences. `docs:check` fails a longer `Decision` in any ADR dated 2026-09-19 or later.
+- The ADR is finalised **after** the commit subject is written. Re-read `Decision` against the subject; every clause of the form "does not …", "stays …", "not a …" is checked against the tree before commit. `pnpm docs:check --base <upstream>` prints these clauses for ADRs changed since the upstream.
+- File naming for a new arc: `decisions/YYYY-MM-DD-short-kebab-title.md`. Template: `decisions/TEMPLATE.md`.
 
-If the feature introduces a genuinely new domain, stop and ask the user before creating `modules/<new-module>.md`. Suggest a name and a short responsibility statement, then wait for confirmation.
+### 5. Open items
 
-### 6. Final report to the user
+`docs/context/OPEN.md`, one line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. Add items this feature introduced; tick (`- [x]`), add the commit sha and move to `## Done` the items it resolved. No item without a date.
 
-After updating, reply with exactly this structure — nothing else:
+### 6. Never create a new module without asking
+
+If the feature introduces a genuinely new domain, stop and ask, with a proposed name and responsibility statement. Splitting an existing module along a seam already named in a review does not need asking.
+
+### 7. Verification pass (separate from a sync)
+
+Run only when `pnpm docs:check --since` reports changed files for a module the current task needs, or when a review asks for it. Open every listed file, correct the module, then set `**Last verified**: <today> @ <HEAD sha>`. A pass that finds nothing wrong still re-stamps.
+
+### 8. Check and report
+
+Run `pnpm docs:check`. It **fails** on: a `Key files` path that does not exist; an `INDEX.md` row whose target does not exist, or any `decisions/` target in `INDEX.md`; a module over 14288 bytes (or over its entry in `scripts/docs-check.baseline`), or `foundation/` over its baseline; an `Open TODOs` / `Future considerations` section or a `- [ ]` line inside a module; an `OPEN.md` line without a date; an ADR `Decision` over 1024 bytes. It **warns** on: a `Key files` identifier absent from its file, a restated runtime value, a missing path in prose, a hand-maintained `Last updated`. Fix every FAIL, re-run, then reply with exactly:
 
 ```
 Context updated:
 - modules/<file>.md — <one-line reason>
-- modules/<file>.md — <one-line reason>
-- decisions/<date>-<slug>.md — <one-line reason>   (if any)
-- foundation/<file>.md — <one-line reason>          (if any)
+- decisions/<file>.md — <phase n | new> — <one-line reason>   (if any)
+- foundation/<file>.md — <one-line reason>                                (if any)
+- ENVIRONMENTS.md — <fact> → <value>                                      (if any)
 
-TODOs resolved: <count>. TODOs added: <count>.
+OPEN.md: +<added> / −<resolved>.   docs:check: pass.
 ```
 
-Do not add prose, apologies, or commentary. The user wants a diff, not a narrative.
+## Size and duplication
 
-## Token-cost hygiene
-
-- Recent changes section: max 5 entries per module. Prune aggressively.
-- Module interactions: only list interactions that affect extensibility. Trivial ones (all DAL files use `db` from `src/lib/db`) do not belong here.
-- If a module grows past ~4 KB, propose splitting it rather than continuing to add.
+- Module ≤ 14288 bytes (~14 KB). Past it, split along a directory or ownership seam and route both halves in `INDEX.md` — never trim by deleting `Key files`. A module already over the cap may not grow past its entry in `scripts/docs-check.baseline`; raising an entry is a deliberate edit, justified in the commit message.
+- A rule is stated once: the module states it and cites the ADR; the ADR holds the reasoning; `foundation/` holds only what is project-wide.
+- `INDEX.md` routes to modules only. Nothing routes to an ADR.

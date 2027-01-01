@@ -25,32 +25,32 @@ export default function HistoryFieldFilters({
   value,
   onChange,
 }: HistoryFieldFiltersProps) {
-  const [fieldDefs, setFieldDefs] = useState<CommonFieldDefinition[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Stable key — avoids refetching when the array ref changes but content is the same.
+  const selectionKey = cardTypeIds.join(",");
+  // Definitions are stored with the selection they were loaded for, so loading
+  // and emptiness are derived instead of being set inside the effect.
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    defs: CommonFieldDefinition[];
+  } | null>(null);
+  const current = selectionKey !== "" && loaded?.key === selectionKey ? loaded : null;
+  const loading = selectionKey !== "" && current === null;
+  const fieldDefs = current?.defs ?? [];
 
   // Reload field definitions whenever the card type selection changes
   useEffect(() => {
-    if (cardTypeIds.length === 0) {
-      setFieldDefs([]);
-      return;
-    }
+    if (selectionKey === "") return;
 
     let cancelled = false;
-    setLoading(true);
-
-    getCommonFieldDefinitionsAction(cardTypeIds).then((res) => {
+    getCommonFieldDefinitionsAction(selectionKey.split(",")).then((res) => {
       if (cancelled) return;
-      setLoading(false);
-      if (res.success) {
-        setFieldDefs(res.data);
-      }
+      setLoaded({ key: selectionKey, defs: res.success ? res.data : [] });
     });
 
     return () => {
       cancelled = true;
     };
-    // Use join as stable dep — avoids re-running when array ref changes but content is same
-  }, [cardTypeIds.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectionKey]);
 
   if (loading) {
     return (

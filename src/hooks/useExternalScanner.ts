@@ -29,7 +29,9 @@ export function useExternalScanner({
   const bufferRef = useRef<string>("");
   const lastKeyTimeRef = useRef<number>(0);
   const onScanRef = useRef(onScan);
-  onScanRef.current = onScan;
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {

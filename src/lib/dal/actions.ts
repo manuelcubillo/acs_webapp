@@ -25,8 +25,13 @@ import {
   cards,
   tenants,
 } from "@/lib/db/schema";
-import { NotFoundError, ValidationError } from "./errors";
+import {
+  NotFoundError,
+  ValidationError,
+  ForbiddenOperationError,
+} from "./errors";
 import { mapValueToColumn, extractValue } from "./field-values";
+import { cardTypeInTenant, assertCardTypeInTenant } from "./tenant-scope";
 import {
   resolveActionStrategy,
   createActionStrategyContext,
@@ -91,18 +96,24 @@ function assertCompatible(actionType: ActionType, fieldType: FieldType): void {
  * Create a new action definition for a card type.
  *
  * Validates:
- *   1. The target field belongs to the same card type.
- *   2. The field type is compatible with the action type.
- *   3. For increment/decrement, config.amount must be a positive number.
+ *   1. The card type belongs to the tenant.
+ *   2. The target field belongs to the same card type.
+ *   3. The field type is compatible with the action type.
+ *   4. For increment/decrement, config.amount must be a positive number.
  *
  * @param cardTypeId - The card type UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - Action definition data.
  * @returns The created action definition enriched with field info.
+ * @throws {NotFoundError} If the card type does not exist within the tenant.
  */
 export async function createActionDefinition(
   cardTypeId: string,
+  tenantId: string,
   input: CreateActionDefinitionInput,
 ): Promise<ActionDefinitionWithField> {
+  await assertCardTypeInTenant(cardTypeId, tenantId);
+
   // Validate target field belongs to this card type
   const [targetField] = await db
     .select()
@@ -170,21 +181,40 @@ export async function createActionDefinition(
  *
  * Does NOT allow changing targetFieldDefinitionId if action_logs exist.
  *
- * @param id    - Action definition UUID.
- * @param input - Fields to update.
+ * System rows (`is_system`) are refused: only server-side feature code
+ * provisions and retires them (constraint #27), and it does not come here.
+ *
+ * @param id       - Action definition UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @param input    - Fields to update.
  * @returns The updated action definition enriched with field info.
+ * @throws {NotFoundError} If the definition doesn't exist within the tenant.
+ * @throws {ForbiddenOperationError} If the definition is a system row.
  */
 export async function updateActionDefinition(
   id: string,
+  tenantId: string,
   input: UpdateActionDefinitionInput,
 ): Promise<ActionDefinitionWithField> {
+  const inTenant = and(
+    eq(actionDefinitions.id, id),
+    cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
+  );
+
   const [existing] = await db
     .select()
     .from(actionDefinitions)
-    .where(eq(actionDefinitions.id, id))
+    .where(inTenant)
     .limit(1);
 
   if (!existing) throw new NotFoundError("ActionDefinition", id);
+
+  if (existing.isSystem) {
+    throw new ForbiddenOperationError(
+      `Action definition "${existing.name}" (${id}) is a system action and ` +
+        `cannot be edited.`,
+    );
+  }
 
   const [targetField] = await db
     .select()
@@ -216,7 +246,7 @@ export async function updateActionDefinition(
       ...(input.isAutoExecute !== undefined && { isAutoExecute: input.isAutoExecute }),
       updatedAt: new Date(),
     })
-    .where(eq(actionDefinitions.id, id))
+    .where(inTenant)
     .returning();
 
   return {
@@ -230,31 +260,59 @@ export async function updateActionDefinition(
 /**
  * Deactivate an action definition (soft delete).
  *
- * @param id - Action definition UUID.
+ * System rows (`is_system`) are refused: retiring one belongs to the feature
+ * code that provisioned it (constraint #27).
+ *
+ * @param id       - Action definition UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @throws {NotFoundError} If the definition doesn't exist within the tenant.
+ * @throws {ForbiddenOperationError} If the definition is a system row.
  */
-export async function deactivateActionDefinition(id: string): Promise<void> {
+export async function deactivateActionDefinition(
+  id: string,
+  tenantId: string,
+): Promise<void> {
+  const inTenant = and(
+    eq(actionDefinitions.id, id),
+    cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
+  );
+
   const [existing] = await db
-    .select({ id: actionDefinitions.id })
+    .select({
+      id: actionDefinitions.id,
+      name: actionDefinitions.name,
+      isSystem: actionDefinitions.isSystem,
+    })
     .from(actionDefinitions)
-    .where(eq(actionDefinitions.id, id))
+    .where(inTenant)
     .limit(1);
 
   if (!existing) throw new NotFoundError("ActionDefinition", id);
 
+  if (existing.isSystem) {
+    throw new ForbiddenOperationError(
+      `Action definition "${existing.name}" (${id}) is a system action and ` +
+        `cannot be deactivated.`,
+    );
+  }
+
   await db
     .update(actionDefinitions)
     .set({ isActive: false, updatedAt: new Date() })
-    .where(eq(actionDefinitions.id, id));
+    .where(inTenant);
 }
 
 /**
  * Get all active action definitions for a card type, enriched with target field info.
  *
  * @param cardTypeId - The card type UUID.
- * @returns Active action definitions ordered by position, with field metadata.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @returns Active action definitions ordered by position, with field metadata;
+ *   empty when the card type belongs to another tenant.
  */
 export async function getActionsForCardType(
   cardTypeId: string,
+  tenantId: string,
 ): Promise<ActionDefinitionWithField[]> {
   return db
     .select({
@@ -286,6 +344,7 @@ export async function getActionsForCardType(
       and(
         eq(actionDefinitions.cardTypeId, cardTypeId),
         eq(actionDefinitions.isActive, true),
+        cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
       ),
     )
     .orderBy(asc(actionDefinitions.position));
@@ -344,11 +403,14 @@ export async function getAutoExecuteActions(
  * - check / uncheck / toggle → fields of type 'boolean'
  *
  * @param cardTypeId - Card type UUID.
+ * @param tenantId   - Tenant UUID from the authenticated session.
  * @param actionType - The action type to check compatibility for.
- * @returns Array of compatible, active field definitions ordered by position.
+ * @returns Array of compatible, active field definitions ordered by position;
+ *   empty when the card type belongs to another tenant.
  */
 export async function getCompatibleFieldsForAction(
   cardTypeId: string,
+  tenantId: string,
   actionType: ActionType,
 ) {
   const compatibleType: FieldType = REQUIRED_FIELD_TYPE[actionType];
@@ -361,6 +423,7 @@ export async function getCompatibleFieldsForAction(
         eq(fieldDefinitions.cardTypeId, cardTypeId),
         eq(fieldDefinitions.fieldType, compatibleType),
         eq(fieldDefinitions.isActive, true),
+        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
       ),
     )
     .orderBy(asc(fieldDefinitions.position));
@@ -377,7 +440,9 @@ export async function getCompatibleFieldsForAction(
  * of this docblock claimed a surrounding transaction; there has never been one.
  *
  * Steps:
- *   1. Load action definition + target field (type, name, label)
+ *   1. Load the card within the tenant, then the action definition + target
+ *      field (type, name, label), restricted to the card's own card type —
+ *      nothing is read from or written to the card before both are found
  *   2. Read current field value for this card
  *   3. Resolve the tenant's action strategy and compute the new value
  *      (see src/lib/action-strategies) — a custom strategy may also write
@@ -390,8 +455,12 @@ export async function getCompatibleFieldsForAction(
  *      before_value, after_value }, plus any strategy- or caller-supplied keys,
  *      stamped with the snapshot id and whether this row created it
  *
- * @param input - Execution payload (includes tenantId for log denormalization).
+ * @param input - Execution payload. `tenantId` scopes the card and is
+ *                denormalized into the log row.
  * @returns Audit log + before/after values.
+ * @throws {NotFoundError} If the card does not exist within the tenant, or the
+ *   action definition is unknown, inactive or of another card type — a foreign
+ *   id behaves exactly like an unknown one.
  */
 export async function executeAction(
   input: ExecuteActionInput,
@@ -401,7 +470,22 @@ export async function executeAction(
   // field update, the field mutation stands but the audit entry is lost — an
   // acceptable trade-off for this driver.
 
-  // 1. Load action definition joined with target field
+  // 1a. Load the card, scoped to the tenant. First, so that another tenant's
+  //     card id fails before any field value of it is read or written.
+  const [cardRow] = await db
+    .select()
+    .from(cards)
+    .where(and(eq(cards.id, input.cardId), eq(cards.tenantId, input.tenantId)))
+    .limit(1);
+
+  if (!cardRow) {
+    throw new NotFoundError("Card", input.cardId);
+  }
+
+  // 1b. Load action definition joined with target field — only a definition
+  //     of the card's own card type. The tenant follows from the card, so this
+  //     one predicate refuses another tenant's definition (and another card
+  //     type's of the same tenant) exactly like an unknown or inactive id.
   const [actionDef] = await db
     .select({
       id: actionDefinitions.id,
@@ -421,6 +505,7 @@ export async function executeAction(
       and(
         eq(actionDefinitions.id, input.actionDefinitionId),
         eq(actionDefinitions.isActive, true),
+        eq(actionDefinitions.cardTypeId, cardRow.cardTypeId),
       ),
     )
     .limit(1);
@@ -453,28 +538,16 @@ export async function executeAction(
   // "standard" strategy delegates to the relocated computeNewValue switch, so
   // the default path is unchanged. See src/lib/action-strategies.
   //
-  // NOTE(perf): this adds two indexed PK lookups per execution — the tenant's
-  // scan_strategy and the card row for the strategy context. Every caller of
-  // executeAction already holds the card; a future optimization can thread
-  // `card` + `scanStrategy` through ExecuteActionInput to drop these lookups.
+  // NOTE(perf): this adds an indexed PK lookup per execution — the tenant's
+  // scan_strategy; a future optimization can thread `scanStrategy` through
+  // ExecuteActionInput to drop it. The strategy context's card is the row
+  // step 1a loaded; do not replace that load with a card threaded in by the
+  // caller, even though every caller holds one: it is the tenant check.
   const [tenantRow] = await db
     .select({ scanStrategy: tenants.scanStrategy })
     .from(tenants)
     .where(eq(tenants.id, input.tenantId))
     .limit(1);
-
-  const [cardRow] = await db
-    .select()
-    .from(cards)
-    .where(eq(cards.id, input.cardId))
-    .limit(1);
-
-  if (!cardRow) {
-    // Cards.field_values has a FK to cards, so a missing card would already
-    // fail on write; failing here is an earlier, clearer error and never fires
-    // for real callers (which load the card before executing).
-    throw new NotFoundError("Card", input.cardId);
-  }
 
   const strategyAction: StrategyAction = {
     id: actionDef.id,
@@ -625,26 +698,33 @@ export async function logScanEntry(input: LogScanEntryInput): Promise<ActionLog>
 /**
  * Get the action log history for a specific card, newest first.
  *
- * @param cardId  - The card's internal UUID.
- * @param options - Pagination options.
- * @returns Paginated action logs.
+ * @param cardId   - The card's internal UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @param options  - Pagination options.
+ * @returns Paginated action logs; empty when the card belongs to another tenant.
  */
 export async function getActionLogs(
   cardId: string,
+  tenantId: string,
   options: PaginationOptions = {},
 ): Promise<PaginatedResult<ActionLog>> {
   const limit = options.limit ?? 50;
   const offset = options.offset ?? 0;
 
+  const inTenant = and(
+    eq(actionLogs.cardId, cardId),
+    eq(actionLogs.tenantId, tenantId),
+  );
+
   const [{ total }] = await db
     .select({ total: count() })
     .from(actionLogs)
-    .where(eq(actionLogs.cardId, cardId));
+    .where(inTenant);
 
   const data = await db
     .select()
     .from(actionLogs)
-    .where(eq(actionLogs.cardId, cardId))
+    .where(inTenant)
     .orderBy(desc(actionLogs.executedAt))
     .limit(limit)
     .offset(offset);
