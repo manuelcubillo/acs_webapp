@@ -1,10 +1,10 @@
 /**
- * Card / card type lifecycle service — barrel export.
+ * Holder / holder type lifecycle service — barrel export.
  *
  * Three-state model plus a reserved fourth:
  *   active   → operational
  *   inactive → switched off, kept forever, never in the trash
- *   expired  → cards only; reserved for future automatic expiry, behaves as
+ *   expired  → holders only; reserved for future automatic expiry, behaves as
  *              `inactive` everywhere today
  *   archived → in the trash, counting down to physical deletion
  *
@@ -12,20 +12,20 @@
  */
 
 export {
-  activateCard,
-  deactivateCard,
-  archiveCard,
-  restoreCard,
+  activateHolder,
+  deactivateHolder,
+  archiveHolder,
+  restoreHolder,
   type LifecycleActor,
-} from "./cards";
+} from "./holders";
 
 export {
-  activateCardType,
-  deactivateCardType,
-  archiveCardType,
-  restoreCardType,
-  type CardTypeCascadeResult,
-} from "./card-types";
+  activateHolderType,
+  deactivateHolderType,
+  archiveHolderType,
+  restoreHolderType,
+  type HolderTypeCascadeResult,
+} from "./holder-types";
 
 export {
   getEffectiveRetentionDays,
@@ -34,8 +34,8 @@ export {
 } from "./retention";
 
 export {
-  hardDeleteArchivedCard,
-  hardDeleteArchivedCardType,
+  hardDeleteArchivedHolder,
+  hardDeleteArchivedHolderType,
   hardDeleteAllArchived,
   purgeExpiredArchivedRecords,
   type EmptyTrashResult,

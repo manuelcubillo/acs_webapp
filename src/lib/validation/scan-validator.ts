@@ -36,7 +36,7 @@ import type { EnrichedFieldValue, ScanValidationWithField } from "@/lib/dal/type
 
 // ─── Output types ─────────────────────────────────────────────────────────────
 
-/** Result of evaluating a single scan validation rule against a card. */
+/** Result of evaluating a single scan validation rule against a holder. */
 export interface ScanValidationCheck {
   scanValidationId: string;
   fieldDefinitionId: string;
@@ -60,7 +60,7 @@ export interface ScanValidationCheck {
 }
 
 /**
- * Full result of running all scan validations for a card.
+ * Full result of running all scan validations for a holder.
  * `passed` is true only when every single rule is satisfied.
  * Use per-check `severity` to decide whether to surface errors vs warnings.
  */
@@ -125,7 +125,7 @@ function toCalendarDay(value: unknown): Date | null {
  * Two shapes reach here, both meaning the same thing:
  *   undefined — no `field_values` row at all (the value was blank on create,
  *               so `insertFieldValues` skipped it and the field is missing
- *               from the card's enriched values entirely).
+ *               from the holder's enriched values entirely).
  *   null / "" — a row exists with its typed column cleared (the value was
  *               emptied on a later edit, which upserts nulls).
  */
@@ -203,7 +203,7 @@ export const SCAN_RULE_EVALUATORS: Record<string, RuleEvaluator> = {
 // ─── Main function ─────────────────────────────────────────────────────────────
 
 /**
- * Evaluate all active scan validations against the card's current field values.
+ * Evaluate all active scan validations against the holder's current field values.
  *
  * This function is side-effect free and can be called in any environment
  * (Server Action, API route, test). It never throws — unknown rules produce
@@ -216,8 +216,8 @@ export const SCAN_RULE_EVALUATORS: Record<string, RuleEvaluator> = {
  * for a field the tenant explicitly declared non-mandatory. A REQUIRED field
  * left empty still fails: that IS the anomaly the rule exists to catch.
  *
- * @param fieldValues     - Enriched field values for the card.
- * @param scanValidations - Active scan validation rules for the card type,
+ * @param fieldValues     - Enriched field values for the holder.
+ * @param scanValidations - Active scan validation rules for the holder type,
  *                          ordered by position.
  * @returns ScanValidationResult — overall pass/fail and per-rule check details.
  */

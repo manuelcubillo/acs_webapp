@@ -24,8 +24,8 @@ import type { ScanMode } from "@/lib/dal/types";
 const TEXT = {
   SECTION_TITLE: "Lector de escaneo",
   SECTION_SUB:   "Configura cómo se escanean los carnets en tu organización.",
-  CARD_TITLE:    "Método de escaneo",
-  CARD_SUB:      "Define qué métodos de lectura pueden usar los operadores.",
+  HOLDER_TITLE:    "Método de escaneo",
+  HOLDER_SUB:      "Define qué métodos de lectura pueden usar los operadores.",
   SAVING:        "Guardando…",
   SAVE:          "Guardar cambios",
   SAVED:         "Guardado",
@@ -92,8 +92,8 @@ export default function ReaderSettings({ initialScanMode }: ReaderSettingsProps)
       description={TEXT.SECTION_SUB}
     >
       <SettingsCard
-        title={TEXT.CARD_TITLE}
-        description={TEXT.CARD_SUB}
+        title={TEXT.HOLDER_TITLE}
+        description={TEXT.HOLDER_SUB}
         footer={
           <>
             <Button

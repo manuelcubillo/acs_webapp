@@ -34,7 +34,7 @@ const LABELS = {
   emptyFilterHint: (kind: string) =>
     `No hay diseños de tipo ${kind}. Prueba otro filtro o crea uno nuevo.`,
   archiveConfirm: (name: string) =>
-    `¿Archivar el diseño "${name}"? Se desvinculará de todos los tipos de tarjeta.`,
+    `¿Archivar el diseño "${name}"? Se desvinculará de todos los tipos de titular.`,
   errorArchive: "No se pudo archivar el diseño.",
   errorDuplicate: "No se pudo duplicar el diseño.",
   duplicateSuffix: " (copia)",

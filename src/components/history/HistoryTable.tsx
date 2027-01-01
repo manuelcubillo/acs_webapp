@@ -5,11 +5,11 @@
  *
  * Fixed-header scrollable table of action_log entries. Built on the shared
  * shadcn `Table` primitive so its container, header and row borders match the
- * card surface style used by `CardTableView` and the dashboard cards.
+ * card surface style used by `HolderTableView` and the dashboard holders.
  * Left-border accent color matches the action's color (neutral for scans).
  *
  * Also the surface that restores the scroll offsets a row stored on its way to
- * a card detail — the rows scroll inside this table's own container, so the
+ * a holder detail — the rows scroll inside this table's own container, so the
  * offset the window carries is not the one that matters.
  */
 
@@ -54,7 +54,7 @@ interface HistoryTableProps {
 }
 
 // Card-style header cell. The 1px divider comes from TableHeader; the header is
-// `sticky` and therefore opaque (`bg-muted`, not the /40 tint CardTableView can
+// `sticky` and therefore opaque (`bg-muted`, not the /40 tint HolderTableView can
 // use) so scrolled rows never bleed through it.
 const TH =
   "sticky top-0 z-1 bg-muted text-[11px] font-bold uppercase tracking-wide text-muted-foreground";
@@ -66,7 +66,7 @@ export default function HistoryTable({
 }: HistoryTableProps) {
   const tableRef = useRef<HTMLTableElement>(null);
 
-  // Restore the offsets a row stored before navigating to a card detail. Runs
+  // Restore the offsets a row stored before navigating to a holder detail. Runs
   // once, on mount: the entry is keyed by the query the operator left under, so
   // a plain visit — or a return to a view whose filters changed meanwhile —
   // finds nothing and opens at the top. `initialQuery` is read from a ref so

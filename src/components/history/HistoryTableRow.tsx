@@ -10,16 +10,16 @@
  *   - neutral for scans
  *   - action color (or type default) for actions
  *
- * Columns: Date/Time | Card Code | Card Type | Action | Executed By | Summary Fields | Details
+ * Columns: Date/Time | Holder Code | Holder Type | Action | Executed By | Summary Fields | Details
  *
  * Every value on this row is the value AS OF the event, resolved from the
- * frozen snapshot by the DAL — including the card code and the card type name,
- * which is why `cardCodeAtEvent` is what the cell PRINTS while `cardCode` (the
- * live one) is what every link and photo route is BUILT from. A card renamed
+ * frozen snapshot by the DAL — including the holder code and the holder type name,
+ * which is why `holderCodeAtEvent` is what the cell PRINTS while `holderCode` (the
+ * live one) is what every link and photo route is BUILT from. A holder renamed
  * after this row was written therefore still navigates.
  *
  * The Details column has three modes, and they are not interchangeable:
- *   - the event changed the card  → the field-level diff, up to three inline
+ *   - the event changed the holder  → the field-level diff, up to three inline
  *     and the rest behind a "+N"
  *   - the event only observed it  → nothing to say
  *   - the row predates migration 0022 → the legacy `metadata.before_value` /
@@ -28,9 +28,9 @@
  * A `photo` summary field renders as a thumbnail served by the stable photo
  * route, exactly like the dashboard feed — its stored value is an object key,
  * which printed as text would be a file path. The DAL ships presence only, so
- * the address is derived here from the card code + field id.
+ * the address is derived here from the holder code + field id.
  *
- * The whole row navigates to the card detail (as in `CardTableView`), carrying
+ * The whole row navigates to the holder detail (as in `HolderTableView`), carrying
  * the current history query in `hq` so the detail page's back link can return
  * to this exact view, and storing the scroll offsets so it returns to this
  * exact row.
@@ -47,8 +47,8 @@ import {
 } from "@/components/ui/popover";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { cardPhotoRoute } from "@/lib/storage/photo-routes";
-import { cardDetailHref } from "@/lib/cards/return-origin";
+import { holderPhotoRoute } from "@/lib/storage/photo-routes";
+import { holderDetailHref } from "@/lib/holders/return-origin";
 import { rememberHistoryScroll } from "@/lib/history/scroll-restore";
 import { readPageScroll } from "@/lib/navigation/return-scroll";
 import { excludeSystemFields } from "@/lib/fields/system";
@@ -62,7 +62,7 @@ const TEXT = {
   EMPTY:    "—",
   MORE_CHANGES: (n: number) => `+${n}`,
   ALL_CHANGES: "Cambios de este evento",
-  /** Shown on the code cell when the card has since been renamed. */
+  /** Shown on the code cell when the holder has since been renamed. */
   RENAMED_TITLE: (current: string) => `Código actual: ${current}`,
 } as const;
 
@@ -148,7 +148,7 @@ function formatLegacyDetails(entry: ActionHistoryEntry): string {
 interface HistoryTableRowProps {
   entry: ActionHistoryEntry;
   isOdd: boolean;
-  /** Current history query string — travels to the card detail as `hq`. */
+  /** Current history query string — travels to the holder detail as `hq`. */
   viewQuery: string;
 }
 
@@ -171,14 +171,14 @@ export default function HistoryTableRow({
   // Only a real action carries a configured colour; everything else is neutral.
   const accentColor = isAction ? resolveColor(entry.actionColor) : NEUTRAL_ACCENT;
   const { relative, absolute } = formatDateTime(entry.executedAt);
-  const cardHref = cardDetailHref(entry.cardCode, "history", viewQuery);
+  const holderHref = holderDetailHref(entry.holderCode, "history", viewQuery);
 
   // The code and type this row REPORTS. The live ones stay behind the link.
-  const displayCode = entry.cardCodeAtEvent ?? entry.cardCode;
-  const displayCardType = entry.cardTypeNameAtEvent ?? entry.cardTypeName;
-  const wasRenamed = displayCode !== entry.cardCode;
+  const displayCode = entry.holderCodeAtEvent ?? entry.holderCode;
+  const displayHolderType = entry.holderTypeNameAtEvent ?? entry.holderTypeName;
+  const wasRenamed = displayCode !== entry.holderCode;
 
-  // A system field's value is machine state, not a card attribute, so it is
+  // A system field's value is machine state, not a holder attribute, so it is
   // dropped HERE rather than in `diffSnapshots` — each surface declares that
   // intent itself (`src/lib/fields/system.ts`). A presence toggle therefore
   // shows an empty Detail, which is correct: its Entrada / Salida label in the
@@ -209,7 +209,7 @@ export default function HistoryTableRow({
   const handleRowClick = (event: React.MouseEvent<HTMLTableRowElement>) => {
     if ((event.target as HTMLElement).closest("a")) return;
     rememberScroll(event.currentTarget);
-    router.push(cardHref);
+    router.push(holderHref);
   };
 
   return (
@@ -228,24 +228,24 @@ export default function HistoryTableRow({
         <div className="mt-0.5 text-[11px] text-muted-foreground">{absolute}</div>
       </TableCell>
 
-      {/* Card Code */}
+      {/* Holder Code */}
       <TableCell className={CELL}>
         <Link
-          href={cardHref}
+          href={holderHref}
           onClick={(e) => rememberScroll(e.currentTarget)}
-          // The href carries the CURRENT code so a renamed card still resolves;
+          // The href carries the CURRENT code so a renamed holder still resolves;
           // the text is the code as of the event.
-          title={wasRenamed ? TEXT.RENAMED_TITLE(entry.cardCode) : undefined}
+          title={wasRenamed ? TEXT.RENAMED_TITLE(entry.holderCode) : undefined}
           className="font-mono text-xs font-bold text-primary hover:underline"
         >
           {displayCode}
         </Link>
       </TableCell>
 
-      {/* Card Type */}
+      {/* Holder Type */}
       <TableCell className={CELL}>
         <Badge variant="outline" className="bg-card text-muted-foreground">
-          {displayCardType}
+          {displayHolderType}
         </Badge>
       </TableCell>
 
@@ -293,13 +293,13 @@ export default function HistoryTableRow({
                        signs per request, so the thumbnail survives every
                        client-side refetch and never expires in place. Lazy for
                        the reason `PhotoRenderer` is — each thumbnail costs a
-                       session check plus a `getCardByCode` on the photo route,
+                       session check plus a `getHolderByCode` on the photo route,
                        and a page here holds 50 rows. */
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={cardPhotoRoute(entry.cardCode, {
+                      src={holderPhotoRoute(entry.holderCode, {
                         fieldDefinitionId: sf.fieldDefinitionId,
-                        updatedAt: entry.cardUpdatedAt,
+                        updatedAt: entry.holderUpdatedAt,
                       })}
                       alt={sf.label}
                       loading="lazy"
@@ -327,7 +327,7 @@ export default function HistoryTableRow({
         ) : legacyDetails !== null ? (
           <span className={cn(isAction && "font-mono")}>{legacyDetails}</span>
         ) : changes.length === 0 ? (
-          /* The event observed the card without changing it — or changed only
+          /* The event observed the holder without changing it — or changed only
              system fields, whose value is machine state. */
           <span>{TEXT.EMPTY}</span>
         ) : (

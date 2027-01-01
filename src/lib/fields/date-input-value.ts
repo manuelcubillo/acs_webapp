@@ -1,7 +1,7 @@
 /**
- * Normalization for the native `<input type="date">` used by card date fields.
+ * Normalization for the native `<input type="date">` used by holder date fields.
  *
- * The value a card form holds for a `date` field is not a uniform shape: it is
+ * The value a holder form holds for a `date` field is not a uniform shape: it is
  * a `Date` when it comes from the database (`value_date` is a `timestamp`, so
  * `extractValue` hands back a `Date` that crosses the RSC boundary intact), and
  * a `YYYY-MM-DD` string once the operator picks one, because that is what the

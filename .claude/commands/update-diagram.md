@@ -27,7 +27,7 @@ diagram is the thing that is wrong.
 - `src/lib/db/schema/access-control.ts` + `src/lib/db/schema/auth.ts` — entities, columns, enums.
 - `docs/context/foundation/01-architecture.md` — table inventory, lifecycle, scan paths, roles.
 - `docs/context/foundation/03-glossary.md` — the names the diagram must use.
-- `docs/context/modules/{cards,card-types,actions,scanning,validations,auth-tenants}.md` — flows.
+- `docs/context/modules/{holders,holder-types,actions,scanning,validations,auth-tenants}.md` — flows.
 - `docs/context/decisions/` — only the ADRs referenced by a module's `Recent changes` since the baseline.
 
 ## Step 1 — Establish the baseline
@@ -54,11 +54,11 @@ Map each touched path to the part of the diagram it affects:
 | ------- | -------------- |
 | `src/lib/db/schema/**` | Zone 1: a class box, its attribute list, an enum in `note_enums`, or a relation edge. |
 | `src/lib/server/lifecycle/**` | Zone 2 WF-D state machine (`wfc_*`) and/or the `wfc_note` rules. |
-| `src/lib/actions/cards.ts`, `src/lib/dal/actions.ts` | Zone 2 WF-A operational scan pipeline (`wfa_*`). |
+| `src/lib/actions/holders.ts`, `src/lib/dal/actions.ts` | Zone 2 WF-A operational scan pipeline (`wfa_*`). |
 | `src/lib/validation/**` | WF-A `wfa_a7` / `wfa_d3`, and the ScanValidation class note. |
-| `src/hooks/useExternalScanner.ts`, `src/components/cards/scanner/**` | `wfa_note_entry` (entry surfaces, HID threshold). |
-| `src/app/(dashboard)/cards/[code]/**` | Zone 2 WF-B informational path (`wfb_*`). |
-| `src/components/card-types/steps/**` | Zone 2 WF-C wizard steps (`wfd_s1..s5`). |
+| `src/hooks/useExternalScanner.ts`, `src/components/holders/scanner/**` | `wfa_note_entry` (entry surfaces, HID threshold). |
+| `src/app/(dashboard)/holders/[code]/**` | Zone 2 WF-B informational path (`wfb_*`). |
+| `src/components/holder-types/steps/**` | Zone 2 WF-C wizard steps (`wfd_s1..s5`). |
 | `src/app/api/**` | Usually no diagram change — the diagram shows domain flow, not the route tree. |
 | `docs/context/foundation/04-constraints.md` | `note_invariants`. |
 

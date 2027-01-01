@@ -2,8 +2,8 @@
  * Primitives for reading view state out of a query string.
  *
  * Two list surfaces keep their view state in the URL — `/history` (see
- * `src/lib/history/filter-params.ts`) and `/cards` (see
- * `src/lib/cards/list-params.ts`). Both parse the same kinds of value, and both
+ * `src/lib/history/filter-params.ts`) and `/holders` (see
+ * `src/lib/holders/list-params.ts`). Both parse the same kinds of value, and both
  * parse untrusted input, so "what a valid id / page number / field filter looks
  * like in a URL" is defined once here rather than once per surface.
  *

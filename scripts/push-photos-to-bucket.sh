@@ -6,7 +6,7 @@
 #
 # It is the storage half of "make production look like local". The database half
 # is scripts/push-prod-db.sh, and this one must run FIRST: uploading objects is
-# additive and harmless, so a bucket that is ready before the swap means no card
+# additive and harmless, so a bucket that is ready before the swap means no holder
 # is ever left pointing at a missing image.
 #
 # Additive only. It never deletes from the destination, so objects belonging to

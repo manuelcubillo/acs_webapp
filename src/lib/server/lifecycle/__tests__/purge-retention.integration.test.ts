@@ -9,11 +9,11 @@
  * Covered:
  *  1. Per-tenant retention is respected and tenants are isolated (a 10-day tenant
  *     purges what a 30-day tenant keeps for the same archive age).
- *  2. An expired archived card type cascades away its cards, field values and
+ *  2. An expired archived holder type cascades away its holders, field values and
  *     audit logs.
  *  3. Live rows and rows still within their window are never touched.
  *  4. Idempotence — a second run purges nothing.
- *  5. The per-tenant summary counts (types + cards, cascades included) are right.
+ *  5. The per-tenant summary counts (types + holders, cascades included) are right.
  *  6. The cron endpoint: 401 without / with a wrong secret, 200 + summary with
  *     the right secret, and it actually runs the purge.
  *
@@ -41,24 +41,24 @@ import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   tenants,
-  cardTypes,
-  cards,
+  holderTypes,
+  holders,
   fieldDefinitions,
   fieldValues,
   actionLogs,
   user,
 } from "@/lib/db/schema";
 import { createTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
-import { createCard } from "@/lib/dal/cards";
+import { createHolderType } from "@/lib/dal/holder-types";
+import { createHolder } from "@/lib/dal/holders";
 import {
-  archiveCard,
-  archiveCardType,
+  archiveHolder,
+  archiveHolderType,
   purgeExpiredArchivedRecords,
 } from "@/lib/server/lifecycle";
 import { GET as purgeEndpoint } from "@/app/api/cron/purge-archived/route";
 import type { PurgeResult } from "../purge";
-import type { LifecycleActor } from "../cards";
+import type { LifecycleActor } from "../holders";
 
 const PREFIX = "__test_purgeret_";
 const USER_ID = `${PREFIX}user`;
@@ -83,63 +83,63 @@ async function makeTenant(name: string, retentionDays: number) {
   return tenant;
 }
 
-/** Create a card type with a single text field. */
+/** Create a holder type with a single text field. */
 async function makeType(tenantId: string, name: string) {
-  return createCardType(tenantId, {
+  return createHolderType(tenantId, {
     name: `${PREFIX}${name}`,
     fieldDefinitions: [{ name: "note", label: "Note", fieldType: "text" }],
   });
 }
 
-/** Create a card carrying one field value (proves the value cascade). */
-async function makeCard(tenantId: string, typeId: string, code: string) {
+/** Create a holder carrying one field value (proves the value cascade). */
+async function makeHolder(tenantId: string, typeId: string, code: string) {
   const [fd] = await db
     .select({ id: fieldDefinitions.id })
     .from(fieldDefinitions)
-    .where(eq(fieldDefinitions.cardTypeId, typeId));
-  return createCard(typeId, tenantId, `${PREFIX}${code}`, { [fd.id]: "x" });
+    .where(eq(fieldDefinitions.holderTypeId, typeId));
+  return createHolder(typeId, tenantId, `${PREFIX}${code}`, { [fd.id]: "x" });
 }
 
-/** Backdate an individually-archived card's clock into the trash. */
-async function backdateCard(cardId: string, n: number) {
-  await db.update(cards).set({ archivedAt: daysAgo(n) }).where(eq(cards.id, cardId));
+/** Backdate an individually-archived holder's clock into the trash. */
+async function backdateHolder(holderId: string, n: number) {
+  await db.update(holders).set({ archivedAt: daysAgo(n) }).where(eq(holders.id, holderId));
 }
 
 /**
- * Backdate an archived type AND its cascaded cards to the same instant — this is
- * the production-faithful state (archiveCardType stamps both with one `now()`).
+ * Backdate an archived type AND its cascaded holders to the same instant — this is
+ * the production-faithful state (archiveHolderType stamps both with one `now()`).
  */
-async function backdateTypeAndCards(typeId: string, n: number) {
+async function backdateTypeAndHolders(typeId: string, n: number) {
   const when = daysAgo(n);
-  await db.update(cardTypes).set({ archivedAt: when }).where(eq(cardTypes.id, typeId));
-  await db.update(cards).set({ archivedAt: when }).where(eq(cards.cardTypeId, typeId));
+  await db.update(holderTypes).set({ archivedAt: when }).where(eq(holderTypes.id, typeId));
+  await db.update(holders).set({ archivedAt: when }).where(eq(holders.holderTypeId, typeId));
 }
 
-async function cardExists(id: string) {
+async function holderExists(id: string) {
   return (
-    (await db.select({ id: cards.id }).from(cards).where(eq(cards.id, id))).length === 1
+    (await db.select({ id: holders.id }).from(holders).where(eq(holders.id, id))).length === 1
   );
 }
 async function typeExists(id: string) {
   return (
-    (await db.select({ id: cardTypes.id }).from(cardTypes).where(eq(cardTypes.id, id)))
+    (await db.select({ id: holderTypes.id }).from(holderTypes).where(eq(holderTypes.id, id)))
       .length === 1
   );
 }
-async function countFieldValues(cardId: string) {
+async function countFieldValues(holderId: string) {
   return (
     await db
-      .select({ cardId: fieldValues.cardId })
+      .select({ holderId: fieldValues.holderId })
       .from(fieldValues)
-      .where(eq(fieldValues.cardId, cardId))
+      .where(eq(fieldValues.holderId, holderId))
   ).length;
 }
-async function countActionLogs(cardId: string) {
+async function countActionLogs(holderId: string) {
   return (
     await db
-      .select({ cardId: actionLogs.cardId })
+      .select({ holderId: actionLogs.holderId })
       .from(actionLogs)
-      .where(eq(actionLogs.cardId, cardId))
+      .where(eq(actionLogs.holderId, holderId))
   ).length;
 }
 
@@ -165,7 +165,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  // Wipe all rows created by this suite (cascades clear cards/types/logs).
+  // Wipe all rows created by this suite (cascades clear holders/types/logs).
   await db.delete(tenants).where(like(tenants.name, `${PREFIX}%`));
 });
 
@@ -184,51 +184,51 @@ describe("purgeExpiredArchivedRecords — retention & isolation", () => {
 
     // Same archive age (20 days) in both tenants.
     const typeA = await makeType(tenantA.id, "TA");
-    const overdueA = await makeCard(tenantA.id, typeA.id, "A-overdue");
-    await archiveCard(overdueA.id, actorFor(tenantA.id));
-    await backdateCard(overdueA.id, 20); // 20 > 10 → purge
+    const overdueA = await makeHolder(tenantA.id, typeA.id, "A-overdue");
+    await archiveHolder(overdueA.id, actorFor(tenantA.id));
+    await backdateHolder(overdueA.id, 20); // 20 > 10 → purge
 
-    const freshA = await makeCard(tenantA.id, typeA.id, "A-fresh");
-    await archiveCard(freshA.id, actorFor(tenantA.id));
-    await backdateCard(freshA.id, 3); // 3 < 10 → keep
+    const freshA = await makeHolder(tenantA.id, typeA.id, "A-fresh");
+    await archiveHolder(freshA.id, actorFor(tenantA.id));
+    await backdateHolder(freshA.id, 3); // 3 < 10 → keep
 
     const typeB = await makeType(tenantB.id, "TB");
-    const survivorB = await makeCard(tenantB.id, typeB.id, "B-survivor");
-    await archiveCard(survivorB.id, actorFor(tenantB.id));
-    await backdateCard(survivorB.id, 20); // 20 < 30 → keep
+    const survivorB = await makeHolder(tenantB.id, typeB.id, "B-survivor");
+    await archiveHolder(survivorB.id, actorFor(tenantB.id));
+    await backdateHolder(survivorB.id, 20); // 20 < 30 → keep
 
     const result = await purgeExpiredArchivedRecords();
 
-    expect(await cardExists(overdueA.id)).toBe(false); // A's overdue card gone
-    expect(await cardExists(freshA.id)).toBe(true); // A's in-window card kept
-    expect(await cardExists(survivorB.id)).toBe(true); // B's 20-day card kept (30-day window)
+    expect(await holderExists(overdueA.id)).toBe(false); // A's overdue holder gone
+    expect(await holderExists(freshA.id)).toBe(true); // A's in-window holder kept
+    expect(await holderExists(survivorB.id)).toBe(true); // B's 20-day holder kept (30-day window)
 
-    expect(summaryFor(result, tenantA.id)?.deletedCards).toBe(1);
+    expect(summaryFor(result, tenantA.id)?.deletedHolders).toBe(1);
     expect(summaryFor(result, tenantB.id)).toBeUndefined(); // nothing purged for B
   });
 
-  it("never touches a live (non-archived) card even if old", async () => {
+  it("never touches a live (non-archived) holder even if old", async () => {
     const tenant = await makeTenant("Live", 1);
     const type = await makeType(tenant.id, "T");
-    const live = await makeCard(tenant.id, type.id, "live"); // active, no archived_at
+    const live = await makeHolder(tenant.id, type.id, "live"); // active, no archived_at
 
     await purgeExpiredArchivedRecords();
 
-    expect(await cardExists(live.id)).toBe(true);
+    expect(await holderExists(live.id)).toBe(true);
   });
 });
 
 // ─── 2. Cascade from an expired archived type ─────────────────────────────────
 
 describe("purgeExpiredArchivedRecords — cascade", () => {
-  it("deletes an expired archived type and cascades cards, values + audit logs", async () => {
+  it("deletes an expired archived type and cascades holders, values + audit logs", async () => {
     const tenant = await makeTenant("Cascade", 30);
     const type = await makeType(tenant.id, "T");
-    const a = await makeCard(tenant.id, type.id, "A");
-    const b = await makeCard(tenant.id, type.id, "B");
+    const a = await makeHolder(tenant.id, type.id, "A");
+    const b = await makeHolder(tenant.id, type.id, "B");
 
-    await archiveCardType(type.id, actorFor(tenant.id)); // cascades both + writes logs
-    await backdateTypeAndCards(type.id, 45); // 45 > 30 → purge the whole type
+    await archiveHolderType(type.id, actorFor(tenant.id)); // cascades both + writes logs
+    await backdateTypeAndHolders(type.id, 45); // 45 > 30 → purge the whole type
 
     expect(await countFieldValues(a.id)).toBe(1);
     expect(await countActionLogs(a.id)).toBeGreaterThan(0);
@@ -236,28 +236,28 @@ describe("purgeExpiredArchivedRecords — cascade", () => {
     const result = await purgeExpiredArchivedRecords();
 
     expect(await typeExists(type.id)).toBe(false);
-    expect(await cardExists(a.id)).toBe(false);
-    expect(await cardExists(b.id)).toBe(false);
+    expect(await holderExists(a.id)).toBe(false);
+    expect(await holderExists(b.id)).toBe(false);
     expect(await countFieldValues(a.id)).toBe(0);
     expect(await countActionLogs(a.id)).toBe(0);
 
     const line = summaryFor(result, tenant.id);
-    expect(line?.deletedCardTypes).toBe(1);
-    expect(line?.deletedCards).toBe(2); // both cascaded cards counted
+    expect(line?.deletedHolderTypes).toBe(1);
+    expect(line?.deletedHolders).toBe(2); // both cascaded holders counted
   });
 
   it("keeps an archived type still within its window", async () => {
     const tenant = await makeTenant("Kept", 30);
     const type = await makeType(tenant.id, "T");
-    const card = await makeCard(tenant.id, type.id, "C");
+    const holder = await makeHolder(tenant.id, type.id, "C");
 
-    await archiveCardType(type.id, actorFor(tenant.id));
-    await backdateTypeAndCards(type.id, 10); // 10 < 30 → keep
+    await archiveHolderType(type.id, actorFor(tenant.id));
+    await backdateTypeAndHolders(type.id, 10); // 10 < 30 → keep
 
     const result = await purgeExpiredArchivedRecords();
 
     expect(await typeExists(type.id)).toBe(true);
-    expect(await cardExists(card.id)).toBe(true);
+    expect(await holderExists(holder.id)).toBe(true);
     expect(summaryFor(result, tenant.id)).toBeUndefined();
   });
 });
@@ -268,16 +268,16 @@ describe("purgeExpiredArchivedRecords — idempotence", () => {
   it("purges nothing on a second run", async () => {
     const tenant = await makeTenant("Idem", 5);
     const type = await makeType(tenant.id, "T");
-    const card = await makeCard(tenant.id, type.id, "C");
-    await archiveCard(card.id, actorFor(tenant.id));
-    await backdateCard(card.id, 30);
+    const holder = await makeHolder(tenant.id, type.id, "C");
+    await archiveHolder(holder.id, actorFor(tenant.id));
+    await backdateHolder(holder.id, 30);
 
     const first = await purgeExpiredArchivedRecords();
-    expect(summaryFor(first, tenant.id)?.deletedCards).toBe(1);
+    expect(summaryFor(first, tenant.id)?.deletedHolders).toBe(1);
 
     const second = await purgeExpiredArchivedRecords();
     expect(summaryFor(second, tenant.id)).toBeUndefined();
-    expect(await cardExists(card.id)).toBe(false);
+    expect(await holderExists(holder.id)).toBe(false);
   });
 });
 
@@ -305,17 +305,17 @@ describe("GET /api/cron/purge-archived", () => {
   it("returns 200 + summary and runs the purge with the right secret", async () => {
     const tenant = await makeTenant("Endpoint", 7);
     const type = await makeType(tenant.id, "T");
-    const card = await makeCard(tenant.id, type.id, "C");
-    await archiveCard(card.id, actorFor(tenant.id));
-    await backdateCard(card.id, 30); // overdue → must be purged by the call
+    const holder = await makeHolder(tenant.id, type.id, "C");
+    await archiveHolder(holder.id, actorFor(tenant.id));
+    await backdateHolder(holder.id, 30); // overdue → must be purged by the call
 
     const res = await purgeEndpoint(request(`Bearer ${CRON_SECRET}`));
 
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(typeof body.data.deletedCards).toBe("number");
-    expect(typeof body.data.deletedCardTypes).toBe("number");
-    expect(await cardExists(card.id)).toBe(false); // the endpoint really purged it
+    expect(typeof body.data.deletedHolders).toBe("number");
+    expect(typeof body.data.deletedHolderTypes).toBe("number");
+    expect(await holderExists(holder.id)).toBe(false); // the endpoint really purged it
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Scan Validations DAL
  *
- * CRUD for scan_validations — rules evaluated automatically when a card
+ * CRUD for scan_validations — rules evaluated automatically when a holder
  * is scanned to inform the operator of any issues.
  *
  * Supported rules per field type:
@@ -15,7 +15,7 @@ import { db } from "@/lib/db";
 import { scanValidations, fieldDefinitions } from "@/lib/db/schema";
 import { SCAN_RULE_META } from "@/lib/validation/scan-rules";
 import { NotFoundError, ValidationError } from "./errors";
-import { assertCardTypeInTenant, cardTypeInTenant } from "./tenant-scope";
+import { assertHolderTypeInTenant, holderTypeInTenant } from "./tenant-scope";
 import type {
   ScanValidationWithField,
   CreateScanValidationInput,
@@ -46,35 +46,35 @@ function assertRuleCompatible(rule: string, fieldType: FieldType): void {
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
 /**
- * Create a new scan validation rule for a card type.
+ * Create a new scan validation rule for a holder type.
  *
  * Validates:
- *   1. The card type belongs to the caller's tenant.
- *   2. The target field belongs to the same card type.
+ *   1. The holder type belongs to the caller's tenant.
+ *   2. The target field belongs to the same holder type.
  *   3. The rule is compatible with the field type.
  *   4. The value has the correct shape for the rule.
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - Scan validation data.
  * @returns The created scan validation enriched with field info.
- * @throws {NotFoundError} If the card type does not exist within the tenant.
+ * @throws {NotFoundError} If the holder type does not exist within the tenant.
  */
 export async function createScanValidation(
-  cardTypeId: string,
+  holderTypeId: string,
   tenantId: string,
   input: CreateScanValidationInput,
 ): Promise<ScanValidationWithField> {
-  await assertCardTypeInTenant(cardTypeId, tenantId);
+  await assertHolderTypeInTenant(holderTypeId, tenantId);
 
-  // Validate field belongs to this card type
+  // Validate field belongs to this holder type
   const [field] = await db
     .select()
     .from(fieldDefinitions)
     .where(
       and(
         eq(fieldDefinitions.id, input.fieldDefinitionId),
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.isActive, true),
       ),
     )
@@ -82,7 +82,7 @@ export async function createScanValidation(
 
   if (!field) {
     throw new ValidationError(
-      `Field definition "${input.fieldDefinitionId}" not found or does not belong to card type "${cardTypeId}".`,
+      `Field definition "${input.fieldDefinitionId}" not found or does not belong to holder type "${holderTypeId}".`,
     );
   }
 
@@ -92,14 +92,14 @@ export async function createScanValidation(
   const [countRow] = await db
     .select({ cnt: count() })
     .from(scanValidations)
-    .where(eq(scanValidations.cardTypeId, cardTypeId));
+    .where(eq(scanValidations.holderTypeId, holderTypeId));
 
   const position = input.position ?? Number(countRow?.cnt ?? 0);
 
   const [created] = await db
     .insert(scanValidations)
     .values({
-      cardTypeId,
+      holderTypeId,
       fieldDefinitionId: input.fieldDefinitionId,
       rule: input.rule,
       value: input.value ?? null,
@@ -134,7 +134,7 @@ export async function updateScanValidation(
 ): Promise<ScanValidationWithField> {
   const inTenant = and(
     eq(scanValidations.id, id),
-    cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+    holderTypeInTenant(scanValidations.holderTypeId, tenantId),
   );
 
   const [existing] = await db
@@ -198,7 +198,7 @@ export async function deactivateScanValidation(
 ): Promise<void> {
   const inTenant = and(
     eq(scanValidations.id, id),
-    cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+    holderTypeInTenant(scanValidations.holderTypeId, tenantId),
   );
 
   const [existing] = await db
@@ -216,21 +216,21 @@ export async function deactivateScanValidation(
 }
 
 /**
- * Reorder scan validations for a card type.
+ * Reorder scan validations for a holder type.
  *
- * Ids that are not rules of `cardTypeId` are skipped.
+ * Ids that are not rules of `holderTypeId` are skipped.
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @param orderedIds - Scan validation IDs in the desired new order.
- * @throws {NotFoundError} If the card type does not exist within the tenant.
+ * @throws {NotFoundError} If the holder type does not exist within the tenant.
  */
 export async function reorderScanValidations(
-  cardTypeId: string,
+  holderTypeId: string,
   tenantId: string,
   orderedIds: string[],
 ): Promise<void> {
-  await assertCardTypeInTenant(cardTypeId, tenantId);
+  await assertHolderTypeInTenant(holderTypeId, tenantId);
 
   // NOTE: neon-http does not support interactive transactions (db.transaction).
   // Updates are performed sequentially — acceptable for a low-frequency
@@ -242,30 +242,30 @@ export async function reorderScanValidations(
       .where(
         and(
           eq(scanValidations.id, orderedIds[i]),
-          eq(scanValidations.cardTypeId, cardTypeId),
-          cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+          eq(scanValidations.holderTypeId, holderTypeId),
+          holderTypeInTenant(scanValidations.holderTypeId, tenantId),
         ),
       );
   }
 }
 
 /**
- * Get all active scan validations for a card type, enriched with field info.
+ * Get all active scan validations for a holder type, enriched with field info.
  * Ordered by position ascending.
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
- * @returns Active scan validations with field metadata; empty when the card
+ * @returns Active scan validations with field metadata; empty when the holder
  *   type belongs to another tenant.
  */
-export async function getScanValidationsByCardType(
-  cardTypeId: string,
+export async function getScanValidationsByHolderType(
+  holderTypeId: string,
   tenantId: string,
 ): Promise<ScanValidationWithField[]> {
   return db
     .select({
       id: scanValidations.id,
-      cardTypeId: scanValidations.cardTypeId,
+      holderTypeId: scanValidations.holderTypeId,
       fieldDefinitionId: scanValidations.fieldDefinitionId,
       rule: scanValidations.rule,
       value: scanValidations.value,
@@ -287,9 +287,9 @@ export async function getScanValidationsByCardType(
     )
     .where(
       and(
-        eq(scanValidations.cardTypeId, cardTypeId),
+        eq(scanValidations.holderTypeId, holderTypeId),
         eq(scanValidations.isActive, true),
-        cardTypeInTenant(scanValidations.cardTypeId, tenantId),
+        holderTypeInTenant(scanValidations.holderTypeId, tenantId),
       ),
     )
     .orderBy(asc(scanValidations.position));

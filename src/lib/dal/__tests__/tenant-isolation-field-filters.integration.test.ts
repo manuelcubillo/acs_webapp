@@ -3,8 +3,8 @@
  *
  * `getCommonFieldDefinitions` and `getFilterableFieldDefinitions` return field
  * names, labels and validation rules (select options included) for whatever
- * card-type UUIDs the caller hands them. They reach their tenant only through
- * `card_type_id → card_types.tenant_id`, so without that join one leaked card
+ * holder-type UUIDs the caller hands them. They reach their tenant only through
+ * `holder_type_id → holder_types.tenant_id`, so without that join one leaked holder
  * type UUID of tenant B exposes B's whole field configuration — and every
  * child UUID under it — to an operator of tenant A. Nothing fails when the
  * join is missing, so these tests are the evidence that it is there.
@@ -14,7 +14,7 @@
  * control (the owner tenant succeeds).
  *
  * Covered:
- *  a. getCommonFieldDefinitions returns [] for another tenant's card type.
+ *  a. getCommonFieldDefinitions returns [] for another tenant's holder type.
  *  b. getCommonFieldDefinitions with a foreign id mixed into the list behaves
  *     exactly like an unknown id in that list: the intersection is empty and
  *     no field of B is reachable through A's own type.
@@ -32,10 +32,10 @@ import { db } from "@/lib/db";
 import { tenants, fieldDefinitions } from "@/lib/db/schema";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
+import { createHolderType } from "../holder-types";
 import { getCommonFieldDefinitions } from "../common-fields";
 import { getFilterableFieldDefinitions } from "../action-history";
-import type { Tenant, CardTypeWithFields } from "../types";
+import type { Tenant, HolderTypeWithFields } from "../types";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
@@ -43,19 +43,19 @@ const TEST_PREFIX = "__test_tenantff_";
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-/** Tenant A's card type: `nombre` + `puntos`. */
-let typeA: CardTypeWithFields;
-/** Tenant A's second card type, sharing `nombre` with `typeA`. */
-let typeA2: CardTypeWithFields;
-/** Tenant B's card type, sharing `nombre` with tenant A's types. */
-let typeB: CardTypeWithFields;
+/** Tenant A's holder type: `nombre` + `puntos`. */
+let typeA: HolderTypeWithFields;
+/** Tenant A's second holder type, sharing `nombre` with `typeA`. */
+let typeA2: HolderTypeWithFields;
+/** Tenant B's holder type, sharing `nombre` with tenant A's types. */
+let typeB: HolderTypeWithFields;
 
 /** Read tenant B's field definition rows directly, bypassing the DAL. */
 async function readFieldsOfTypeB() {
   return db
     .select()
     .from(fieldDefinitions)
-    .where(eq(fieldDefinitions.cardTypeId, typeB.id))
+    .where(eq(fieldDefinitions.holderTypeId, typeB.id))
     .orderBy(fieldDefinitions.position);
 }
 
@@ -63,16 +63,16 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre", fieldType: "text", position: 0 },
       { name: "puntos", label: "Puntos", fieldType: "number", position: 1 },
     ],
   });
 
-  typeA2 = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A2`,
+  typeA2 = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A2`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre A2", fieldType: "text", position: 0 },
       { name: "zona", label: "Zona", fieldType: "text", position: 1 },
@@ -81,8 +81,8 @@ beforeAll(async () => {
 
   // The name + fieldType pair `nombre:text` is shared with tenant A on
   // purpose: an unscoped intersection would silently treat B's field as A's.
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre B", fieldType: "text", position: 0 },
       { name: "secreto", label: "Secreto", fieldType: "text", position: 1 },
@@ -98,7 +98,7 @@ afterAll(async () => {
 // ─── a. getCommonFieldDefinitions, foreign id alone ─────────────────────────
 
 describe("getCommonFieldDefinitions", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     const before = await readFieldsOfTypeB();
 
     // The unknown-id outcome this denial must match.
@@ -113,7 +113,7 @@ describe("getCommonFieldDefinitions", () => {
     expect(await readFieldsOfTypeB()).toEqual(before);
   });
 
-  // ─── b. …mixed into a list with the caller's own card type ───────────────
+  // ─── b. …mixed into a list with the caller's own holder type ───────────────
 
   it("treats a foreign id in the list exactly like an unknown id", async () => {
     const withUnknown = await getCommonFieldDefinitions(
@@ -125,14 +125,14 @@ describe("getCommonFieldDefinitions", () => {
       tenantA.id,
     );
 
-    // A card type that contributes no field empties the intersection — that is
+    // A holder type that contributes no field empties the intersection — that is
     // today's behaviour for an id that does not exist, and a foreign id must
     // not be treated more generously than that.
     expect(withUnknown).toEqual([]);
     expect(withForeign).toEqual(withUnknown);
   });
 
-  it("never reaches a field of tenant B through tenant A's own card type", async () => {
+  it("never reaches a field of tenant B through tenant A's own holder type", async () => {
     const fieldIdsOfB = (await readFieldsOfTypeB()).map((f) => f.id);
 
     const results = await Promise.all([
@@ -152,7 +152,7 @@ describe("getCommonFieldDefinitions", () => {
 
   // ─── d. Positive controls ────────────────────────────────────────────────
 
-  it("returns a single card type's filterable fields for its owner tenant", async () => {
+  it("returns a single holder type's filterable fields for its owner tenant", async () => {
     const fields = await getCommonFieldDefinitions([typeA.id], tenantA.id);
     expect(fields.map((f) => f.name)).toEqual(["nombre", "puntos"]);
     expect(fields[0].fieldDefinitionIds).toEqual([
@@ -160,7 +160,7 @@ describe("getCommonFieldDefinitions", () => {
     ]);
   });
 
-  it("intersects two card types of the owner tenant", async () => {
+  it("intersects two holder types of the owner tenant", async () => {
     const fields = await getCommonFieldDefinitions(
       [typeA.id, typeA2.id],
       tenantA.id,
@@ -182,7 +182,7 @@ describe("getCommonFieldDefinitions", () => {
 // ─── c. getFilterableFieldDefinitions ───────────────────────────────────────
 
 describe("getFilterableFieldDefinitions", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     const before = await readFieldsOfTypeB();
 
     await expect(
@@ -198,7 +198,7 @@ describe("getFilterableFieldDefinitions", () => {
 
   // ─── d. Positive controls ────────────────────────────────────────────────
 
-  it("returns the card type's fields for its owner tenant", async () => {
+  it("returns the holder type's fields for its owner tenant", async () => {
     const fields = await getFilterableFieldDefinitions(typeB.id, tenantB.id);
     expect(fields.map((f) => f.name)).toEqual(["nombre", "secreto"]);
     expect(fields.map((f) => f.id)).toEqual(

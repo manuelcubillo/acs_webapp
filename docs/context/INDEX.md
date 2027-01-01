@@ -6,39 +6,39 @@ Router for tasks. Read `foundation/` once per session, then only the modules the
 
 | Task keyword / intent | Modules to read |
 | --- | --- |
-| Card design, design editor, layout, Konva, PNG export, passbook | `card-designs`, `card-types`, `fields` |
-| Action definition, auto-action, execute action | `actions`, `fields`, `card-types` |
+| Card design, design editor, layout, Konva, PNG export, passbook | `card-designs`, `holder-types`, `fields` |
+| Action definition, auto-action, execute action | `actions`, `fields`, `holder-types` |
 | Action override flow, `allow_override_on_error` | `actions`, `dashboard` (setting lives in `dashboard_settings`) |
 | Guest-invitation accounting (invitation scan strategy), guest entry/exit, half-invitation refund, 5-hour window, `compra_invitaciones` | `actions` |
 | Scan, scanner, reader, QR, external reader | `scanning`, `actions`, `dashboard` |
-| Operational vs informational consultation | `scanning`, `actions`, `cards` |
+| Operational vs informational consultation | `scanning`, `actions`, `holders` |
 | Field type, field definition, renderer, input | `fields`, `validations` |
 | Field validation rule, validation engine | `validations`, `fields` |
-| Card CRUD, card list, card search, card profile | `cards`, `fields` |
+| Holder CRUD, holder list, holder search, holder profile | `holders`, `fields` |
 | Photo, upload, storage, webcam, crop, photo route, photo download, unused photo cleanup | `photos`, `infrastructure`, `fields` |
-| Archive, trash, restore, lifecycle, retention, purge | `lifecycle`, `cards`, `card-types` |
+| Archive, trash, restore, lifecycle, retention, purge | `lifecycle`, `holders`, `holder-types` |
 | Retention settings UI, edit `archive_retention_days` | `auth-tenants`, `lifecycle` |
 | Purge job, cron endpoint, scheduled job, Vercel Cron, deploy cron | `infrastructure`, `lifecycle` |
-| Scan/action behaviour by card status, lifecycle gate, deny archived, override inactive | `lifecycle`, `actions`, `scanning` |
-| Status controls in edit, activate/deactivate/archive card or type, filter cards by status | `lifecycle`, `cards`, `card-types` |
-| Trash view, archived list, restore from trash, permanent/hard delete, empty trash | `lifecycle`, `card-types`, `auth-tenants` |
-| Presence, Recinto, occupancy, toggle, who is inside | `presence`, `actions`, `card-types`, `fields` |
+| Scan/action behaviour by holder status, lifecycle gate, deny archived, override inactive | `lifecycle`, `actions`, `scanning` |
+| Status controls in edit, activate/deactivate/archive holder or type, filter holders by status | `lifecycle`, `holders`, `holder-types` |
+| Trash view, archived list, restore from trash, permanent/hard delete, empty trash | `lifecycle`, `holder-types`, `auth-tenants` |
+| Presence, Recinto, occupancy, toggle, who is inside | `presence`, `actions`, `holder-types`, `fields` |
 | System field / system action, `is_system`, `is_operator_visible` | `presence`, `actions`, `fields` |
-| CardType wizard, card type definition | `card-types`, `fields`, `actions`, `validations` |
-| Activity feed, summary fields, dashboard settings | `dashboard`, `cards` |
-| Feed grouping, scan correlation, `scanLogId`, `action_logs.metadata` | `dashboard`, `actions`, `cards` |
-| Last-scanned-card panel, ActiveCardZone grid, two-row photo cell | `dashboard` |
+| HolderType wizard, holder type definition | `holder-types`, `fields`, `actions`, `validations` |
+| Activity feed, summary fields, dashboard settings | `dashboard`, `holders` |
+| Feed grouping, scan correlation, `scanLogId`, `action_logs.metadata` | `dashboard`, `actions`, `holders` |
+| Last-scanned-holder panel, ActiveHolderZone grid, two-row photo cell | `dashboard` |
 | History, audit log, export, filter logs | `history`, `dashboard` (shared table), `actions` (log producers) |
-| Card snapshot, frozen card state, `card_snapshots`, `card_edit` log, "values at the time", audit mutating retroactively | `card-snapshots`, `actions`, `history` |
-| History Detail column, multi-field diff, `diffSnapshots`, why a filtered row shows a different value, log-type filter | `history`, `card-snapshots` |
-| Feed shows the wrong value, the two feed producers disagree, `projectSnapshotFields` | `dashboard`, `history`, `card-snapshots` |
+| Holder snapshot, frozen holder state, `holder_snapshots`, `card_edit` log, "values at the time", audit mutating retroactively | `holder-snapshots`, `actions`, `history` |
+| History Detail column, multi-field diff, `diffSnapshots`, why a filtered row shows a different value, log-type filter | `history`, `holder-snapshots` |
+| Feed shows the wrong value, the two feed producers disagree, `projectSnapshotFields` | `dashboard`, `history`, `holder-snapshots` |
 | Role, permission, member, tenant, guard | `auth-tenants`, `<affected module>` |
 | Tenant scoping, ownership check, `tenantId` in a DAL function, cross-tenant access | `auth-tenants`, `<affected module>` |
 | Member invitation, accept invitation, account deletion, departure feedback | `auth-tenants` |
 | DB migration, schema change, Drizzle | `infrastructure`, `<affected module>` |
 | Deploy, env vars, build, Node version | `infrastructure` |
 | Which database or bucket a command hits, `.env` files, secrets, local vs prod, Neon branch | `docs/ENVIRONMENTS.md` (reference), `infrastructure` |
-| Shared components, cross-card-type field filtering | `fields`, `cards` |
+| Shared components, cross-holder-type field filtering | `fields`, `holders` |
 | Design system, tokens, theming, brand swap, dark mode, shadcn primitive | `foundation/02-conventions.md` (constraints #16–#20) |
 
 ## If the task doesn't match any row above

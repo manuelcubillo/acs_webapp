@@ -8,7 +8,7 @@
 
 import { redirect, notFound } from "next/navigation";
 import { requireMaster, getCurrentUserProfile, AuthenticationError, AuthorizationError } from "@/lib/api";
-import { getCardDesignById, listCardTypesForDesign } from "@/lib/dal";
+import { getCardDesignById, listHolderTypesForDesign } from "@/lib/dal";
 import { signPhotoForReadOptional } from "@/lib/storage/read";
 import type { CardDesignLayout } from "@/lib/card-designs/types";
 import DashboardShell from "@/components/layout/DashboardShell";
@@ -43,8 +43,8 @@ export default async function CardDesignEditPage({ params }: Props) {
     notFound();
   }
 
-  const [linkedCardTypes, userProfile] = await Promise.all([
-    listCardTypesForDesign(tenantId, id).catch(() => []),
+  const [linkedHolderTypes, userProfile] = await Promise.all([
+    listHolderTypesForDesign(tenantId, id).catch(() => []),
     getCurrentUserProfile(),
   ]);
 
@@ -81,7 +81,7 @@ export default async function CardDesignEditPage({ params }: Props) {
       <div className="-m-6 h-[calc(100%+48px)]">
         <CardDesignEditorLoader
           design={design}
-          linkedCardTypes={linkedCardTypes}
+          linkedHolderTypes={linkedHolderTypes}
           initialStaticImageUrls={initialStaticImageUrls}
         />
       </div>

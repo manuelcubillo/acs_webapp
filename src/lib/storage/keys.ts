@@ -67,7 +67,7 @@ function slugifyForFilename(input: string): string {
  * in the bucket (the storage key itself keeps its random UUID). `<fieldName>`
  * disambiguates cards that carry more than one photo field.
  */
-export function buildCardPhotoDownloadFilename(args: {
+export function buildHolderPhotoDownloadFilename(args: {
   code: string;
   fieldName: string;
   key: string;

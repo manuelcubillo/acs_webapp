@@ -10,17 +10,17 @@ import { relations } from "drizzle-orm";
 import { user, session, account } from "./auth";
 import {
   tenants,
-  cardTypes,
+  holderTypes,
   fieldDefinitions,
-  cards,
-  cardSnapshots,
+  holders,
+  holderSnapshots,
   fieldValues,
   actionDefinitions,
   actionLogs,
   scanValidations,
   dashboardSettings,
-  cardTypeSummaryFields,
-  cardTypeActiveZoneFields,
+  holderTypeSummaryFields,
+  holderTypeActiveZoneFields,
 } from "./access-control";
 
 // ─── Auth Relations ──────────────────────────────────────────────────────────
@@ -49,30 +49,30 @@ export const accountRelations = relations(account, ({ one }) => ({
 // ─── Tenant Relations ────────────────────────────────────────────────────────
 
 export const tenantsRelations = relations(tenants, ({ one, many }) => ({
-  cardTypes: many(cardTypes),
-  cards: many(cards),
+  holderTypes: many(holderTypes),
+  holders: many(holders),
   actionLogs: many(actionLogs),
   dashboardSettings: one(dashboardSettings, {
     fields: [tenants.id],
     references: [dashboardSettings.tenantId],
   }),
-  cardTypeSummaryFields: many(cardTypeSummaryFields),
-  cardTypeActiveZoneFields: many(cardTypeActiveZoneFields),
+  holderTypeSummaryFields: many(holderTypeSummaryFields),
+  holderTypeActiveZoneFields: many(holderTypeActiveZoneFields),
 }));
 
-// ─── Card Type Relations ─────────────────────────────────────────────────────
+// ─── Holder Type Relations ─────────────────────────────────────────────────────
 
-export const cardTypesRelations = relations(cardTypes, ({ one, many }) => ({
+export const holderTypesRelations = relations(holderTypes, ({ one, many }) => ({
   tenant: one(tenants, {
-    fields: [cardTypes.tenantId],
+    fields: [holderTypes.tenantId],
     references: [tenants.id],
   }),
   fieldDefinitions: many(fieldDefinitions),
-  cards: many(cards),
+  holders: many(holders),
   actionDefinitions: many(actionDefinitions),
   scanValidations: many(scanValidations),
-  summaryFields: many(cardTypeSummaryFields),
-  activeZoneFields: many(cardTypeActiveZoneFields),
+  summaryFields: many(holderTypeSummaryFields),
+  activeZoneFields: many(holderTypeActiveZoneFields),
 }));
 
 // ─── Field Definition Relations ──────────────────────────────────────────────
@@ -80,50 +80,50 @@ export const cardTypesRelations = relations(cardTypes, ({ one, many }) => ({
 export const fieldDefinitionsRelations = relations(
   fieldDefinitions,
   ({ one, many }) => ({
-    cardType: one(cardTypes, {
-      fields: [fieldDefinitions.cardTypeId],
-      references: [cardTypes.id],
+    holderType: one(holderTypes, {
+      fields: [fieldDefinitions.holderTypeId],
+      references: [holderTypes.id],
     }),
     fieldValues: many(fieldValues),
     actionDefinitions: many(actionDefinitions),
     scanValidations: many(scanValidations),
-    summaryFields: many(cardTypeSummaryFields),
-    activeZoneFields: many(cardTypeActiveZoneFields),
+    summaryFields: many(holderTypeSummaryFields),
+    activeZoneFields: many(holderTypeActiveZoneFields),
   }),
 );
 
-// ─── Card Relations ──────────────────────────────────────────────────────────
+// ─── Holder Relations ──────────────────────────────────────────────────────────
 
-export const cardsRelations = relations(cards, ({ one, many }) => ({
-  cardType: one(cardTypes, {
-    fields: [cards.cardTypeId],
-    references: [cardTypes.id],
+export const holdersRelations = relations(holders, ({ one, many }) => ({
+  holderType: one(holderTypes, {
+    fields: [holders.holderTypeId],
+    references: [holderTypes.id],
   }),
   tenant: one(tenants, {
-    fields: [cards.tenantId],
+    fields: [holders.tenantId],
     references: [tenants.id],
   }),
   fieldValues: many(fieldValues),
   actionLogs: many(actionLogs),
-  /** Every frozen state this card has ever held, newest last. */
-  snapshots: many(cardSnapshots),
+  /** Every frozen state this holder has ever held, newest last. */
+  snapshots: many(holderSnapshots),
 }));
 
-// ─── Card Snapshot Relations ─────────────────────────────────────────────────
+// ─── Holder Snapshot Relations ─────────────────────────────────────────────────
 
-export const cardSnapshotsRelations = relations(cardSnapshots, ({ one, many }) => ({
+export const holderSnapshotsRelations = relations(holderSnapshots, ({ one, many }) => ({
   tenant: one(tenants, {
-    fields: [cardSnapshots.tenantId],
+    fields: [holderSnapshots.tenantId],
     references: [tenants.id],
   }),
-  card: one(cards, {
-    fields: [cardSnapshots.cardId],
-    references: [cards.id],
+  holder: one(holders, {
+    fields: [holderSnapshots.holderId],
+    references: [holders.id],
   }),
-  /** The state this one superseded. Null on a card's first snapshot. */
-  previousSnapshot: one(cardSnapshots, {
-    fields: [cardSnapshots.previousSnapshotId],
-    references: [cardSnapshots.id],
+  /** The state this one superseded. Null on a holder's first snapshot. */
+  previousSnapshot: one(holderSnapshots, {
+    fields: [holderSnapshots.previousSnapshotId],
+    references: [holderSnapshots.id],
     relationName: "snapshotChain",
   }),
   /** Log rows written while this snapshot was the one in force. */
@@ -133,9 +133,9 @@ export const cardSnapshotsRelations = relations(cardSnapshots, ({ one, many }) =
 // ─── Field Value Relations ───────────────────────────────────────────────────
 
 export const fieldValuesRelations = relations(fieldValues, ({ one }) => ({
-  card: one(cards, {
-    fields: [fieldValues.cardId],
-    references: [cards.id],
+  holder: one(holders, {
+    fields: [fieldValues.holderId],
+    references: [holders.id],
   }),
   fieldDefinition: one(fieldDefinitions, {
     fields: [fieldValues.fieldDefinitionId],
@@ -148,9 +148,9 @@ export const fieldValuesRelations = relations(fieldValues, ({ one }) => ({
 export const actionDefinitionsRelations = relations(
   actionDefinitions,
   ({ one, many }) => ({
-    cardType: one(cardTypes, {
-      fields: [actionDefinitions.cardTypeId],
-      references: [cardTypes.id],
+    holderType: one(holderTypes, {
+      fields: [actionDefinitions.holderTypeId],
+      references: [holderTypes.id],
     }),
     targetField: one(fieldDefinitions, {
       fields: [actionDefinitions.targetFieldDefinitionId],
@@ -163,9 +163,9 @@ export const actionDefinitionsRelations = relations(
 // ─── Scan Validation Relations ───────────────────────────────────────────────
 
 export const scanValidationsRelations = relations(scanValidations, ({ one }) => ({
-  cardType: one(cardTypes, {
-    fields: [scanValidations.cardTypeId],
-    references: [cardTypes.id],
+  holderType: one(holderTypes, {
+    fields: [scanValidations.holderTypeId],
+    references: [holderTypes.id],
   }),
   fieldDefinition: one(fieldDefinitions, {
     fields: [scanValidations.fieldDefinitionId],
@@ -180,9 +180,9 @@ export const actionLogsRelations = relations(actionLogs, ({ one }) => ({
     fields: [actionLogs.tenantId],
     references: [tenants.id],
   }),
-  card: one(cards, {
-    fields: [actionLogs.cardId],
-    references: [cards.id],
+  holder: one(holders, {
+    fields: [actionLogs.holderId],
+    references: [holders.id],
   }),
   /**
    * Nullable relation — only populated for log_type = "action" entries.
@@ -198,12 +198,12 @@ export const actionLogsRelations = relations(actionLogs, ({ one }) => ({
     references: [user.id],
   }),
   /**
-   * The card state this row observed. Null for rows written before card
+   * The holder state this row observed. Null for rows written before holder
    * snapshots existed — there is no backfill.
    */
-  cardSnapshot: one(cardSnapshots, {
-    fields: [actionLogs.cardSnapshotId],
-    references: [cardSnapshots.id],
+  holderSnapshot: one(holderSnapshots, {
+    fields: [actionLogs.holderSnapshotId],
+    references: [holderSnapshots.id],
   }),
 }));
 
@@ -219,41 +219,41 @@ export const dashboardSettingsRelations = relations(
   }),
 );
 
-// ─── Card Type Summary Fields Relations ───────────────────────────────────────
+// ─── Holder Type Summary Fields Relations ───────────────────────────────────────
 
-export const cardTypeSummaryFieldsRelations = relations(
-  cardTypeSummaryFields,
+export const holderTypeSummaryFieldsRelations = relations(
+  holderTypeSummaryFields,
   ({ one }) => ({
     tenant: one(tenants, {
-      fields: [cardTypeSummaryFields.tenantId],
+      fields: [holderTypeSummaryFields.tenantId],
       references: [tenants.id],
     }),
-    cardType: one(cardTypes, {
-      fields: [cardTypeSummaryFields.cardTypeId],
-      references: [cardTypes.id],
+    holderType: one(holderTypes, {
+      fields: [holderTypeSummaryFields.holderTypeId],
+      references: [holderTypes.id],
     }),
     fieldDefinition: one(fieldDefinitions, {
-      fields: [cardTypeSummaryFields.fieldDefinitionId],
+      fields: [holderTypeSummaryFields.fieldDefinitionId],
       references: [fieldDefinitions.id],
     }),
   }),
 );
 
-// ─── Card Type Active Zone Fields Relations ───────────────────────────────────
+// ─── Holder Type Active Zone Fields Relations ───────────────────────────────────
 
-export const cardTypeActiveZoneFieldsRelations = relations(
-  cardTypeActiveZoneFields,
+export const holderTypeActiveZoneFieldsRelations = relations(
+  holderTypeActiveZoneFields,
   ({ one }) => ({
     tenant: one(tenants, {
-      fields: [cardTypeActiveZoneFields.tenantId],
+      fields: [holderTypeActiveZoneFields.tenantId],
       references: [tenants.id],
     }),
-    cardType: one(cardTypes, {
-      fields: [cardTypeActiveZoneFields.cardTypeId],
-      references: [cardTypes.id],
+    holderType: one(holderTypes, {
+      fields: [holderTypeActiveZoneFields.holderTypeId],
+      references: [holderTypes.id],
     }),
     fieldDefinition: one(fieldDefinitions, {
-      fields: [cardTypeActiveZoneFields.fieldDefinitionId],
+      fields: [holderTypeActiveZoneFields.fieldDefinitionId],
       references: [fieldDefinitions.id],
     }),
   }),

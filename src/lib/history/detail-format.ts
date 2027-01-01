@@ -11,7 +11,7 @@
  */
 
 import {
-  SNAPSHOT_CARD_TYPE_FIELD_ID,
+  SNAPSHOT_HOLDER_TYPE_FIELD_ID,
   SNAPSHOT_CODE_FIELD_ID,
   type SnapshotFieldChange,
 } from "@/lib/snapshots/diff";
@@ -96,10 +96,10 @@ export function formatChangeForExport(changes: SnapshotFieldChange[]): string {
 
 // ─── Ordering ────────────────────────────────────────────────────────────────
 
-/** The two synthetic entries are card identity and always lead. */
+/** The two synthetic entries are holder identity and always lead. */
 const IDENTITY_FIRST = new Set<string>([
   SNAPSHOT_CODE_FIELD_ID,
-  SNAPSHOT_CARD_TYPE_FIELD_ID,
+  SNAPSHOT_HOLDER_TYPE_FIELD_ID,
 ]);
 
 /**

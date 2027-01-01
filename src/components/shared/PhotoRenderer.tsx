@@ -3,18 +3,18 @@
 /**
  * PhotoRenderer — thumbnail + lightbox preview.
  *
- * When the card `code` and this field's `fieldDefinitionId` are provided, both
+ * When the holder `code` and this field's `fieldDefinitionId` are provided, both
  * images are served from the stable same-origin photo route rather than from a
  * signed storage URL passed in through `value`. That is the addressing model of
  * ADR `2026-07-17-stable-photo-routes.md`: a signed URL embeds a timestamp, so
  * it is a different string on every render (defeating the browser cache) and it
- * dies with its 15-minute TTL. The route's URL is stable per card+field and the
+ * dies with its 15-minute TTL. The route's URL is stable per holder+field and the
  * signature is minted server-side per request, so the thumbnail cannot expire in
  * place and survives a client-side refetch that carries no signed URL at all.
  *
  * Without those two props the component falls back to treating `value` as a
  * ready-to-use URL, which is how the surfaces that still sign server-side
- * (card detail, scan results) render.
+ * (holder detail, scan results) render.
  *
  * `value` is always the presence signal — the field renders a dash when empty,
  * whatever addressing mode is in play.
@@ -26,7 +26,7 @@
  *
  * `enlargeable={false}` drops the lightbox entirely and renders a static
  * thumbnail. The list surfaces use it because their row is itself a link to the
- * card detail: a photo that opened a dialog there would swallow the row's own
+ * holder detail: a photo that opened a dialog there would swallow the row's own
  * click, so it must neither intercept it nor advertise that it would.
  */
 
@@ -39,7 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { cardPhotoRoute } from "@/lib/storage/photo-routes";
+import { holderPhotoRoute } from "@/lib/storage/photo-routes";
 import { cn } from "@/lib/utils";
 
 /** Default thumbnail footprint; the interactive variant adds its own affordances. */
@@ -55,17 +55,17 @@ const TEXT = {
 interface PhotoRendererProps {
   /**
    * Presence signal, and the image URL itself on surfaces that sign server-side.
-   * Ignored as a URL once `cardCode` + `fieldDefinitionId` are supplied.
+   * Ignored as a URL once `holderCode` + `fieldDefinitionId` are supplied.
    */
   value: unknown;
   label?: string;
-  /** Card code — switches the component to the stable route (see file header). */
-  cardCode?: string;
+  /** Holder code — switches the component to the stable route (see file header). */
+  holderCode?: string;
   /** This photo field's definition id — selects the exact object to serve. */
   fieldDefinitionId?: string;
   /**
-   * The card's `updatedAt` — cache-busting token, so a replaced photo is a new
-   * URL rather than a stale cache hit. See `cardPhotoRoute`.
+   * The holder's `updatedAt` — cache-busting token, so a replaced photo is a new
+   * URL rather than a stale cache hit. See `holderPhotoRoute`.
    */
   updatedAt?: Date | string | number;
   /**
@@ -80,7 +80,7 @@ interface PhotoRendererProps {
 export default function PhotoRenderer({
   value,
   label,
-  cardCode,
+  holderCode,
   fieldDefinitionId,
   updatedAt,
   enlargeable = true,
@@ -89,10 +89,10 @@ export default function PhotoRenderer({
   const [open, setOpen] = useState(false);
   const thumbnailClass = className ?? THUMBNAIL_CLASS;
 
-  // Stable route when the card is identified, signed URL otherwise.
+  // Stable route when the holder is identified, signed URL otherwise.
   const routeSrc =
-    cardCode && fieldDefinitionId
-      ? cardPhotoRoute(cardCode, { fieldDefinitionId, updatedAt })
+    holderCode && fieldDefinitionId
+      ? holderPhotoRoute(holderCode, { fieldDefinitionId, updatedAt })
       : null;
   const src = routeSrc ?? (typeof value === "string" ? value : null);
 
@@ -105,20 +105,20 @@ export default function PhotoRenderer({
   const alt = label ?? TEXT.ALT_DEFAULT;
 
   // Every thumbnail costs a round trip to the photo route, which runs a session
-  // check plus `getCardByCode` before it can sign. A 50-row list would spend 50
+  // check plus `getHolderByCode` before it can sign. A 50-row list would spend 50
   // of them to paint the handful of rows on screen, so defer the off-screen
   // ones to the browser's viewport heuristic.
   const loadingProps = { loading: "lazy", decoding: "async" } as const;
 
   if (!enlargeable) {
-    // Static thumbnail — the row around it navigates to the card detail.
+    // Static thumbnail — the row around it navigates to the holder detail.
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={src} alt={alt} {...loadingProps} className={thumbnailClass} />;
   }
 
   const downloadHref =
-    cardCode && fieldDefinitionId
-      ? cardPhotoRoute(cardCode, { fieldDefinitionId, updatedAt, download: true })
+    holderCode && fieldDefinitionId
+      ? holderPhotoRoute(holderCode, { fieldDefinitionId, updatedAt, download: true })
       : null;
 
   return (

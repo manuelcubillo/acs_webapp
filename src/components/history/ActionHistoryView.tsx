@@ -7,10 +7,10 @@
  * Manages filter state, pagination, scan toggle, and export.
  *
  * The state it owns is mirrored into the URL after every change, which is what
- * lets a row navigate to a card detail and the back link return to this exact
+ * lets a row navigate to a holder detail and the back link return to this exact
  * view. Mirroring uses `history.replaceState` rather than the Next router: the
  * server has already produced these rows, so a router navigation would only
- * re-fetch what is on screen. Same trade as `CardList`'s status param.
+ * re-fetch what is on screen. Same trade as `HolderList`'s status param.
  */
 
 import { useState, useCallback, useTransition } from "react";
@@ -137,7 +137,7 @@ export default function ActionHistoryView({
   const effectiveFilters = toEffectiveFilters(appliedFilters, showScans);
 
   /**
-   * The query string describing what is on screen. Rows hand it to the card
+   * The query string describing what is on screen. Rows hand it to the holder
    * detail page so its back link can rebuild this view, and the scroll offsets
    * are stored against it so they are only restored into the same result set.
    */

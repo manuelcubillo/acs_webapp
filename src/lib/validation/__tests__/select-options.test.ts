@@ -2,16 +2,16 @@
  * Select options extraction tests
  *
  * Pins the contract between the layer that WRITES a select field's options
- * (the CardType wizard, via RULES_BY_FIELD_TYPE.select) and the three layers
- * that READ them (the card form input, the shared field-filter builder, the
+ * (the HolderType wizard, via RULES_BY_FIELD_TYPE.select) and the three layers
+ * that READ them (the holder form input, the shared field-filter builder, the
  * validator).
  *
  * Regression guard: each reader previously hard-coded its own access pattern
  * and two of them were wrong — one looked up a rule named "allowedValues",
  * the other read `validationRules.options` instead of walking `rules[]`. Both
  * failure modes returned an empty array rather than throwing, so they surfaced
- * as silently empty dropdowns: a select field could not be assigned on card
- * creation, nor filtered in the card list or the history view.
+ * as silently empty dropdowns: a select field could not be assigned on holder
+ * creation, nor filtered in the holder list or the history view.
  */
 
 import { describe, it, expect } from "vitest";

@@ -35,7 +35,7 @@ export interface ScanRuleMeta {
  * `scan_validations.rule` is a free `text` column already populated in every
  * environment, and an identifier the engine does not know fails closed
  * (`scan-validator.ts` reports `passed: false` at error severity) while
- * `assertRuleCompatible` would reject it on the next card-type save. Renaming
+ * `assertRuleCompatible` would reject it on the next holder-type save. Renaming
  * would therefore need a data backfill plus permanent legacy aliases, for no
  * user-visible gain — the label carries the meaning. See ADR
  * `2026-08-29-inclusive-date-scan-validations.md`.

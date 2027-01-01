@@ -7,14 +7,14 @@
  *   1. The page server-renders the *filtered* result set, so arriving with
  *      filters costs one query, not one unfiltered query plus a client refetch.
  *   2. A filtered view is shareable and survives a reload.
- *   3. Leaving for a card detail and coming back restores the exact view — the
+ *   3. Leaving for a holder detail and coming back restores the exact view — the
  *      row carries this query string along and the back link rebuilds it.
  *
  * Deliberately dependency-free: imported by the server page AND by client
  * components, so it must not pull in anything `server-only`.
  *
  * The readers come from `src/lib/navigation/query-codec.ts`, shared with
- * `/cards`. They are defensive by design: the input is a URL, which anyone can
+ * `/holders`. They are defensive by design: the input is a URL, which anyone can
  * type, so an unparseable value is dropped rather than thrown and becomes "no
  * filter" instead of a Zod error at the Server Action boundary (which would
  * surface as a silently empty table). The Zod schema in
@@ -36,16 +36,16 @@ import { HISTORY_LOG_TYPES } from "./log-types";
 
 /**
  * Short keys, one per filter dimension. `df`/`dt` rather than `from`/`to`:
- * `from` is already the card-detail origin param, and the two meet whenever a
- * history query is round-tripped through `/cards/[code]`.
+ * `from` is already the holder-detail origin param, and the two meet whenever a
+ * history query is round-tripped through `/holders/[code]`.
  */
 export const HISTORY_PARAM = {
   DATE_FROM:     "df",
   DATE_TO:       "dt",
-  CARD_TYPES:    "ct",
+  HOLDER_TYPES:    "ct",
   ACTIONS:       "act",
   USER:          "user",
-  CARD_CODE:     "code",
+  HOLDER_CODE:     "code",
   FIELD_FILTERS: "ff",
   LOG_TYPES:     "lt",
   SCANS:         "scans",
@@ -73,8 +73,8 @@ export interface HistoryViewState {
   page: number;
 }
 
-/** Matches the Zod cap on `cardCode`. */
-const MAX_CARD_CODE_LENGTH = 500;
+/** Matches the Zod cap on `holderCode`. */
+const MAX_HOLDER_CODE_LENGTH = 500;
 /** Better Auth user ids are opaque strings, so only a sanity cap applies. */
 const MAX_USER_ID_LENGTH = 128;
 
@@ -118,8 +118,8 @@ export function parseHistoryParams(
   const dateTo = parseDate(readParam(raw, HISTORY_PARAM.DATE_TO));
   if (dateTo) filters.dateTo = dateTo;
 
-  const cardTypeIds = parseUuidList(readParam(raw, HISTORY_PARAM.CARD_TYPES));
-  if (cardTypeIds.length > 0) filters.cardTypeIds = cardTypeIds;
+  const holderTypeIds = parseUuidList(readParam(raw, HISTORY_PARAM.HOLDER_TYPES));
+  if (holderTypeIds.length > 0) filters.holderTypeIds = holderTypeIds;
 
   const actionDefinitionIds = parseUuidList(readParam(raw, HISTORY_PARAM.ACTIONS));
   if (actionDefinitionIds.length > 0) {
@@ -129,8 +129,8 @@ export function parseHistoryParams(
   const executedBy = readParam(raw, HISTORY_PARAM.USER)?.trim();
   if (executedBy) filters.executedBy = executedBy.slice(0, MAX_USER_ID_LENGTH);
 
-  const cardCode = readParam(raw, HISTORY_PARAM.CARD_CODE)?.trim();
-  if (cardCode) filters.cardCode = cardCode.slice(0, MAX_CARD_CODE_LENGTH);
+  const holderCode = readParam(raw, HISTORY_PARAM.HOLDER_CODE)?.trim();
+  if (holderCode) filters.holderCode = holderCode.slice(0, MAX_HOLDER_CODE_LENGTH);
 
   const fieldFilters = parseFieldFilters(readParam(raw, HISTORY_PARAM.FIELD_FILTERS));
   if (fieldFilters.length > 0) filters.fieldFilters = fieldFilters;
@@ -191,8 +191,8 @@ export function buildHistoryQuery(state: HistoryViewState): string {
   if (filters.dateTo) {
     params.set(HISTORY_PARAM.DATE_TO, filters.dateTo.toISOString());
   }
-  if (filters.cardTypeIds?.length) {
-    params.set(HISTORY_PARAM.CARD_TYPES, filters.cardTypeIds.join(","));
+  if (filters.holderTypeIds?.length) {
+    params.set(HISTORY_PARAM.HOLDER_TYPES, filters.holderTypeIds.join(","));
   }
   if (filters.actionDefinitionIds?.length) {
     params.set(HISTORY_PARAM.ACTIONS, filters.actionDefinitionIds.join(","));
@@ -200,8 +200,8 @@ export function buildHistoryQuery(state: HistoryViewState): string {
   if (filters.executedBy) {
     params.set(HISTORY_PARAM.USER, filters.executedBy);
   }
-  if (filters.cardCode) {
-    params.set(HISTORY_PARAM.CARD_CODE, filters.cardCode);
+  if (filters.holderCode) {
+    params.set(HISTORY_PARAM.HOLDER_CODE, filters.holderCode);
   }
   if (filters.fieldFilters?.length) {
     params.set(HISTORY_PARAM.FIELD_FILTERS, JSON.stringify(filters.fieldFilters));
@@ -222,12 +222,12 @@ export function buildHistoryQuery(state: HistoryViewState): string {
 
 /**
  * Rebuild a history query received from somewhere else — in practice the `hq`
- * blob a card detail page carries so its back link can return to the view the
+ * blob a holder detail page carries so its back link can return to the view the
  * operator came from.
  *
  * `defaultShowScans` is rarely worth passing: `buildHistoryQuery` always emits
  * `scans`, so every blob this app produces carries an explicit value and round
- * trips exactly. It matters only for a hand-edited URL. This is why the card
+ * trips exactly. It matters only for a hand-edited URL. This is why the holder
  * detail page — which is deliberately tenant-unaware — can keep calling it with
  * one argument.
  *

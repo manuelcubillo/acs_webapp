@@ -9,7 +9,7 @@
  */
 
 interface SettingsCardProps {
-  /** Card section title — displayed inside the header. */
+  /** Holder section title — displayed inside the header. */
   title: string;
   /** Optional description shown below the title in the header. */
   description?: string;

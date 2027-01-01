@@ -51,65 +51,65 @@ vi.mock("@/lib/api/auth", async (importOriginal) => {
 import { eq, and, like, inArray } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { tenants, cards, actionLogs, user } from "@/lib/db/schema";
+import { tenants, holders, actionLogs, user } from "@/lib/db/schema";
 import { createTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
+import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
 import { createActionDefinition } from "@/lib/dal/actions";
-import { createCard } from "@/lib/dal/cards";
+import { createHolder } from "@/lib/dal/holders";
 import { upsertDashboardSettings } from "@/lib/dal/dashboard-settings";
-import { archiveCard } from "@/lib/server/lifecycle";
+import { archiveHolder } from "@/lib/server/lifecycle";
 import { LIFECYCLE_SCAN_MESSAGES } from "@/lib/validation/messages";
-import type { Tenant, CardType, Card } from "@/lib/dal/types";
+import type { Tenant, HolderType, Holder } from "@/lib/dal/types";
 
 import {
   executeScanWithAutoActionsAction,
   resumeAutoActionsAction,
   validateBeforeActionAction,
-  getCardByCodeAction,
-} from "@/lib/actions/cards";
+  getHolderByCodeAction,
+} from "@/lib/actions/holders";
 import { executeActionAction } from "@/lib/actions/actions";
 
-import { GET as apiGetCard } from "@/app/api/cards/[code]/route";
-import { POST as apiExecute } from "@/app/api/cards/[code]/actions/[actionDefinitionId]/execute/route";
+import { GET as apiGetHolder } from "@/app/api/holders/[code]/route";
+import { POST as apiExecute } from "@/app/api/holders/[code]/actions/[actionDefinitionId]/execute/route";
 
 const PREFIX = "__test_scanlc_";
 const USER_ID = `${PREFIX}user`;
 
 let tenant: Tenant;
-let cardType: CardType;
+let holderType: HolderType;
 let numberFieldId: string;
 let autoActionId: string;
 
 /**
- * Create a card in a given status. Archived goes through the lifecycle service
+ * Create a holder in a given status. Archived goes through the lifecycle service
  * so the trash-metadata CHECK constraint is satisfied; inactive/expired can be
  * set directly (that constraint only governs archived rows).
  */
-async function makeCard(code: string, status: Card["status"] = "active"): Promise<Card> {
-  const card = await createCard(cardType.id, tenant.id, `${PREFIX}${code}`, {});
+async function makeHolder(code: string, status: Holder["status"] = "active"): Promise<Holder> {
+  const holder = await createHolder(holderType.id, tenant.id, `${PREFIX}${code}`, {});
   if (status === "archived") {
-    await archiveCard(card.id, { userId: USER_ID, tenantId: tenant.id });
+    await archiveHolder(holder.id, { userId: USER_ID, tenantId: tenant.id });
   } else if (status !== "active") {
-    await db.update(cards).set({ status }).where(eq(cards.id, card.id));
+    await db.update(holders).set({ status }).where(eq(holders.id, holder.id));
   }
-  const [row] = await db.select().from(cards).where(eq(cards.id, card.id)).limit(1);
+  const [row] = await db.select().from(holders).where(eq(holders.id, holder.id)).limit(1);
   return row;
 }
 
-/** Read this card's non-lifecycle logs (scans and actions). */
-async function scanActionLogs(cardId: string) {
+/** Read this holder's non-lifecycle logs (scans and actions). */
+async function scanActionLogs(holderId: string) {
   return db
     .select()
     .from(actionLogs)
     .where(
-      and(eq(actionLogs.cardId, cardId), inArray(actionLogs.logType, ["scan", "action"])),
+      and(eq(actionLogs.holderId, holderId), inArray(actionLogs.logType, ["scan", "action"])),
     );
 }
 
 /** Build a NextRequest carrying the tenant header the external API expects. */
 function apiRequest(): NextRequest {
-  return new NextRequest("http://localhost/api/cards", {
+  return new NextRequest("http://localhost/api/holders", {
     headers: { "x-tenant-id": tenant.id },
   });
 }
@@ -135,16 +135,16 @@ beforeAll(async () => {
   testCtx.userId = USER_ID;
   testCtx.tenantId = tenant.id;
 
-  cardType = await createCardType(tenant.id, { name: `${PREFIX}Type` });
+  holderType = await createHolderType(tenant.id, { name: `${PREFIX}Type` });
 
-  const numberField = await addFieldDefinition(cardType.id, {
+  const numberField = await addFieldDefinition(holderType.id, {
     name: "credits",
     label: "Credits",
     fieldType: "number",
   });
   numberFieldId = numberField.id;
 
-  const action = await createActionDefinition(cardType.id, tenant.id, {
+  const action = await createActionDefinition(holderType.id, tenant.id, {
     name: "Add credit",
     actionType: "increment",
     targetFieldDefinitionId: numberFieldId,
@@ -155,9 +155,9 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  // Deleting cards cascades to their action_logs (phase-1 CASCADE FK), so each
-  // test starts with no cards and no logs. Default override off.
-  await db.delete(cards).where(eq(cards.tenantId, tenant.id));
+  // Deleting holders cascades to their action_logs (phase-1 CASCADE FK), so each
+  // test starts with no holders and no logs. Default override off.
+  await db.delete(holders).where(eq(holders.tenantId, tenant.id));
   await setOverride(false);
 });
 
@@ -169,8 +169,8 @@ afterAll(async () => {
 // ─── 1. Operational pipeline ─────────────────────────────────────────────────
 
 describe("executeScanWithAutoActionsAction", () => {
-  it("runs auto-actions for an active card", async () => {
-    const c = await makeCard("P1", "active");
+  it("runs auto-actions for an active holder", async () => {
+    const c = await makeHolder("P1", "active");
 
     const res = await executeScanWithAutoActionsAction(`${PREFIX}P1`);
     expect(res.success).toBe(true);
@@ -186,9 +186,9 @@ describe("executeScanWithAutoActionsAction", () => {
     expect(logs.filter((l) => l.logType === "action")).toHaveLength(1);
   });
 
-  it("hard-denies an archived card: no actions, but the scan is still logged", async () => {
+  it("hard-denies an archived holder: no actions, but the scan is still logged", async () => {
     await setOverride(true); // even with override on, archived is denied
-    const c = await makeCard("P2", "archived");
+    const c = await makeHolder("P2", "archived");
 
     const res = await executeScanWithAutoActionsAction(`${PREFIX}P2`);
     expect(res.success).toBe(true);
@@ -204,9 +204,9 @@ describe("executeScanWithAutoActionsAction", () => {
     expect(logs.filter((l) => l.logType === "action")).toHaveLength(0);
   });
 
-  it("pauses an inactive card for override when the tenant allows it", async () => {
+  it("pauses an inactive holder for override when the tenant allows it", async () => {
     await setOverride(true);
-    const c = await makeCard("P3", "inactive");
+    const c = await makeHolder("P3", "inactive");
 
     const res = await executeScanWithAutoActionsAction(`${PREFIX}P3`);
     expect(res.success).toBe(true);
@@ -226,9 +226,9 @@ describe("executeScanWithAutoActionsAction", () => {
     expect(logs.filter((l) => l.logType === "action")).toHaveLength(0);
   });
 
-  it("blocks an inactive card without a modal when override is off", async () => {
+  it("blocks an inactive holder without a modal when override is off", async () => {
     await setOverride(false);
-    const c = await makeCard("P4", "inactive");
+    const c = await makeHolder("P4", "inactive");
 
     const res = await executeScanWithAutoActionsAction(`${PREFIX}P4`);
     expect(res.success).toBe(true);
@@ -246,7 +246,7 @@ describe("executeScanWithAutoActionsAction", () => {
 
   it("treats expired exactly like inactive", async () => {
     await setOverride(true);
-    await makeCard("P5", "expired");
+    await makeHolder("P5", "expired");
 
     const res = await executeScanWithAutoActionsAction(`${PREFIX}P5`);
     expect(res.success).toBe(true);
@@ -261,10 +261,10 @@ describe("executeScanWithAutoActionsAction", () => {
 describe("resumeAutoActionsAction", () => {
   it("continues a lifecycle-paused flow and logs the override reason", async () => {
     await setOverride(true);
-    const c = await makeCard("R1", "inactive");
+    const c = await makeHolder("R1", "inactive");
 
     const res = await resumeAutoActionsAction({
-      cardCode: `${PREFIX}R1`,
+      holderCode: `${PREFIX}R1`,
       pendingActionIds: [autoActionId],
       overrideValidationErrors: [LIFECYCLE_SCAN_MESSAGES.inactive],
     });
@@ -281,58 +281,58 @@ describe("resumeAutoActionsAction", () => {
     expect(meta.override_validation_errors).toContain(LIFECYCLE_SCAN_MESSAGES.inactive);
   });
 
-  it("refuses to resume on an archived card", async () => {
+  it("refuses to resume on an archived holder", async () => {
     await setOverride(true);
-    await makeCard("R2", "archived");
+    await makeHolder("R2", "archived");
 
     const res = await resumeAutoActionsAction({
-      cardCode: `${PREFIX}R2`,
+      holderCode: `${PREFIX}R2`,
       pendingActionIds: [autoActionId],
       overrideValidationErrors: [],
     });
     expect(res.success).toBe(false);
     if (res.success) return;
-    expect(res.code).toBe("CARD_ARCHIVED");
+    expect(res.code).toBe("HOLDER_ARCHIVED");
   });
 });
 
 // ─── 3. Manual action gate (server-side) ─────────────────────────────────────
 
 describe("executeActionAction lifecycle gate", () => {
-  it("executes on an active card", async () => {
-    const c = await makeCard("M1", "active");
-    const res = await executeActionAction({ cardId: c.id, actionDefinitionId: autoActionId });
+  it("executes on an active holder", async () => {
+    const c = await makeHolder("M1", "active");
+    const res = await executeActionAction({ holderId: c.id, actionDefinitionId: autoActionId });
     expect(res.success).toBe(true);
   });
 
-  it("denies an archived card", async () => {
-    const c = await makeCard("M2", "archived");
-    const res = await executeActionAction({ cardId: c.id, actionDefinitionId: autoActionId });
+  it("denies an archived holder", async () => {
+    const c = await makeHolder("M2", "archived");
+    const res = await executeActionAction({ holderId: c.id, actionDefinitionId: autoActionId });
     expect(res.success).toBe(false);
     if (res.success) return;
-    expect(res.code).toBe("CARD_ARCHIVED");
+    expect(res.code).toBe("HOLDER_ARCHIVED");
   });
 
-  it("blocks an inactive card when override is off", async () => {
+  it("blocks an inactive holder when override is off", async () => {
     await setOverride(false);
-    const c = await makeCard("M3", "inactive");
-    const res = await executeActionAction({ cardId: c.id, actionDefinitionId: autoActionId });
+    const c = await makeHolder("M3", "inactive");
+    const res = await executeActionAction({ holderId: c.id, actionDefinitionId: autoActionId });
     expect(res.success).toBe(false);
     if (res.success) return;
     expect(res.code).toBe("LIFECYCLE_BLOCKED");
   });
 
-  it("requires the override flag on an inactive card when override is on", async () => {
+  it("requires the override flag on an inactive holder when override is on", async () => {
     await setOverride(true);
-    const c = await makeCard("M4", "inactive");
+    const c = await makeHolder("M4", "inactive");
 
-    const denied = await executeActionAction({ cardId: c.id, actionDefinitionId: autoActionId });
+    const denied = await executeActionAction({ holderId: c.id, actionDefinitionId: autoActionId });
     expect(denied.success).toBe(false);
     if (denied.success) return;
     expect(denied.code).toBe("OVERRIDE_REQUIRED");
 
     const ok = await executeActionAction({
-      cardId: c.id,
+      holderId: c.id,
       actionDefinitionId: autoActionId,
       operatorOverride: true,
     });
@@ -349,9 +349,9 @@ describe("executeActionAction lifecycle gate", () => {
 // ─── 4. validateBeforeActionAction ───────────────────────────────────────────
 
 describe("validateBeforeActionAction", () => {
-  it("returns the lifecycle gate for the card", async () => {
+  it("returns the lifecycle gate for the holder", async () => {
     await setOverride(true);
-    const c = await makeCard("V1", "inactive");
+    const c = await makeHolder("V1", "inactive");
     const res = await validateBeforeActionAction(c.id);
     expect(res.success).toBe(true);
     if (!res.success) return;
@@ -362,19 +362,19 @@ describe("validateBeforeActionAction", () => {
 // ─── 5. External API ─────────────────────────────────────────────────────────
 
 describe("external API lifecycle gate", () => {
-  it("GET denies an archived card with 403", async () => {
-    await makeCard("A1", "archived");
-    const res = await apiGetCard(apiRequest(), {
+  it("GET denies an archived holder with 403", async () => {
+    await makeHolder("A1", "archived");
+    const res = await apiGetHolder(apiRequest(), {
       params: Promise.resolve({ code: `${PREFIX}A1` }),
     });
     expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.code).toBe("CARD_ARCHIVED");
+    expect(body.code).toBe("HOLDER_ARCHIVED");
   });
 
-  it("GET returns an inactive card normally (200)", async () => {
-    await makeCard("A2", "inactive");
-    const res = await apiGetCard(apiRequest(), {
+  it("GET returns an inactive holder normally (200)", async () => {
+    await makeHolder("A2", "inactive");
+    const res = await apiGetHolder(apiRequest(), {
       params: Promise.resolve({ code: `${PREFIX}A2` }),
     });
     expect(res.status).toBe(200);
@@ -382,28 +382,28 @@ describe("external API lifecycle gate", () => {
     expect(body.success).toBe(true);
   });
 
-  it("execute denies an archived card with 403", async () => {
-    await makeCard("A3", "archived");
+  it("execute denies an archived holder with 403", async () => {
+    await makeHolder("A3", "archived");
     const res = await apiExecute(apiRequest(), {
       params: Promise.resolve({ code: `${PREFIX}A3`, actionDefinitionId: autoActionId }),
     });
     expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.code).toBe("CARD_ARCHIVED");
+    expect(body.code).toBe("HOLDER_ARCHIVED");
   });
 
-  it("execute blocks an inactive card with 422 (no interactive override)", async () => {
-    await makeCard("A4", "inactive");
+  it("execute blocks an inactive holder with 422 (no interactive override)", async () => {
+    await makeHolder("A4", "inactive");
     const res = await apiExecute(apiRequest(), {
       params: Promise.resolve({ code: `${PREFIX}A4`, actionDefinitionId: autoActionId }),
     });
     expect(res.status).toBe(422);
     const body = await res.json();
-    expect(body.code).toBe("CARD_INACTIVE");
+    expect(body.code).toBe("HOLDER_INACTIVE");
   });
 
-  it("execute runs on an active card (201)", async () => {
-    const c = await makeCard("A5", "active");
+  it("execute runs on an active holder (201)", async () => {
+    const c = await makeHolder("A5", "active");
     const res = await apiExecute(apiRequest(), {
       params: Promise.resolve({ code: `${PREFIX}A5`, actionDefinitionId: autoActionId }),
     });
@@ -417,9 +417,9 @@ describe("external API lifecycle gate", () => {
 // ─── 6. Informational path logs nothing ──────────────────────────────────────
 
 describe("informational lookup", () => {
-  it("getCardByCodeAction never logs a scan or action", async () => {
-    const c = await makeCard("I1", "active");
-    const res = await getCardByCodeAction(`${PREFIX}I1`);
+  it("getHolderByCodeAction never logs a scan or action", async () => {
+    const c = await makeHolder("I1", "active");
+    const res = await getHolderByCodeAction(`${PREFIX}I1`);
     expect(res.success).toBe(true);
     expect(await scanActionLogs(c.id)).toHaveLength(0);
   });

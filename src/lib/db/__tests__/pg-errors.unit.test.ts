@@ -9,16 +9,16 @@
 
 import { describe, it, expect } from "vitest";
 import { isUniqueViolation, PG_UNIQUE_VIOLATION } from "../pg-errors";
-import { CARDS_TENANT_CODE_UNIQUE } from "../schema";
+import { HOLDERS_TENANT_CODE_UNIQUE } from "../schema";
 
 /** A driver error as thrown through drizzle: wrapped, SQLSTATE on the cause. */
 function drizzleWrapped(driverError: object): Error {
-  const wrapper = new Error('Failed query: insert into "cards" ...');
+  const wrapper = new Error('Failed query: insert into "holders" ...');
   wrapper.name = "DrizzleQueryError";
   return Object.assign(wrapper, { cause: driverError });
 }
 
-function driverError(code: string, constraint?: string, table = "cards") {
+function driverError(code: string, constraint?: string, table = "holders") {
   return Object.assign(new Error("duplicate key value violates unique constraint"), {
     code,
     constraint,
@@ -29,25 +29,25 @@ function driverError(code: string, constraint?: string, table = "cards") {
 describe("isUniqueViolation", () => {
   it("detects 23505 through the drizzle wrapper", () => {
     const error = drizzleWrapped(
-      driverError(PG_UNIQUE_VIOLATION, CARDS_TENANT_CODE_UNIQUE),
+      driverError(PG_UNIQUE_VIOLATION, HOLDERS_TENANT_CODE_UNIQUE),
     );
 
     expect(isUniqueViolation(error)).toBe(true);
-    expect(isUniqueViolation(error, CARDS_TENANT_CODE_UNIQUE)).toBe(true);
+    expect(isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE)).toBe(true);
   });
 
   it("detects 23505 on an unwrapped driver error", () => {
-    const error = driverError(PG_UNIQUE_VIOLATION, CARDS_TENANT_CODE_UNIQUE);
+    const error = driverError(PG_UNIQUE_VIOLATION, HOLDERS_TENANT_CODE_UNIQUE);
 
-    expect(isUniqueViolation(error, CARDS_TENANT_CODE_UNIQUE)).toBe(true);
+    expect(isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE)).toBe(true);
   });
 
   it("rejects a unique violation on a DIFFERENT constraint", () => {
     const error = drizzleWrapped(
-      driverError(PG_UNIQUE_VIOLATION, "field_values_card_field_unique", "field_values"),
+      driverError(PG_UNIQUE_VIOLATION, "field_values_holder_field_unique", "field_values"),
     );
 
-    expect(isUniqueViolation(error, CARDS_TENANT_CODE_UNIQUE)).toBe(false);
+    expect(isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE)).toBe(false);
     // Still a unique violation in general — only the narrowing rejects it.
     expect(isUniqueViolation(error)).toBe(true);
   });
@@ -55,7 +55,7 @@ describe("isUniqueViolation", () => {
   it("rejects a violation whose constraint the driver did not report", () => {
     const error = drizzleWrapped(driverError(PG_UNIQUE_VIOLATION, undefined));
 
-    expect(isUniqueViolation(error, CARDS_TENANT_CODE_UNIQUE)).toBe(false);
+    expect(isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE)).toBe(false);
   });
 
   it("rejects other SQLSTATEs", () => {
@@ -77,6 +77,6 @@ describe("isUniqueViolation", () => {
     const b: Record<string, unknown> = { name: "B", cause: a };
     a.cause = b;
 
-    expect(isUniqueViolation(a, CARDS_TENANT_CODE_UNIQUE)).toBe(false);
+    expect(isUniqueViolation(a, HOLDERS_TENANT_CODE_UNIQUE)).toBe(false);
   });
 });

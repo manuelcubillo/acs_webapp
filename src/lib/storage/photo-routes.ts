@@ -6,32 +6,32 @@
  * `<img src>` on a surface that re-renders: the browser cache keys on the full
  * URL, so every render re-downloads the image, and the URL dies with its TTL.
  *
- * These routes are stable per card. The signature is minted server-side per
+ * These routes are stable per holder. The signature is minted server-side per
  * request and never reaches the client, so the browser caches the thumbnail and
  * it cannot expire in place.
  *
  * Stability cuts both ways, though: a URL that never changes cannot express
  * that the photo behind it did. That is what the `updatedAt` version token is
- * for — see `CardPhotoRouteOptions`.
+ * for — see `HolderPhotoRouteOptions`.
  *
  * Deliberately dependency-free: imported from both the DAL and client
  * components, so it must not pull in anything `server-only`.
  */
 
-export interface CardPhotoRouteOptions {
+export interface HolderPhotoRouteOptions {
   /**
-   * Target one specific photo field. Required on multi-photo cards and on any
-   * list that merges columns across card types, where the same display column
-   * maps to a different `field_definition_id` per card. Omit for the card's
+   * Target one specific photo field. Required on multi-photo holders and on any
+   * list that merges columns across holder types, where the same display column
+   * maps to a different `field_definition_id` per holder. Omit for the holder's
    * primary photo (its lowest-position photo field holding a value).
    */
   fieldDefinitionId?: string;
   /** Serve the object as a named attachment instead of rendering it inline. */
   download?: boolean;
   /**
-   * Cache-busting version token — pass the card's `updatedAt`.
+   * Cache-busting version token — pass the holder's `updatedAt`.
    *
-   * The route's URL is stable per card, which is what makes it cacheable and
+   * The route's URL is stable per holder, which is what makes it cacheable and
    * is also why a replaced photo would otherwise stay invisible: the object
    * key changes in the database but the `<img src>` string does not, so a
    * browser holding a fresh cached redirect keeps painting the old image until
@@ -39,8 +39,8 @@ export interface CardPhotoRouteOptions {
    * URL, hence a guaranteed miss, which is what lets the redirect and the
    * bytes both be cached for days instead of minutes.
    *
-   * Card-level on purpose, not the photo field's own timestamp: every surface
-   * that renders a photo already holds the card, and resolving "which photo
+   * Holder-level on purpose, not the photo field's own timestamp: every surface
+   * that renders a photo already holds the holder, and resolving "which photo
    * field is the primary one" a second time outside the route is how the two
    * rules drift apart and silently bust the wrong URL. The cost is
    * over-invalidation — editing any field re-fetches the photo once — which is
@@ -74,15 +74,15 @@ function versionToken(value: Date | string | number): string | null {
 }
 
 /**
- * Route serving a card's photo. Session-authenticated — see
- * `src/app/api/photos/cards/[code]/route.ts`.
+ * Route serving a holder's photo. Session-authenticated — see
+ * `src/app/api/photos/holders/[code]/route.ts`.
  *
- * @param code - Public card code, unique per tenant.
+ * @param code - Public holder code, unique per tenant.
  * @param options - Field selector, download flag and cache-busting version.
  */
-export function cardPhotoRoute(
+export function holderPhotoRoute(
   code: string,
-  options: CardPhotoRouteOptions = {},
+  options: HolderPhotoRouteOptions = {},
 ): string {
   const params = new URLSearchParams();
   if (options.fieldDefinitionId) params.set("field", options.fieldDefinitionId);
@@ -96,5 +96,5 @@ export function cardPhotoRoute(
   // is enough — it serialises to `download=`.
   if (options.download) params.set("download", "");
   const query = params.toString();
-  return `/api/photos/cards/${encodeURIComponent(code)}${query ? `?${query}` : ""}`;
+  return `/api/photos/holders/${encodeURIComponent(code)}${query ? `?${query}` : ""}`;
 }

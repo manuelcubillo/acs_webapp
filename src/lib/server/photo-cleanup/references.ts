@@ -6,12 +6,12 @@
  * them.
  *
  * Crosses tenants by design, like the retention purge: the bucket is shared and
- * a photo can be used by many cards, so "unused" only means something when it
+ * a photo can be used by many holders, so "unused" only means something when it
  * is judged against the whole database.
  *
- * `card_snapshots` is left out on purpose. Snapshots keep the key of a replaced
+ * `holder_snapshots` is left out on purpose. Snapshots keep the key of a replaced
  * photo, but no surface serves a historical photo (`/history` renders the
- * card's current one), so counting them would keep every replaced photo forever.
+ * holder's current one), so counting them would keep every replaced photo forever.
  */
 
 import { and, eq, isNotNull } from "drizzle-orm";
@@ -38,7 +38,7 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
 /**
  * Load the keys in use across every tenant.
  *
- * Nothing is filtered by status: a card in the trash can still be restored, and
+ * Nothing is filtered by status: a holder in the trash can still be restored, and
  * a deactivated field or design can be switched back on, so their photos stay.
  */
 export async function loadReferencedPhotoKeys(): Promise<Set<string>> {

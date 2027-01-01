@@ -3,7 +3,7 @@
  *
  * Every name here is fictional and combined deterministically from two pools,
  * so the set is stable between runs and large enough that no pair repeats
- * across the personal cards the seed issues. Guest passes carry no name.
+ * across the personal holders the seed issues. Guest passes carry no name.
  */
 
 import { intBetween, pick, shuffled, type Rng } from "./random";
@@ -35,8 +35,8 @@ export interface Person {
 }
 
 /**
- * Build `count` unique people. Uniqueness is on the full name, so the two card
- * types never issue a card to the same invented person.
+ * Build `count` unique people. Uniqueness is on the full name, so the two holder
+ * types never issue a holder to the same invented person.
  */
 export function buildPeople(rng: Rng, count: number): Person[] {
   const firsts = shuffled(rng, FIRST_NAMES);

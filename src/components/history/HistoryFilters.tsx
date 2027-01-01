@@ -4,7 +4,7 @@
  * HistoryFilters
  *
  * Collapsible filter panel for the action history page.
- * Date range, card type, action, executed-by, card code + field-level filters.
+ * Date range, holder type, action, executed-by, holder code + field-level filters.
  * "Apply" button commits the filters; "Clear" resets everything.
  */
 
@@ -35,23 +35,23 @@ const TEXT = {
   TITLE:        "Filtros",
   FROM:         "Desde",
   TO:           "Hasta",
-  CARD_TYPE:    "Tipo de carnet",
+  HOLDER_TYPE:    "Tipo de titular",
   OPERATOR:     "Operador",
   ALL_OPERATORS: "Todos los operadores",
-  CARD_CODE:    "Código de carnet",
-  CARD_CODE_PH: "Buscar por código…",
+  HOLDER_CODE:    "Código del titular",
+  HOLDER_CODE_PH: "Buscar por código…",
   ACTION:       "Acción",
   LOG_TYPE:     "Tipo de registro",
   CLEAR:        "Limpiar",
   APPLY:        "Aplicar filtros",
   /**
    * The one thing an operator cannot work out from the screen: a row can match
-   * `saldo = 0` and display `saldo: 3`, because the filter reads the card as it
+   * `saldo = 0` and display `saldo: 3`, because the filter reads the holder as it
    * is now and the table reads it as it was. Without this line that looks like
    * a bug. See the ADR — filters staying on current values is settled.
    */
   VALUE_SCOPE_NOTE:
-    "Los filtros buscan en los valores ACTUALES del carnet. La tabla muestra los valores de cada evento, tal como estaban en ese momento.",
+    "Los filtros buscan en los valores ACTUALES del titular. La tabla muestra los valores de cada evento, tal como estaban en ese momento.",
 } as const;
 
 // Sentinel for the "all operators" option (Select cannot use an empty value).
@@ -83,11 +83,11 @@ function filtersToForm(filters: ActionHistoryFilters): FormState {
   return {
     dateFrom: filters.dateFrom ? toDateTimeLocal(filters.dateFrom) : "",
     dateTo: filters.dateTo ? toDateTimeLocal(filters.dateTo) : "",
-    cardTypeIds: filters.cardTypeIds ?? [],
+    holderTypeIds: filters.holderTypeIds ?? [],
     logTypes: filters.logTypes ?? [],
     actionDefinitionIds: filters.actionDefinitionIds ?? [],
     executedBy: filters.executedBy ?? "",
-    cardCode: filters.cardCode ?? "",
+    holderCode: filters.holderCode ?? "",
     fieldFilters: filters.fieldFilters ?? [],
   };
 }
@@ -95,8 +95,8 @@ function filtersToForm(filters: ActionHistoryFilters): FormState {
 interface FormState {
   dateFrom: string;
   dateTo: string;
-  /** Selected card type IDs — multi-select toggle buttons. */
-  cardTypeIds: string[];
+  /** Selected holder type IDs — multi-select toggle buttons. */
+  holderTypeIds: string[];
   /**
    * Selected log types. Empty means "no preference", NOT "none" — the DAL is
    * sent an explicit list by `toEffectiveFilters`, which fills the blank in.
@@ -104,7 +104,7 @@ interface FormState {
   logTypes: LogType[];
   actionDefinitionIds: string[];
   executedBy: string;
-  cardCode: string;
+  holderCode: string;
   fieldFilters: FieldFilter[];
 }
 
@@ -112,11 +112,11 @@ function emptyForm(): FormState {
   return {
     dateFrom: "",
     dateTo: "",
-    cardTypeIds: [],
+    holderTypeIds: [],
     logTypes: [],
     actionDefinitionIds: [],
     executedBy: "",
-    cardCode: "",
+    holderCode: "",
     fieldFilters: [],
   };
 }
@@ -134,29 +134,29 @@ export default function HistoryFilters({
     setForm(filtersToForm(appliedFilters));
   }, [appliedFilters]);
 
-  // Filtered action definitions based on selected card types
-  const visibleActions = form.cardTypeIds.length > 0
-    ? options.actionDefinitions.filter((a) => form.cardTypeIds.includes(a.cardTypeId))
+  // Filtered action definitions based on selected holder types
+  const visibleActions = form.holderTypeIds.length > 0
+    ? options.actionDefinitions.filter((a) => form.holderTypeIds.includes(a.holderTypeId))
     : options.actionDefinitions;
 
   // The types the field filters run against. No selection means "all types",
-  // exactly as the card list treats it (`CardList`'s `effectiveTypeIds`) — the
+  // exactly as the holder list treats it (`HolderList`'s `effectiveTypeIds`) — the
   // builder then offers the fields common to every active type instead of
   // nothing at all.
   const allTypeIds = useMemo(
-    () => options.cardTypes.map((ct) => ct.id),
-    [options.cardTypes],
+    () => options.holderTypes.map((ct) => ct.id),
+    [options.holderTypes],
   );
   const effectiveTypeIds =
-    form.cardTypeIds.length > 0 ? form.cardTypeIds : allTypeIds;
+    form.holderTypeIds.length > 0 ? form.holderTypeIds : allTypeIds;
 
-  // Toggle a card type in/out of the multi-select; clear stale action + field filters
-  const handleCardTypeToggle = (cardTypeId: string) => {
+  // Toggle a holder type in/out of the multi-select; clear stale action + field filters
+  const handleHolderTypeToggle = (holderTypeId: string) => {
     setForm((f) => ({
       ...f,
-      cardTypeIds: f.cardTypeIds.includes(cardTypeId)
-        ? f.cardTypeIds.filter((id) => id !== cardTypeId)
-        : [...f.cardTypeIds, cardTypeId],
+      holderTypeIds: f.holderTypeIds.includes(holderTypeId)
+        ? f.holderTypeIds.filter((id) => id !== holderTypeId)
+        : [...f.holderTypeIds, holderTypeId],
       actionDefinitionIds: [],
       fieldFilters: [],
     }));
@@ -184,12 +184,12 @@ export default function HistoryFilters({
     const filters: ActionHistoryFilters = {};
     if (form.dateFrom) filters.dateFrom = new Date(form.dateFrom);
     if (form.dateTo) filters.dateTo = new Date(form.dateTo);
-    if (form.cardTypeIds.length > 0) filters.cardTypeIds = form.cardTypeIds;
+    if (form.holderTypeIds.length > 0) filters.holderTypeIds = form.holderTypeIds;
     if (form.logTypes.length > 0) filters.logTypes = form.logTypes;
     if (form.actionDefinitionIds.length > 0)
       filters.actionDefinitionIds = form.actionDefinitionIds;
     if (form.executedBy) filters.executedBy = form.executedBy;
-    if (form.cardCode.trim()) filters.cardCode = form.cardCode.trim();
+    if (form.holderCode.trim()) filters.holderCode = form.holderCode.trim();
     if (form.fieldFilters.length > 0) filters.fieldFilters = form.fieldFilters;
     onApply(filters);
   };
@@ -203,11 +203,11 @@ export default function HistoryFilters({
   const activeCount = [
     appliedFilters.dateFrom,
     appliedFilters.dateTo,
-    appliedFilters.cardTypeIds?.length,
+    appliedFilters.holderTypeIds?.length,
     appliedFilters.logTypes?.length,
     appliedFilters.actionDefinitionIds?.length,
     appliedFilters.executedBy,
-    appliedFilters.cardCode,
+    appliedFilters.holderCode,
     appliedFilters.fieldFilters?.length,
   ].filter(Boolean).length;
 
@@ -257,18 +257,18 @@ export default function HistoryFilters({
               />
             </div>
 
-            {/* Card type — multi-select toggle buttons */}
-            {options.cardTypes.length > 0 && (
+            {/* Holder type — multi-select toggle buttons */}
+            {options.holderTypes.length > 0 && (
               <div className="col-span-full">
-                <Label className={LABEL}>{TEXT.CARD_TYPE}</Label>
+                <Label className={LABEL}>{TEXT.HOLDER_TYPE}</Label>
                 <div className="flex flex-wrap gap-1.5">
-                  {options.cardTypes.map((ct) => {
-                    const selected = form.cardTypeIds.includes(ct.id);
+                  {options.holderTypes.map((ct) => {
+                    const selected = form.holderTypeIds.includes(ct.id);
                     return (
                       <button
                         key={ct.id}
                         type="button"
-                        onClick={() => handleCardTypeToggle(ct.id)}
+                        onClick={() => handleHolderTypeToggle(ct.id)}
                         className={cn(
                           "inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-sm transition-colors",
                           selected
@@ -334,14 +334,14 @@ export default function HistoryFilters({
               </Select>
             </div>
 
-            {/* Card code */}
+            {/* Holder code */}
             <div>
-              <Label className={LABEL}>{TEXT.CARD_CODE}</Label>
+              <Label className={LABEL}>{TEXT.HOLDER_CODE}</Label>
               <Input
                 type="text"
-                value={form.cardCode}
-                onChange={(e) => setForm((f) => ({ ...f, cardCode: e.target.value }))}
-                placeholder={TEXT.CARD_CODE_PH}
+                value={form.holderCode}
+                onChange={(e) => setForm((f) => ({ ...f, holderCode: e.target.value }))}
+                placeholder={TEXT.HOLDER_CODE_PH}
               />
             </div>
           </div>
@@ -380,7 +380,7 @@ export default function HistoryFilters({
           {allTypeIds.length > 0 && (
             <div className="mt-3.5">
               <HistoryFieldFilters
-                cardTypeIds={effectiveTypeIds}
+                holderTypeIds={effectiveTypeIds}
                 value={form.fieldFilters}
                 onChange={(ff) => setForm((f) => ({ ...f, fieldFilters: ff }))}
               />

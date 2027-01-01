@@ -1,6 +1,6 @@
 # Photo storage — bucket configuration
 
-This app reads and writes ID-card photos, member avatars, tenant logos, and
+This app reads and writes ID-holder photos, member avatars, tenant logos, and
 card-design images via the AWS S3 SDK against AWS S3, Cloudflare R2, or MinIO
 (self-hosted / local). The shared interface lives in `src/lib/storage/`. See
 ADRs `docs/context/decisions/2026-04-27-photo-storage-r2-minio.md` and
@@ -123,7 +123,7 @@ see the ADR's "Follow-ups".
 ## Object key layout
 
 ```
-<tenantId>/cards/<cardId>/<random>.<ext>
+<tenantId>/cards/<holderId>/<random>.<ext>
 <tenantId>/card-designs/<designId>/<random>.<ext>
 <tenantId>/members/<userId>/<random>.<ext>
 <tenantId>/branding/<tenantId>/<random>.<ext>

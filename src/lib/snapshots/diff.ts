@@ -9,15 +9,15 @@
  *
  * VALUES only. A field whose label was renamed but whose value is unchanged is
  * NOT a change: renaming a field definition does not create a snapshot, so the
- * rename folds into whatever event happens to version the card next, and
+ * rename folds into whatever event happens to version the holder next, and
  * attributing it to that event would be a lie. When the labels differ, the
  * NEWER one is reported — it is the one the operator recognises.
  *
  * ## The rule that matters most
  *
  * `previous === null` returns an empty array. A V0 snapshot is the lazy
- * bootstrap of a card that predates migration 0022 (see `ensureCardSnapshot`),
- * not a change to it. Without this rule the first scan of every card in the
+ * bootstrap of a holder that predates migration 0022 (see `ensureHolderSnapshot`),
+ * not a change to it. Without this rule the first scan of every holder in the
  * current database would render as "12 fields changed".
  *
  * See ADR docs/context/decisions/2026-08-28-card-snapshots-read-path.md.
@@ -25,16 +25,16 @@
 
 import type { FieldType } from "@/lib/dal/types";
 import type {
-  CardSnapshotField,
-  CardSnapshotPayload,
-  CardSnapshotValue,
+  HolderSnapshotField,
+  HolderSnapshotPayload,
+  HolderSnapshotValue,
 } from "./payload";
 
 /** One field's value before and after, as the Detail column renders it. */
 export interface SnapshotFieldChange {
   /**
    * The field definition's UUID, or one of the synthetic ids below for the two
-   * payload keys that are card identity rather than a field.
+   * payload keys that are holder identity rather than a field.
    */
   fieldDefinitionId: string;
   /** The NEWER label — see the module docblock. */
@@ -47,29 +47,29 @@ export interface SnapshotFieldChange {
    * requirement unexpressible. Same reasoning as `src/lib/fields/system.ts`.
    */
   isSystem: boolean;
-  before: CardSnapshotValue | null;
-  after: CardSnapshotValue | null;
+  before: HolderSnapshotValue | null;
+  after: HolderSnapshotValue | null;
 }
 
 // ─── Synthetic ids for the non-field payload keys ────────────────────────────
 //
 // `code` and `cardTypeName` are frozen in the payload but are not field
 // definitions, so they need ids that cannot collide with a UUID. A code change
-// MUST be visible in the Detail column — it is the card's public identifier and
-// `updateCardCode` writes a `card_edit` row precisely so it can be audited.
+// MUST be visible in the Detail column — it is the holder's public identifier and
+// `updateHolderCode` writes a `card_edit` row precisely so it can be audited.
 
 export const SNAPSHOT_CODE_FIELD_ID = "__code";
-export const SNAPSHOT_CARD_TYPE_FIELD_ID = "__cardType";
+export const SNAPSHOT_HOLDER_TYPE_FIELD_ID = "__holderType";
 
 /** Operator-facing labels for the two synthetic entries. Spanish, like the UI. */
 export const SNAPSHOT_CODE_LABEL = "Código";
-export const SNAPSHOT_CARD_TYPE_LABEL = "Tipo de carnet";
+export const SNAPSHOT_HOLDER_TYPE_LABEL = "Tipo de titular";
 
 // ─── Implementation ──────────────────────────────────────────────────────────
 
 function indexByFieldId(
-  payload: CardSnapshotPayload,
-): Map<string, CardSnapshotField> {
+  payload: HolderSnapshotPayload,
+): Map<string, HolderSnapshotField> {
   return new Map(payload.fields.map((f) => [f.fieldDefinitionId, f]));
 }
 
@@ -83,7 +83,7 @@ function indexByFieldId(
  * sorted by `serializeValue`, so element order is a real difference and never
  * an artefact of click order.
  */
-function sameValue(a: CardSnapshotValue | null, b: CardSnapshotValue | null): boolean {
+function sameValue(a: HolderSnapshotValue | null, b: HolderSnapshotValue | null): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b)) return false;
     return a.length === b.length && a.every((item, i) => item === b[i]);
@@ -92,23 +92,23 @@ function sameValue(a: CardSnapshotValue | null, b: CardSnapshotValue | null): bo
 }
 
 /**
- * Differences between two snapshots of one card, ordered for display.
+ * Differences between two snapshots of one holder, ordered for display.
  *
- * Order: the card's identity keys first (code, then card type), then the fields
+ * Order: the holder's identity keys first (code, then holder type), then the fields
  * in `current`'s own order, then any field that exists only in `previous` —
- * which can only happen across a card-type schema change, since A1 guarantees a
+ * which can only happen across a holder-type schema change, since A1 guarantees a
  * valueless field is present with `value: null` rather than omitted.
  *
  * @param previous - The snapshot in force before the event, or null when this
- *                   is the card's first snapshot (a V0 bootstrap).
+ *                   is the holder's first snapshot (a V0 bootstrap).
  * @param current  - The snapshot the event produced.
  * @returns One entry per changed value. Empty when nothing changed.
  */
 export function diffSnapshots(
-  previous: CardSnapshotPayload | null,
-  current: CardSnapshotPayload,
+  previous: HolderSnapshotPayload | null,
+  current: HolderSnapshotPayload,
 ): SnapshotFieldChange[] {
-  // A card's first snapshot describes a state, not a transition.
+  // A holder's first snapshot describes a state, not a transition.
   if (!previous) return [];
 
   const changes: SnapshotFieldChange[] = [];
@@ -128,8 +128,8 @@ export function diffSnapshots(
 
   if (previous.cardTypeName !== current.cardTypeName) {
     changes.push({
-      fieldDefinitionId: SNAPSHOT_CARD_TYPE_FIELD_ID,
-      label: SNAPSHOT_CARD_TYPE_LABEL,
+      fieldDefinitionId: SNAPSHOT_HOLDER_TYPE_FIELD_ID,
+      label: SNAPSHOT_HOLDER_TYPE_LABEL,
       type: "text",
       isSystem: false,
       before: previous.cardTypeName,
@@ -157,7 +157,7 @@ export function diffSnapshots(
     });
   }
 
-  // Fields that disappeared from the card type. Reported as a change TO null so
+  // Fields that disappeared from the holder type. Reported as a change TO null so
   // an auditor sees the value stop existing rather than the row going quiet.
   const currentFieldIds = new Set(current.fields.map((f) => f.fieldDefinitionId));
   for (const field of previous.fields) {

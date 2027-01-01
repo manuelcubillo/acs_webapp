@@ -1,7 +1,7 @@
 /**
  * /dashboard — Vista Principal Operacional
  *
- * Operational dashboard: scan input, KPI strip, active card zone, activity feed.
+ * Operational dashboard: scan input, KPI strip, active holder zone, activity feed.
  * Server-rendered with initial data, then hydrated client-side (DashboardView).
  *
  * Accessible to: operator | admin | master
@@ -20,8 +20,8 @@ import {
   getActionHistory,
   getFeedSummaryFieldConfig,
   getActiveZoneFieldConfig,
-  getPresenceActionIdsByCardType,
-  listCardTypes,
+  getPresenceActionIdsByHolderType,
+  listHolderTypes,
 } from "@/lib/dal";
 import DashboardShell from "@/components/layout/DashboardShell";
 import DashboardView from "@/components/dashboard/DashboardView";
@@ -71,7 +71,7 @@ export default async function DashboardPage() {
     initialFeedEntries,
     scansHistory,
     actionsHistory,
-    cardTypes,
+    holderTypes,
     summaryFieldConfig,
     activeZoneConfig,
     presenceActionIds,
@@ -87,27 +87,27 @@ export default async function DashboardPage() {
       .catch(() => ({ data: [], total: 0, limit: 1, offset: 0 })),
     getActionHistory(tenantId, { dateFrom: today, logTypes: ["action"] }, { page: 1, pageSize: 1 })
       .catch(() => ({ data: [], total: 0, limit: 1, offset: 0 })),
-    listCardTypes(tenantId).catch(() => []),
+    listHolderTypes(tenantId).catch(() => []),
     getFeedSummaryFieldConfig(tenantId).catch(() => new Map()),
     getActiveZoneFieldConfig(tenantId).catch(() => new Map()),
-    getPresenceActionIdsByCardType(tenantId).catch(() => ({})),
+    getPresenceActionIdsByHolderType(tenantId).catch(() => ({})),
   ]);
 
   // Static per-tenant data the client needs to build feed rows for its own
-  // scans without a round trip. Card type names ride along on listCardTypes,
+  // scans without a round trip. Holder type names ride along on listHolderTypes,
   // already fetched for the KPI strip.
   const feedConfig: FeedBuilderConfig = {
-    cardTypeNames: Object.fromEntries(cardTypes.map((t) => [t.id, t.name])),
+    holderTypeNames: Object.fromEntries(holderTypes.map((t) => [t.id, t.name])),
     summaryFields: Object.fromEntries(summaryFieldConfig),
     // Lets a locally-built row know it is a presence row, so a fresh scan shows
     // "Entrada"/"Salida" immediately rather than "Presencia" until Refrescar.
     presenceActionIds,
   };
 
-  // Per-card-type layout of the "last scanned card" panel. Static per tenant,
-  // so it ships once with the page rather than being refetched per scan. Card
+  // Per-holder-type layout of the "last scanned holder" panel. Static per tenant,
+  // so it ships once with the page rather than being refetched per scan. Holder
   // types absent from the map are unconfigured and keep the legacy panel.
-  const activeCardLayouts: Record<string, ActiveZoneFieldConfig[]> =
+  const activeHolderLayouts: Record<string, ActiveZoneFieldConfig[]> =
     Object.fromEntries(activeZoneConfig);
 
   const SCAN_COUNT_CAP = 10000;
@@ -116,7 +116,7 @@ export default async function DashboardPage() {
     scansCapped: scansHistory.total > SCAN_COUNT_CAP,
     actionsToday: Math.min(actionsHistory.total, SCAN_COUNT_CAP),
     actionsCapped: actionsHistory.total > SCAN_COUNT_CAP,
-    activeCardTypes: cardTypes.length,
+    activeHolderTypes: holderTypes.length,
     lastActivityAt: initialFeedEntries[0]?.executedAt
       ? new Date(initialFeedEntries[0].executedAt)
       : null,
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
         allowOverrideOnError={settings?.allowOverrideOnError ?? false}
         kpiData={kpiData}
         feedConfig={feedConfig}
-        activeCardLayouts={activeCardLayouts}
+        activeHolderLayouts={activeHolderLayouts}
       />
     </DashboardShell>
   );

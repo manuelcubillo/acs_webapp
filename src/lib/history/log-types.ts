@@ -16,7 +16,7 @@
 
 import { readBooleanAfterValue } from "@/lib/dal/metadata-keys";
 import { presenceDirectionLabel } from "@/lib/presence/labels";
-import { lifecycleStatusLabel } from "@/lib/cards/lifecycle-labels";
+import { lifecycleStatusLabel } from "@/lib/holders/lifecycle-labels";
 import type { LogType } from "@/lib/dal/types";
 
 /** Every log type, in the order the filter panel offers them. */
@@ -70,10 +70,10 @@ export function historyRowLabel(row: LabelableRow): string {
 /**
  * A lifecycle row's transition, spelled out: `Activo → Archivado`.
  *
- * Lifecycle rows carry no `card_snapshot_id` — a status change is not a field
+ * Lifecycle rows carry no `holder_snapshot_id` — a status change is not a field
  * change — so the Detail column reads their `metadata.from` / `metadata.to`
  * instead of a snapshot diff. See `LifecycleLogMeta` in
- * `src/lib/server/lifecycle/cards.ts`.
+ * `src/lib/server/lifecycle/holders.ts`.
  *
  * @param metadata - The row's `action_logs.metadata`.
  * @returns The transition, or null when the keys are missing.

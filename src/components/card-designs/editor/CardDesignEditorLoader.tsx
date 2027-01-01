@@ -9,25 +9,25 @@
  */
 
 import dynamic from "next/dynamic";
-import type { CardDesign, CardTypeWithFields } from "@/lib/dal";
+import type { CardDesign, HolderTypeWithFields } from "@/lib/dal";
 
 const CardDesignEditor = dynamic(() => import("./CardDesignEditor"), { ssr: false });
 
 interface Props {
   design: CardDesign;
-  linkedCardTypes: CardTypeWithFields[];
+  linkedHolderTypes: HolderTypeWithFields[];
   initialStaticImageUrls: Record<string, string>;
 }
 
 export default function CardDesignEditorLoader({
   design,
-  linkedCardTypes,
+  linkedHolderTypes,
   initialStaticImageUrls,
 }: Props) {
   return (
     <CardDesignEditor
       design={design}
-      linkedCardTypes={linkedCardTypes}
+      linkedHolderTypes={linkedHolderTypes}
       initialStaticImageUrls={initialStaticImageUrls}
     />
   );

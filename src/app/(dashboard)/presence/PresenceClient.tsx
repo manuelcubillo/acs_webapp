@@ -3,7 +3,7 @@
 /**
  * PresenceClient — the "Recinto" occupancy view.
  *
- * Shows who is inside right now, grouped by card type, with a per-row switch to
+ * Shows who is inside right now, grouped by holder type, with a per-row switch to
  * force an exit.
  *
  * ## No polling
@@ -21,7 +21,7 @@
  *
  * ## Forcing an exit
  *
- * The switch executes the card type's system toggle through the normal
+ * The switch executes the holder type's system toggle through the normal
  * `executeActionAction` path, so it is lifecycle-gated, written to
  * `action_logs`, and attributed to the operator exactly like any other action.
  * No optimistic update: the row disappears only after the server confirms.
@@ -75,7 +75,7 @@ const TEXT = {
   CLOSE_ALL_DESCRIPTION: "Se registrará la salida de todas las personas dentro.",
   CLOSE_ALL_BODY: (count: number) =>
     `Se registrará la salida de ${count} ${
-      count === 1 ? "tarjeta" : "tarjetas"
+      count === 1 ? "titular" : "titulares"
     }. Puedes corregirlo registrando la entrada de nuevo.`,
   CLOSE_ALL_CONFIRM: "Vaciar recinto",
   CLOSE_ALL_CONFIRMING: "Vaciando…",
@@ -94,7 +94,7 @@ const TEXT = {
   EXIT_LABEL: "Marcar salida",
   ERR_EXIT: "No se pudo registrar la salida.",
   ERR_REFRESH: "No se pudo actualizar la lista.",
-  ERR_NO_ACTION: "Este tipo de carnet no tiene una acción de presencia activa.",
+  ERR_NO_ACTION: "Este tipo de titular no tiene una acción de presencia activa.",
   GROUP_ONE: "persona",
   GROUP_MANY: "personas",
   DASH: "—",
@@ -104,7 +104,7 @@ const TEXT = {
 
 // ─── Formatting ─────────────────────────────────────────────────────────────
 
-/** Mirrors `ActivityFeedEntryRow.formatFieldValue` so a card reads the same on both surfaces. */
+/** Mirrors `ActivityFeedEntryRow.formatFieldValue` so a holder reads the same on both surfaces. */
 function formatFieldValue(value: unknown, fieldType: string): string {
   if (value === null || value === undefined) return TEXT.DASH;
   if (fieldType === "boolean") return value ? TEXT.YES : TEXT.NO;
@@ -132,7 +132,7 @@ function formatElapsed(value: Date | string): string {
 function searchHaystack(occupant: PresenceOccupant): string {
   return [
     occupant.code,
-    occupant.cardTypeName,
+    occupant.holderTypeName,
     ...occupant.summaryFields.map((f) => formatFieldValue(f.value, f.fieldType)),
   ]
     .join(" ")
@@ -154,7 +154,7 @@ export default function PresenceClient({
   const [occupants, setOccupants] = useState(initialOccupants);
   const [refreshedAt, setRefreshedAt] = useState(initialRefreshedAt);
   const [search, setSearch] = useState("");
-  const [pendingCardId, setPendingCardId] = useState<string | null>(null);
+  const [pendingHolderId, setPendingHolderId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
@@ -208,17 +208,17 @@ export default function PresenceClient({
   }, [reload]);
 
   const handleExit = useCallback(async (occupant: PresenceOccupant) => {
-    if (pendingCardId) return;
+    if (pendingHolderId) return;
     if (!occupant.presenceActionDefinitionId) {
       setError(TEXT.ERR_NO_ACTION);
       return;
     }
 
-    setPendingCardId(occupant.cardId);
+    setPendingHolderId(occupant.holderId);
     setError(null);
     try {
       const res = await executeActionAction({
-        cardId: occupant.cardId,
+        holderId: occupant.holderId,
         actionDefinitionId: occupant.presenceActionDefinitionId,
       });
       if (!res.success) {
@@ -228,11 +228,11 @@ export default function PresenceClient({
       // The server confirmed the flip, so the row is no longer inside. Drop it
       // locally rather than re-querying — the answer is already known, and the
       // "Actualizado" timestamp stays honest about the last full read.
-      setOccupants((prev) => prev.filter((o) => o.cardId !== occupant.cardId));
+      setOccupants((prev) => prev.filter((o) => o.holderId !== occupant.holderId));
     } finally {
-      setPendingCardId(null);
+      setPendingHolderId(null);
     }
-  }, [pendingCardId]);
+  }, [pendingHolderId]);
 
   // ── Derived view ──────────────────────────────────────────────────────────
 
@@ -245,9 +245,9 @@ export default function PresenceClient({
   const groups = useMemo(() => {
     const byType = new Map<string, { name: string; rows: PresenceOccupant[] }>();
     for (const o of filtered) {
-      const group = byType.get(o.cardTypeId) ?? { name: o.cardTypeName, rows: [] };
+      const group = byType.get(o.holderTypeId) ?? { name: o.holderTypeName, rows: [] };
       group.rows.push(o);
-      byType.set(o.cardTypeId, group);
+      byType.set(o.holderTypeId, group);
     }
     return [...byType.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, "es"));
   }, [filtered]);
@@ -369,8 +369,8 @@ export default function PresenceClient({
         <EmptyState message={TEXT.EMPTY_SEARCH} />
       ) : (
         <div className="flex flex-col gap-6">
-          {groups.map(([cardTypeId, group]) => (
-            <section key={cardTypeId} className="flex flex-col gap-2.5">
+          {groups.map(([holderTypeId, group]) => (
+            <section key={holderTypeId} className="flex flex-col gap-2.5">
               <div className="flex items-baseline gap-2">
                 <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-muted-foreground">
                   {group.name}
@@ -384,10 +384,10 @@ export default function PresenceClient({
               <div className="flex flex-col gap-2">
                 {group.rows.map((occupant) => (
                   <OccupantRow
-                    key={occupant.cardId}
+                    key={occupant.holderId}
                     occupant={occupant}
-                    isPending={pendingCardId === occupant.cardId}
-                    isDisabled={pendingCardId !== null}
+                    isPending={pendingHolderId === occupant.holderId}
+                    isDisabled={pendingHolderId !== null}
                     onExit={handleExit}
                   />
                 ))}
@@ -432,7 +432,7 @@ function OccupantRow({ occupant, isPending, isDisabled, onExit }: OccupantRowPro
       {/* Identity + summary */}
       <div className="min-w-0 flex-1">
         <Link
-          href={`/cards/${encodeURIComponent(occupant.code)}`}
+          href={`/holders/${encodeURIComponent(occupant.code)}`}
           className="inline-block rounded-md bg-muted px-2 py-0.5 font-mono text-sm font-bold text-foreground hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {occupant.code}

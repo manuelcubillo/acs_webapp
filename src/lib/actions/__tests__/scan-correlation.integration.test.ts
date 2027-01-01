@@ -13,41 +13,41 @@ import { eq, like, asc } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tenants, actionLogs } from "@/lib/db/schema";
 import { createTenant, deleteTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
+import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
 import { createActionDefinition } from "@/lib/dal/actions";
-import { createCard } from "@/lib/dal/cards";
+import { createHolder } from "@/lib/dal/holders";
 import { executeAction, logScanEntry, getAutoExecuteActions } from "@/lib/dal/actions";
 import { enablePresenceControl } from "@/lib/server/presence/provisioning";
 import { SCAN_LOG_ID_METADATA_KEY, readScanLogId } from "@/lib/dal/metadata-keys";
-import type { Tenant, CardType, CardWithFields } from "@/lib/dal/types";
+import type { Tenant, HolderType, HolderWithFields } from "@/lib/dal/types";
 
 const PREFIX = "__test_scancorr_";
 const USER_ID = "00000000-0000-0000-0000-000000000001";
 
 let tenant: Tenant;
-let cardType: CardType;
-let card: CardWithFields;
+let holderType: HolderType;
+let holder: HolderWithFields;
 
 beforeAll(async () => {
   tenant = await createTenant({ name: `${PREFIX}T` });
-  cardType = await createCardType(tenant.id, { name: `${PREFIX}CT` });
-  const counter = await addFieldDefinition(cardType.id, {
+  holderType = await createHolderType(tenant.id, { name: `${PREFIX}CT` });
+  const counter = await addFieldDefinition(holderType.id, {
     name: "visitas",
     label: "Visitas",
     fieldType: "number",
     isRequired: false,
   });
   // A second auto-action alongside presence, so grouping has more than one.
-  await createActionDefinition(cardType.id, tenant.id, {
+  await createActionDefinition(holderType.id, tenant.id, {
     name: "Contar visita",
     actionType: "increment",
     targetFieldDefinitionId: counter.id,
     config: { amount: 1 },
     isAutoExecute: true,
   });
-  await enablePresenceControl(tenant.id, cardType.id);
-  card = await createCard(cardType.id, tenant.id, "SC001", {});
+  await enablePresenceControl(tenant.id, holderType.id);
+  holder = await createHolder(holderType.id, tenant.id, "SC001", {});
 });
 
 afterAll(async () => {
@@ -60,15 +60,15 @@ afterAll(async () => {
 /** Replays what executeScanWithAutoActionsAction does, without the auth layer. */
 async function simulateScan(): Promise<string> {
   const scanLog = await logScanEntry({
-    cardId: card.id,
+    holderId: holder.id,
     tenantId: tenant.id,
     executedBy: USER_ID,
-    metadata: { method: "operational_scan", cardCode: card.code },
+    metadata: { method: "operational_scan", cardCode: holder.code },
   });
   const correlation = { [SCAN_LOG_ID_METADATA_KEY]: scanLog.id };
-  for (const def of await getAutoExecuteActions(cardType.id)) {
+  for (const def of await getAutoExecuteActions(holderType.id)) {
     await executeAction({
-      cardId: card.id,
+      holderId: holder.id,
       actionDefinitionId: def.id,
       tenantId: tenant.id,
       executedBy: USER_ID,
@@ -109,17 +109,17 @@ describe("scan correlation via metadata.scanLogId", () => {
 
     // Pause: scan logged, no auto-actions run yet.
     const scanLog = await logScanEntry({
-      cardId: card.id,
+      holderId: holder.id,
       tenantId: tenant.id,
       executedBy: USER_ID,
-      metadata: { method: "operational_scan", cardCode: card.code },
+      metadata: { method: "operational_scan", cardCode: holder.code },
     });
 
     // Confirm: the client hands the id back, and resume stamps it.
-    const defs = await getAutoExecuteActions(cardType.id);
+    const defs = await getAutoExecuteActions(holderType.id);
     for (const def of defs) {
       await executeAction({
-        cardId: card.id,
+        holderId: holder.id,
         actionDefinitionId: def.id,
         tenantId: tenant.id,
         executedBy: USER_ID,
@@ -144,12 +144,12 @@ describe("scan correlation via metadata.scanLogId", () => {
     const before = (await logsFor(tenant.id)).length;
     // Auto-actions come back ordered by position, and the counter was created
     // first — pick the toggle explicitly rather than by index.
-    const defs = await getAutoExecuteActions(cardType.id);
+    const defs = await getAutoExecuteActions(holderType.id);
     const def = defs.find((d) => d.actionType === "toggle")!;
     expect(def).toBeDefined();
 
     await executeAction({
-      cardId: card.id,
+      holderId: holder.id,
       actionDefinitionId: def.id,
       tenantId: tenant.id,
       executedBy: USER_ID,
@@ -166,10 +166,10 @@ describe("scan correlation via metadata.scanLogId", () => {
 
   it("metadataExtra cannot overwrite operator_override", async () => {
     const before = (await logsFor(tenant.id)).length;
-    const [def] = await getAutoExecuteActions(cardType.id);
+    const [def] = await getAutoExecuteActions(holderType.id);
 
     await executeAction({
-      cardId: card.id,
+      holderId: holder.id,
       actionDefinitionId: def.id,
       tenantId: tenant.id,
       executedBy: USER_ID,

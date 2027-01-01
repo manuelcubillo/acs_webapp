@@ -1,7 +1,7 @@
 /**
  * Presence control — provisioning.
  *
- * Enabling presence on a card type is a single checkbox in the wizard. Everything
+ * Enabling presence on a holder type is a single checkbox in the wizard. Everything
  * it needs — a boolean field to hold the state and an auto-executed toggle action
  * to flip it — is created here, flagged `is_system = true`, and is invisible in
  * every configuration surface (see `src/lib/fields/system.ts`).
@@ -26,12 +26,12 @@
  * disable REUSES the same field and action rows — which is the whole point:
  * `field_values` survive a disable (constraint #6 forbids hard-deleting a field
  * definition, and the stored values are audit-relevant), so re-enabling restores
- * the card's history rather than starting a second, parallel one.
+ * the holder's history rather than starting a second, parallel one.
  *
  * ## Authorization
  *
  * These are service functions and do NOT check roles. The Server Actions in
- * `src/lib/actions/card-types.ts` run `requireMaster()` first, per the project
+ * `src/lib/actions/holder-types.ts` run `requireMaster()` first, per the project
  * convention that guards live at the action boundary.
  */
 
@@ -55,19 +55,19 @@ export interface PresenceProvisioningResult {
 }
 
 /**
- * Turn on presence control for a card type.
+ * Turn on presence control for a holder type.
  *
  * Provisions (or revives) the `__presence` boolean field and the `Presencia`
- * toggle action, then designates the field on `card_types`.
+ * toggle action, then designates the field on `holder_types`.
  *
  * @param tenantId   - Tenant UUID, always from the session.
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @returns The resolved system row ids and whether anything changed.
- * @throws {NotFoundError} If the card type does not exist in the tenant.
+ * @throws {NotFoundError} If the holder type does not exist in the tenant.
  */
 export async function enablePresenceControl(
   tenantId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<PresenceProvisioningResult> {
   const result = await db.execute<{
     field_id: string | null;
@@ -76,12 +76,12 @@ export async function enablePresenceControl(
     found: number;
   }>(sql`
     WITH target AS (
-      SELECT id FROM card_types
-      WHERE id = ${cardTypeId}::uuid AND tenant_id = ${tenantId}::uuid
+      SELECT id FROM holder_types
+      WHERE id = ${holderTypeId}::uuid AND tenant_id = ${tenantId}::uuid
     ),
-    -- The system presence field for this card type, ACTIVE OR NOT. Matching a
+    -- The system presence field for this holder type, ACTIVE OR NOT. Matching a
     -- retired one is what makes disable → re-enable reuse the same row, so the
-    -- card's stored values and history carry over instead of a second, parallel
+    -- holder's stored values and history carry over instead of a second, parallel
     -- history starting.
     existing_field AS (
       SELECT fd.id, fd.is_active, fd.label
@@ -112,7 +112,7 @@ export async function enablePresenceControl(
       WHERE NOT EXISTS (SELECT 1 FROM existing_field)
       RETURNING id
     ),
-    -- Exactly one row when the card type exists: the branches are mutually
+    -- Exactly one row when the holder type exists: the branches are mutually
     -- exclusive by construction (inserted_field is guarded on existing_field).
     resolved_field AS (
       SELECT id FROM existing_field
@@ -184,7 +184,7 @@ export async function enablePresenceControl(
       RETURNING id
     ),
     designated AS (
-      UPDATE card_types SET
+      UPDATE holder_types SET
         presence_field_definition_id = (SELECT id FROM resolved_field),
         updated_at                   = now()
       WHERE id IN (SELECT id FROM target)
@@ -206,8 +206,8 @@ export async function enablePresenceControl(
 
   const row = result.rows[0];
   if (!row || Number(row.found) === 0 || !row.field_id || !row.action_id) {
-    // `target` matched nothing → the card type is not this tenant's.
-    throw new NotFoundError("CardType", cardTypeId);
+    // `target` matched nothing → the holder type is not this tenant's.
+    throw new NotFoundError("HolderType", holderTypeId);
   }
 
   return {
@@ -218,7 +218,7 @@ export async function enablePresenceControl(
 }
 
 /**
- * Turn off presence control for a card type.
+ * Turn off presence control for a holder type.
  *
  * Clears the designation and soft-deletes the system field and action. It does
  * NOT delete `field_values`: hard-deleting a field definition is forbidden
@@ -228,21 +228,21 @@ export async function enablePresenceControl(
  * where this left off.
  *
  * @param tenantId   - Tenant UUID, always from the session.
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @returns Whether anything changed (false when presence was already off).
- * @throws {NotFoundError} If the card type does not exist in the tenant.
+ * @throws {NotFoundError} If the holder type does not exist in the tenant.
  */
 export async function disablePresenceControl(
   tenantId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<{ changed: boolean }> {
   const result = await db.execute<{ found: number; changed: boolean }>(sql`
     WITH target AS (
-      SELECT id FROM card_types
-      WHERE id = ${cardTypeId}::uuid AND tenant_id = ${tenantId}::uuid
+      SELECT id FROM holder_types
+      WHERE id = ${holderTypeId}::uuid AND tenant_id = ${tenantId}::uuid
     ),
     cleared AS (
-      UPDATE card_types SET
+      UPDATE holder_types SET
         presence_field_definition_id = NULL,
         updated_at                   = now()
       WHERE id IN (SELECT id FROM target)
@@ -282,7 +282,7 @@ export async function disablePresenceControl(
 
   const row = result.rows[0];
   if (!row || Number(row.found) === 0) {
-    throw new NotFoundError("CardType", cardTypeId);
+    throw new NotFoundError("HolderType", holderTypeId);
   }
 
   return { changed: row.changed === true };

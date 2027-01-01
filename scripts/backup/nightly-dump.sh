@@ -71,7 +71,7 @@ docker exec -i "$CHECK_CONTAINER" pg_restore -U postgres -d check \
   --no-owner --no-acl --exit-on-error < "$WORK/acs.dump" >>"$LOG" 2>&1
 
 # An empty database also dumps and restores cleanly, so check for content.
-for table in tenants card_types cards '"user"'; do
+for table in tenants holder_types holders '"user"'; do
   [[ "$(check_sql "SELECT EXISTS (SELECT 1 FROM $table)")" == "t" ]] || {
     STAGE="restore check (a core table is empty)"
     exit 1

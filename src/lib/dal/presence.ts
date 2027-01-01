@@ -4,8 +4,8 @@
  * Presence is a STATE question, not an event query. `action_logs` cannot answer
  * it: a scan row carries no direction, so no amount of filtering over the log
  * tells you whether the last scan was an entry or an exit. The answer lives in
- * one designated boolean field per card type
- * (`card_types.presence_field_definition_id`), and this module reads it.
+ * one designated boolean field per holder type
+ * (`holder_types.presence_field_definition_id`), and this module reads it.
  *
  * See ADR 2026-08-24-presence-control.md.
  */
@@ -13,13 +13,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
-  cards,
-  cardTypes,
+  holders,
+  holderTypes,
   fieldDefinitions,
   fieldValues,
   actionDefinitions,
 } from "@/lib/db/schema";
-import { cardPhotoRoute } from "@/lib/storage/photo-routes";
+import { holderPhotoRoute } from "@/lib/storage/photo-routes";
 import { extractValue } from "./field-values";
 import { getFeedSummaryFieldConfig } from "./dashboard-settings";
 import type { FieldType } from "./types";
@@ -27,23 +27,23 @@ import type { FieldType } from "./types";
 /**
  * SQL predicate: is this `action_logs` row a presence toggle?
  *
- * Compares the action's target field against its card type's presence
+ * Compares the action's target field against its holder type's presence
  * designation. Deliberately derived at READ time rather than stamped into
  * `action_logs.metadata` at write time — stamping would mean teaching the
  * generic `executeAction` path what presence is, which is exactly what the
  * `metadataExtra` seam exists to avoid.
  *
- * The accepted cost: if a tenant later disables presence on a card type, the
+ * The accepted cost: if a tenant later disables presence on a holder type, the
  * designation goes NULL and that type's historical rows stop being flagged,
  * falling back to showing the action's name ("Presencia"). That is honest
  * degradation — the rows are still there, still correct, just no longer
  * labelled by direction — not a bug.
  *
- * Requires `action_definitions` and `card_types` to be in scope in the query.
+ * Requires `action_definitions` and `holder_types` to be in scope in the query.
  */
 export const isPresenceRowSql = sql<boolean>`(
   ${actionDefinitions.targetFieldDefinitionId} IS NOT NULL
-  AND ${actionDefinitions.targetFieldDefinitionId} = ${cardTypes.presenceFieldDefinitionId}
+  AND ${actionDefinitions.targetFieldDefinitionId} = ${holderTypes.presenceFieldDefinitionId}
 )`;
 
 /** One summary field rendered on an occupant row. */
@@ -54,28 +54,28 @@ export interface PresenceSummaryField {
   value: unknown;
 }
 
-/** A card currently marked as inside. */
+/** A holder currently marked as inside. */
 export interface PresenceOccupant {
   /**
-   * Card UUID. Needed because `executeActionAction` addresses a card by id —
-   * the same way `CardDetailClient` and `DashboardView` already do. The public
+   * Holder UUID. Needed because `executeActionAction` addresses a holder by id —
+   * the same way `HolderDetailClient` and `DashboardView` already do. The public
    * identifier stays `code`: nothing here builds a URL from the UUID.
    */
-  cardId: string;
+  holderId: string;
   code: string;
-  cardTypeId: string;
-  cardTypeName: string;
+  holderTypeId: string;
+  holderTypeName: string;
   /**
    * When the presence flag was last written, from the trigger-maintained
    * `field_values.updated_at`. The toggle always changes the value, so this is
    * the moment they came in.
    */
   insideSince: Date;
-  /** Stable photo route, or null when the card holds no photo. */
+  /** Stable photo route, or null when the holder holds no photo. */
   photoUrl: string | null;
   summaryFields: PresenceSummaryField[];
   /**
-   * The card type's system toggle action, so the operator can force an exit
+   * The holder type's system toggle action, so the operator can force an exit
    * through the normal execution path. Null only if provisioning was somehow
    * left half-applied.
    */
@@ -83,25 +83,25 @@ export interface PresenceOccupant {
 }
 
 /**
- * Cheap existence check: does ANY active card type of this tenant participate
+ * Cheap existence check: does ANY active holder type of this tenant participate
  * in presence control?
  *
  * Drives the sidebar entry, so it runs on every dashboard page render. It reads
  * one small, tenant-scoped table and stops at the first hit.
  *
  * @param tenantId - Tenant UUID.
- * @returns true when at least one card type has a presence designation.
+ * @returns true when at least one holder type has a presence designation.
  */
 export async function tenantHasPresenceEnabled(
   tenantId: string,
 ): Promise<boolean> {
   const [row] = await db
-    .select({ id: cardTypes.id })
-    .from(cardTypes)
+    .select({ id: holderTypes.id })
+    .from(holderTypes)
     .where(
       and(
-        eq(cardTypes.tenantId, tenantId),
-        sql`${cardTypes.presenceFieldDefinitionId} IS NOT NULL`,
+        eq(holderTypes.tenantId, tenantId),
+        sql`${holderTypes.presenceFieldDefinitionId} IS NOT NULL`,
       ),
     )
     .limit(1);
@@ -110,9 +110,9 @@ export async function tenantHasPresenceEnabled(
 }
 
 /**
- * Every card of this tenant currently marked as inside.
+ * Every holder of this tenant currently marked as inside.
  *
- * The join runs through `card_types.presence_field_definition_id`, so a card
+ * The join runs through `holder_types.presence_field_definition_id`, so a holder
  * type with presence turned off contributes nothing — its stored values are
  * still there, they are simply unreachable, which is exactly what disabling
  * should mean.
@@ -128,29 +128,29 @@ export async function getPresenceOccupants(
 ): Promise<PresenceOccupant[]> {
   const rows = await db
     .select({
-      cardId: cards.id,
-      code: cards.code,
-      cardTypeId: cardTypes.id,
-      cardTypeName: cardTypes.name,
+      holderId: holders.id,
+      code: holders.code,
+      holderTypeId: holderTypes.id,
+      holderTypeName: holderTypes.name,
       insideSince: fieldValues.updatedAt,
-      // Cache-busting token for the photo route. Note this is the CARD's
+      // Cache-busting token for the photo route. Note this is the HOLDER's
       // timestamp, not the joined presence field's `updatedAt` above — a toggle
       // must not invalidate the photo, and only an edit changes the photo.
-      cardUpdatedAt: cards.updatedAt,
+      holderUpdatedAt: holders.updatedAt,
     })
-    .from(cards)
-    .innerJoin(cardTypes, eq(cardTypes.id, cards.cardTypeId))
+    .from(holders)
+    .innerJoin(holderTypes, eq(holderTypes.id, holders.holderTypeId))
     .innerJoin(
       fieldValues,
       and(
-        eq(fieldValues.cardId, cards.id),
-        eq(fieldValues.fieldDefinitionId, cardTypes.presenceFieldDefinitionId),
+        eq(fieldValues.holderId, holders.id),
+        eq(fieldValues.fieldDefinitionId, holderTypes.presenceFieldDefinitionId),
       ),
     )
     .where(
       and(
-        eq(cards.tenantId, tenantId),
-        eq(cards.status, "active"),
+        eq(holders.tenantId, tenantId),
+        eq(holders.status, "active"),
         eq(fieldValues.valueBoolean, true),
       ),
     )
@@ -158,24 +158,24 @@ export async function getPresenceOccupants(
 
   if (rows.length === 0) return [];
 
-  const cardIds = [...new Set(rows.map((r) => r.cardId))];
-  const cardTypeIds = [...new Set(rows.map((r) => r.cardTypeId))];
+  const holderIds = [...new Set(rows.map((r) => r.holderId))];
+  const holderTypeIds = [...new Set(rows.map((r) => r.holderTypeId))];
 
-  // The per-card-type summary field selection, reusing the config the dashboard
+  // The per-holder-type summary field selection, reusing the config the dashboard
   // feed already ships (photo fields excluded — a photo's value is an object
   // key, and the thumbnail is addressed by route instead).
   const summaryConfig = await getFeedSummaryFieldConfig(tenantId);
 
   const summaryDefIds = [
     ...new Set(
-      cardTypeIds.flatMap((ctId) =>
+      holderTypeIds.flatMap((ctId) =>
         (summaryConfig.get(ctId) ?? []).map((f) => f.fieldDefinitionId),
       ),
     ),
   ];
 
-  // Which cards hold a photo. Existence only — the thumbnail is served by the
-  // stable /api/photos/cards/[code] route, which signs per request. This page
+  // Which holders hold a photo. Existence only — the thumbnail is served by the
+  // stable /api/photos/holders/[code] route, which signs per request. This page
   // is long-lived (an operator leaves it open), so an embedded signed URL would
   // expire in place. ADR 2026-07-17-stable-photo-routes.md.
   const photoDefs = await db
@@ -183,30 +183,30 @@ export async function getPresenceOccupants(
     .from(fieldDefinitions)
     .where(
       and(
-        inArray(fieldDefinitions.cardTypeId, cardTypeIds),
+        inArray(fieldDefinitions.holderTypeId, holderTypeIds),
         eq(fieldDefinitions.fieldType, "photo"),
         eq(fieldDefinitions.isActive, true),
       ),
     );
   const photoDefIds = photoDefs.map((d) => d.id);
 
-  // The card type's system toggle, used by the per-row "force exit" switch.
+  // The holder type's system toggle, used by the per-row "force exit" switch.
   const presenceActions = await db
     .select({
-      cardTypeId: actionDefinitions.cardTypeId,
+      holderTypeId: actionDefinitions.holderTypeId,
       id: actionDefinitions.id,
     })
     .from(actionDefinitions)
     .where(
       and(
-        inArray(actionDefinitions.cardTypeId, cardTypeIds),
+        inArray(actionDefinitions.holderTypeId, holderTypeIds),
         eq(actionDefinitions.actionType, "toggle"),
         eq(actionDefinitions.isSystem, true),
         eq(actionDefinitions.isActive, true),
       ),
     );
-  const actionByCardType = new Map(
-    presenceActions.map((a) => [a.cardTypeId, a.id]),
+  const actionByHolderType = new Map(
+    presenceActions.map((a) => [a.holderTypeId, a.id]),
   );
 
   // One pass over field_values for both the summary values and the photo flags.
@@ -218,32 +218,32 @@ export async function getPresenceOccupants(
           .from(fieldValues)
           .where(
             and(
-              inArray(fieldValues.cardId, cardIds),
+              inArray(fieldValues.holderId, holderIds),
               inArray(fieldValues.fieldDefinitionId, wantedDefIds),
             ),
           )
       : [];
 
   const photoDefIdSet = new Set(photoDefIds);
-  const cardsWithPhoto = new Set<string>();
+  const holdersWithPhoto = new Set<string>();
   const valueByKey = new Map<string, (typeof valueRows)[number]>();
   for (const row of valueRows) {
-    valueByKey.set(`${row.cardId}:${row.fieldDefinitionId}`, row);
-    // "Has a photo" means SOME active photo field of the card holds a key —
+    valueByKey.set(`${row.holderId}:${row.fieldDefinitionId}`, row);
+    // "Has a photo" means SOME active photo field of the holder holds a key —
     // the same condition the photo route uses to find one to serve.
     if (
       photoDefIdSet.has(row.fieldDefinitionId) &&
       typeof row.valueText === "string" &&
       row.valueText.length > 0
     ) {
-      cardsWithPhoto.add(row.cardId);
+      holdersWithPhoto.add(row.holderId);
     }
   }
 
   return rows.map((row): PresenceOccupant => {
-    const defs = summaryConfig.get(row.cardTypeId) ?? [];
+    const defs = summaryConfig.get(row.holderTypeId) ?? [];
     const summaryFields = defs.map((def): PresenceSummaryField => {
-      const fv = valueByKey.get(`${row.cardId}:${def.fieldDefinitionId}`);
+      const fv = valueByKey.get(`${row.holderId}:${def.fieldDefinitionId}`);
       return {
         fieldDefinitionId: def.fieldDefinitionId,
         label: def.label,
@@ -253,56 +253,56 @@ export async function getPresenceOccupants(
     });
 
     return {
-      cardId: row.cardId,
+      holderId: row.holderId,
       code: row.code,
-      cardTypeId: row.cardTypeId,
-      cardTypeName: row.cardTypeName,
+      holderTypeId: row.holderTypeId,
+      holderTypeName: row.holderTypeName,
       insideSince: row.insideSince,
-      photoUrl: cardsWithPhoto.has(row.cardId)
-        ? cardPhotoRoute(row.code, { updatedAt: row.cardUpdatedAt })
+      photoUrl: holdersWithPhoto.has(row.holderId)
+        ? holderPhotoRoute(row.code, { updatedAt: row.holderUpdatedAt })
         : null,
       summaryFields,
-      presenceActionDefinitionId: actionByCardType.get(row.cardTypeId) ?? null,
+      presenceActionDefinitionId: actionByHolderType.get(row.holderTypeId) ?? null,
     };
   });
 }
 
 /**
- * Map of `cardTypeId → system presence action id` for every card type of this
+ * Map of `holderTypeId → system presence action id` for every holder type of this
  * tenant that has presence enabled.
  *
  * The dashboard ships it to the client so `feed-entries.ts` can flag a
- * locally-built row as a presence row, and so `ActiveCardZone` knows which
+ * locally-built row as a presence row, and so `ActiveHolderZone` knows which
  * auto-action to represent with `PresenceControl` instead of listing in the
  * auto-action summary.
  *
  * Derived from the SAME designation the server-side `isPresenceRowSql`
- * predicate uses — an action is presence when it targets its card type's
+ * predicate uses — an action is presence when it targets its holder type's
  * `presence_field_definition_id` — so the client and server agree by
  * construction rather than by coincidence.
  *
  * @param tenantId - Tenant UUID.
- * @returns cardTypeId → actionDefinitionId. Empty when presence is unused.
+ * @returns holderTypeId → actionDefinitionId. Empty when presence is unused.
  */
-export async function getPresenceActionIdsByCardType(
+export async function getPresenceActionIdsByHolderType(
   tenantId: string,
 ): Promise<Record<string, string>> {
   const rows = await db
     .select({
-      cardTypeId: cardTypes.id,
+      holderTypeId: holderTypes.id,
       actionDefinitionId: actionDefinitions.id,
     })
     .from(actionDefinitions)
-    .innerJoin(cardTypes, eq(actionDefinitions.cardTypeId, cardTypes.id))
+    .innerJoin(holderTypes, eq(actionDefinitions.holderTypeId, holderTypes.id))
     .where(
       and(
-        eq(cardTypes.tenantId, tenantId),
+        eq(holderTypes.tenantId, tenantId),
         eq(actionDefinitions.isActive, true),
-        sql`${actionDefinitions.targetFieldDefinitionId} = ${cardTypes.presenceFieldDefinitionId}`,
+        sql`${actionDefinitions.targetFieldDefinitionId} = ${holderTypes.presenceFieldDefinitionId}`,
       ),
     );
 
   const map: Record<string, string> = {};
-  for (const row of rows) map[row.cardTypeId] = row.actionDefinitionId;
+  for (const row of rows) map[row.holderTypeId] = row.actionDefinitionId;
   return map;
 }

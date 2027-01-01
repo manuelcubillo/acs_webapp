@@ -1,10 +1,10 @@
 /**
  * Server Actions — Presence ("Recinto").
  *
- * Flipping ONE card's presence goes through `executeActionAction`
+ * Flipping ONE holder's presence goes through `executeActionAction`
  * (`src/lib/actions/actions.ts`) like any other action, so it is gated, logged
  * and attributed identically — there is deliberately no presence-specific
- * single-card execution route.
+ * single-holder execution route.
  *
  * The bulk close is the exception: closing a whole facility one `executeAction`
  * at a time is neither atomic nor fast enough, so it runs as one statement in
@@ -31,7 +31,7 @@ import {
 
 const TEXT = {
   ERR_PRESENCE_DISABLED:
-    "El control de presencia no está activado en ningún tipo de carnet.",
+    "El control de presencia no está activado en ningún tipo de titular.",
 } as const;
 
 /**
@@ -53,11 +53,11 @@ export async function getPresenceOccupantsAction(): Promise<
 }
 
 /**
- * Empty the facility: mark every card currently flagged as inside as out.
+ * Empty the facility: mark every holder currently flagged as inside as out.
  *
  * One statement, one implicit transaction — see `closeAllPresence` for why this
  * is the single place presence writes `field_values` without going through
- * `executeAction`. Each closed card gets the same exit row a manual toggle would
+ * `executeAction`. Each closed holder gets the same exit row a manual toggle would
  * have written, attributed to the operator who pressed the button (the
  * `SYSTEM_USER_ID` sentinel belongs to the scheduled auto-close, a later phase).
  *

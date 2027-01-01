@@ -7,7 +7,7 @@
  *
  * ## Why this lives at the consumer, not in the DAL
  *
- * The obvious move is to filter inside `getCardTypeWithFullSchema` and be done.
+ * The obvious move is to filter inside `getHolderTypeWithFullSchema` and be done.
  * That would be wrong: the same function feeds the wizard (must hide system
  * rows) AND the scan pipeline (must run the system toggle). A DAL read that
  * silently drops rows makes the second caller's requirement unexpressible, and
@@ -24,9 +24,9 @@
 /**
  * Drop server-provisioned field definitions.
  *
- * Apply to anything a user picks from, edits, or fills in: the card form, the
+ * Apply to anything a user picks from, edits, or fills in: the holder form, the
  * wizard's field step, summary / grid pickers, filter builders, design field
- * bindings, and any list of a card's values.
+ * bindings, and any list of a holder's values.
  *
  * Do NOT apply to the presence DAL or to a read whose purpose is to operate on
  * the system field itself.

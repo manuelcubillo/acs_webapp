@@ -9,9 +9,9 @@
 import type { InferSelectModel } from "drizzle-orm";
 import type {
   tenants,
-  cardTypes,
+  holderTypes,
   fieldDefinitions,
-  cards,
+  holders,
   fieldValues,
   actionDefinitions,
   actionLogs,
@@ -19,10 +19,10 @@ import type {
   memberInvitations,
   scanValidations,
   dashboardSettings,
-  cardTypeSummaryFields,
-  cardTypeActiveZoneFields,
+  holderTypeSummaryFields,
+  holderTypeActiveZoneFields,
   cardDesigns,
-  cardTypeDesigns,
+  holderTypeDesigns,
 } from "@/lib/db/schema";
 // Type-only, and deliberately: `SnapshotFieldChange` is what the `/history`
 // Detail column renders, so it belongs on `ActionHistoryEntry`. The diff module
@@ -34,9 +34,9 @@ import type { SnapshotPayloadMap } from "@/lib/snapshots/resolve";
 // ─── Drizzle-derived row types ──────────────────────────────────────────────
 
 export type Tenant = InferSelectModel<typeof tenants>;
-export type CardType = InferSelectModel<typeof cardTypes>;
+export type HolderType = InferSelectModel<typeof holderTypes>;
 export type FieldDefinition = InferSelectModel<typeof fieldDefinitions>;
-export type Card = InferSelectModel<typeof cards>;
+export type Holder = InferSelectModel<typeof holders>;
 export type FieldValue = InferSelectModel<typeof fieldValues>;
 export type ActionDefinition = InferSelectModel<typeof actionDefinitions>;
 export type ActionLog = InferSelectModel<typeof actionLogs>;
@@ -44,13 +44,13 @@ export type TenantMember = InferSelectModel<typeof tenantMembers>;
 export type MemberInvitation = InferSelectModel<typeof memberInvitations>;
 export type ScanValidation = InferSelectModel<typeof scanValidations>;
 export type DashboardSettings = InferSelectModel<typeof dashboardSettings>;
-export type CardTypeSummaryField = InferSelectModel<typeof cardTypeSummaryFields>;
-export type CardTypeActiveZoneField = InferSelectModel<typeof cardTypeActiveZoneFields>;
+export type HolderTypeSummaryField = InferSelectModel<typeof holderTypeSummaryFields>;
+export type HolderTypeActiveZoneField = InferSelectModel<typeof holderTypeActiveZoneFields>;
 /** Raw `card_designs` row as Drizzle returns it (numeric columns come back as strings). */
 export type CardDesignRow = InferSelectModel<typeof cardDesigns>;
 
 /**
- * Card design as the DAL exposes it.
+ * Holder design as the DAL exposes it.
  *
  * The export-size columns are `numeric` in Postgres, which the driver returns
  * as `string`. The DAL maps them to `number | null` so every consumer — the
@@ -65,7 +65,7 @@ export type CardDesign = Omit<
   outputHeightCm: number | null;
 };
 
-export type CardTypeDesign = InferSelectModel<typeof cardTypeDesigns>;
+export type HolderTypeDesign = InferSelectModel<typeof holderTypeDesigns>;
 
 /** Role a user holds within a tenant. Hierarchical: master > admin > operator. */
 export type TenantRole = TenantMember["role"];
@@ -85,11 +85,11 @@ export type LogType = ActionLog["logType"];
 // ─── Lifecycle status ────────────────────────────────────────────────────────
 
 /**
- * Lifecycle status shared by cards and card types.
- * `expired` is reachable on cards only — `card_types` carries a CHECK
+ * Lifecycle status shared by holders and holder types.
+ * `expired` is reachable on holders only — `holder_types` carries a CHECK
  * constraint forbidding it.
  */
-export type LifecycleStatus = Card["status"];
+export type LifecycleStatus = Holder["status"];
 
 // ─── Tenant inputs ──────────────────────────────────────────────────────────
 
@@ -107,15 +107,15 @@ export interface UpdateTenantInput {
 export interface UpdateTenantSettingsInput {
   scanMode?: ScanMode;
   /**
-   * Days an archived card / card type stays in the trash before the purge job
+   * Days an archived holder / holder type stays in the trash before the purge job
    * deletes it permanently. Validated to 1..365 at the action boundary.
    */
   archiveRetentionDays?: number;
 }
 
-// ─── CardType inputs ────────────────────────────────────────────────────────
+// ─── HolderType inputs ────────────────────────────────────────────────────────
 
-export interface CreateCardTypeInput {
+export interface CreateHolderTypeInput {
   name: string;
   description?: string;
   /** Optional initial field definitions to create in the same transaction. */
@@ -124,9 +124,9 @@ export interface CreateCardTypeInput {
 
 /**
  * Descriptive updates only. Lifecycle status is not settable here — it goes
- * through `src/lib/server/lifecycle/card-types.ts`.
+ * through `src/lib/server/lifecycle/holder-types.ts`.
  */
-export interface UpdateCardTypeInput {
+export interface UpdateHolderTypeInput {
   name?: string;
   description?: string | null;
 }
@@ -154,7 +154,7 @@ export interface UpdateFieldDefinitionInput {
   fieldType?: FieldType;
 }
 
-// ─── Card inputs ────────────────────────────────────────────────────────────
+// ─── Holder inputs ────────────────────────────────────────────────────────────
 
 /**
  * Values keyed by fieldDefinitionId.
@@ -163,18 +163,18 @@ export interface UpdateFieldDefinitionInput {
  */
 export type FieldValueMap = Record<string, unknown>;
 
-export interface CreateCardInput {
-  cardTypeId: string;
+export interface CreateHolderInput {
+  holderTypeId: string;
   tenantId: string;
   code: string;
   values: FieldValueMap;
 }
 
-export interface UpdateCardInput {
+export interface UpdateHolderInput {
   values: FieldValueMap;
 }
 
-// ─── Card outputs ───────────────────────────────────────────────────────────
+// ─── Holder outputs ───────────────────────────────────────────────────────────
 
 /** A field value enriched with its definition metadata. */
 export interface EnrichedFieldValue {
@@ -185,7 +185,7 @@ export interface EnrichedFieldValue {
   isRequired: boolean;
   /**
    * True for a server-provisioned field. Carried here so surfaces that render
-   * a card's values (card detail, card form) can drop it with
+   * a holder's values (holder detail, holder form) can drop it with
    * `excludeSystemFields` — the DAL itself stays unfiltered.
    */
   isSystem: boolean;
@@ -193,18 +193,18 @@ export interface EnrichedFieldValue {
   raw: FieldValue;
 }
 
-/** A card with all its enriched field values. */
-export interface CardWithFields extends Card {
+/** A holder with all its enriched field values. */
+export interface HolderWithFields extends Holder {
   fields: EnrichedFieldValue[];
 }
 
-/** A card type with its active field definitions. */
-export interface CardTypeWithFields extends CardType {
+/** A holder type with its active field definitions. */
+export interface HolderTypeWithFields extends HolderType {
   fieldDefinitions: FieldDefinition[];
 }
 
-/** A card type with field definitions and action definitions. */
-export interface CardTypeWithFullSchema extends CardTypeWithFields {
+/** A holder type with field definitions and action definitions. */
+export interface HolderTypeWithFullSchema extends HolderTypeWithFields {
   actionDefinitions: ActionDefinitionWithField[];
   scanValidations: ScanValidationWithField[];
 }
@@ -221,51 +221,51 @@ export interface SearchFilter {
 }
 
 /**
- * Lifecycle status filter for card search.
- * `archived` is intentionally absent — archived cards never appear in search
+ * Lifecycle status filter for holder search.
+ * `archived` is intentionally absent — archived holders never appear in search
  * (the `notArchived` scope always applies). `inactive` groups `inactive` +
  * `expired`, which behave identically. `all` (the default) imposes no filter.
  */
-export type CardSearchStatus = "all" | "active" | "inactive";
+export type HolderSearchStatus = "all" | "active" | "inactive";
 
-export interface SearchCardsInput {
-  /** Optional partial match on card code. */
+export interface SearchHoldersInput {
+  /** Optional partial match on holder code. */
   codeContains?: string;
   /** Dynamic field filters. */
   filters?: SearchFilter[];
   /** Lifecycle status filter. Defaults to `all` when omitted. */
-  status?: CardSearchStatus;
+  status?: HolderSearchStatus;
 }
 
 // ─── Archived (trash) views — phase 4 ────────────────────────────────────────
 
 /**
- * One archived card as shown in the trash view.
+ * One archived holder as shown in the trash view.
  *
  * `id` is the internal UUID, carried ONLY as the argument for the restore /
  * purge Server Actions — it is never displayed nor placed in a URL. The
- * displayed identifier is `code` (constraint: card UUIDs are not exposed).
+ * displayed identifier is `code` (constraint: holder UUIDs are not exposed).
  */
-export interface ArchivedCardListItem {
+export interface ArchivedHolderListItem {
   id: string;
   code: string;
-  cardTypeName: string;
+  holderTypeName: string;
   archivedAt: Date;
   /** Resolved name of the user who archived it; null if that user was removed. */
   archivedByName: string | null;
   /**
-   * True when the card was dragged into the trash by archiving its card type.
-   * Such a card cannot be restored until its type is restored first.
+   * True when the holder was dragged into the trash by archiving its holder type.
+   * Such a holder cannot be restored until its type is restored first.
    */
   archivedViaType: boolean;
 }
 
-/** One archived card type as shown in the trash view. */
-export interface ArchivedCardTypeListItem {
+/** One archived holder type as shown in the trash view. */
+export interface ArchivedHolderTypeListItem {
   id: string;
   name: string;
-  /** How many cards a hard delete would cascade away (every card of the type). */
-  cardCount: number;
+  /** How many holders a hard delete would cascade away (every holder of the type). */
+  holderCount: number;
   archivedAt: Date;
   /** Resolved name of the user who archived it; null if that user was removed. */
   archivedByName: string | null;
@@ -303,7 +303,7 @@ export interface CreateActionDefinitionInput {
   position?: number;
   /**
    * When true, this action is executed automatically on every operational scan.
-   * Only one per card type is recommended.
+   * Only one per holder type is recommended.
    */
   isAutoExecute?: boolean;
 }
@@ -330,7 +330,7 @@ export interface ActionExecutionResult {
 /**
  * `ActionExecutionResult` as a Server Action returns it.
  *
- * `snapshots` carries the payload of the snapshot `log.card_snapshot_id` points
+ * `snapshots` carries the payload of the snapshot `log.holder_snapshot_id` points
  * at, so the client can build the feed row with `projectSnapshotFields` — the
  * same function `getActivityFeed` uses. Populated at the Server Action
  * boundary, not by the DAL: that is also where photo object keys are stripped.
@@ -342,8 +342,8 @@ export type ActionExecutionResultWithSnapshots = ActionExecutionResult & {
 // ─── Action inputs ──────────────────────────────────────────────────────────
 
 export interface ExecuteActionInput {
-  /** Internal card UUID. */
-  cardId: string;
+  /** Internal holder UUID. */
+  holderId: string;
   actionDefinitionId: string;
   /** Tenant UUID — denormalized into the log row for efficient feed queries. */
   tenantId: string;
@@ -377,7 +377,7 @@ export interface ExecuteActionInput {
 
 /** Input for inserting a pure scan entry (log_type = "scan"). */
 export interface LogScanEntryInput {
-  cardId: string;
+  holderId: string;
   tenantId: string;
   /** Auth user ID. */
   executedBy?: string;
@@ -399,8 +399,8 @@ export interface AutoActionResult {
 
 /** Full result of executeScanWithAutoActions. */
 export interface ScanWithAutoActionsResult {
-  /** The card that was scanned (final state after all auto-actions). */
-  card: CardWithFields;
+  /** The holder that was scanned (final state after all auto-actions). */
+  holder: HolderWithFields;
   /**
    * `action_logs.id` of the scan row this call wrote.
    *
@@ -415,11 +415,11 @@ export interface ScanWithAutoActionsResult {
    */
   scanLogId: string | null;
   /**
-   * `card_snapshots.id` the scan row points at — the card's state as the
+   * `holder_snapshots.id` the scan row points at — the holder's state as the
    * operator's scan OBSERVED it, before any auto-action ran.
    *
    * The client feed builder must use this one for the scan row, never
-   * `card.fields`: `card` is the FINAL state, after the auto-actions. Building
+   * `holder.fields`: `holder` is the FINAL state, after the auto-actions. Building
    * the scan row from it would show a balance of 9 where the server, on the
    * next Refrescar, shows the 10 that was actually scanned.
    *
@@ -429,7 +429,7 @@ export interface ScanWithAutoActionsResult {
   scanSnapshotId: string | null;
   /**
    * snapshotId → payload, for every snapshot the rows this call wrote point at:
-   * the scan row's plus one per executed action (`result.log.cardSnapshotId`).
+   * the scan row's plus one per executed action (`result.log.holderSnapshotId`).
    *
    * Deduplicated, and the same shape the server read path produces, so both
    * feed builders consume one structure. Photo values are stripped.
@@ -484,8 +484,8 @@ export interface ScanWithAutoActionsResult {
 
   /**
    * Verdict of the lifecycle gate evaluated once at scan time (phase 2).
-   * `allowed` for active cards; `requires_override` / `blocked` for
-   * inactive/expired cards; `denied_archived` for archived cards. Drives the
+   * `allowed` for active holders; `requires_override` / `blocked` for
+   * inactive/expired holders; `denied_archived` for archived holders. Drives the
    * operational surface colour and whether manual actions are offered. The
    * override machinery above (`pausedForConfirmation`, `hasBlockingErrors`) is
    * reused for the off-states, so consumers only special-case `denied_archived`.
@@ -496,20 +496,20 @@ export interface ScanWithAutoActionsResult {
 /** Result returned by validateBeforeActionAction. */
 export interface ValidateBeforeActionResult {
   scanResult: import("@/lib/validation/scan-validator").ScanValidationResult;
-  /** True if any error-level validation fails on the card's current state. */
+  /** True if any error-level validation fails on the holder's current state. */
   hasBlockingErrors: boolean;
   /**
-   * Verdict of the lifecycle gate for the card being acted upon (phase 2). Lets
+   * Verdict of the lifecycle gate for the holder being acted upon (phase 2). Lets
    * the client pre-empt a denied/blocked action or open the override modal for a
-   * switched-off card before invoking the mutating action.
+   * switched-off holder before invoking the mutating action.
    */
   lifecycleGate: import("@/lib/server/lifecycle/scan-gate").LifecycleGateResult;
 }
 
 /** Input for resumeAutoActionsAction — continues a paused auto-action flow. */
 export interface ResumeAutoActionsInput {
-  /** Card's public code (NOT uuid). */
-  cardCode: string;
+  /** Holder's public code (NOT uuid). */
+  holderCode: string;
   /** action_definition IDs to execute in order (from pendingAutoActionIds). */
   pendingActionIds: string[];
   /** Error messages being overridden — stored in each action's metadata. */
@@ -570,7 +570,7 @@ export interface ScanValidationWithField extends ScanValidation {
    * Mandatory flag of the target field definition.
    *
    * Travels with the rule rather than with the value on purpose: a field left
-   * blank on card creation has no `field_values` row at all, so it is absent
+   * blank on holder creation has no `field_values` row at all, so it is absent
    * from `EnrichedFieldValue[]` and its `isRequired` would be unreachable at
    * scan time. Drives the empty-value skip in `validateScan`.
    */
@@ -616,7 +616,7 @@ export interface CreateInvitationInput {
   expiresAt: Date;
 }
 
-// ─── Card Design inputs ───────────────────────────────────────────────────────
+// ─── Holder Design inputs ───────────────────────────────────────────────────────
 
 export type DesignKind = CardDesign["kind"];
 export type DimensionUnit = CardDesign["unit"];
@@ -658,7 +658,7 @@ export interface ListCardDesignsOptions {
   kind?: DesignKind;
 }
 
-/** Result of validateDesignAgainstCardType. */
+/** Result of validateDesignAgainstHolderType. */
 export interface CardDesignValidationResult {
   ok: boolean;
   /** Field definition IDs referenced in the layout that are missing or incompatible. */
@@ -675,17 +675,17 @@ export interface UpsertDashboardSettingsInput {
   allowOverrideOnError?: boolean;
 }
 
-// ─── Card Type Summary Fields inputs ─────────────────────────────────────────
+// ─── Holder Type Summary Fields inputs ─────────────────────────────────────────
 
-export interface SetCardTypeSummaryFieldsInput {
+export interface SetHolderTypeSummaryFieldsInput {
   /** Ordered list of fieldDefinitionIds to show in the activity feed summary. */
   fieldDefinitionIds: string[];
 }
 
-// ─── Card Type Active Zone Fields (ActiveCardZone 3×3 grid) ──────────────────
+// ─── Holder Type Active Zone Fields (ActiveHolderZone 3×3 grid) ──────────────────
 
 /**
- * One cell assignment in the ActiveCardZone grid, as submitted by the settings
+ * One cell assignment in the ActiveHolderZone grid, as submitted by the settings
  * editor. Geometry is validated by the Server Action before it reaches the DAL.
  */
 export interface ActiveZoneCellInput {
@@ -696,16 +696,16 @@ export interface ActiveZoneCellInput {
   rowSpan: 1 | 2;
 }
 
-export interface SetCardTypeActiveZoneFieldsInput {
-  /** Full replacement layout. An empty array clears the card type's grid. */
+export interface SetHolderTypeActiveZoneFieldsInput {
+  /** Full replacement layout. An empty array clears the holder type's grid. */
   cells: ActiveZoneCellInput[];
 }
 
 /**
  * One configured grid cell resolved against its field definition, ready to
  * render. Carries `label` and `fieldType` so the panel can draw a configured
- * cell whose card holds no value for it — `card.fields` omits fields with no
- * `field_values` row, so resolving labels from the card alone would silently
+ * cell whose holder holds no value for it — `holder.fields` omits fields with no
+ * `field_values` row, so resolving labels from the holder alone would silently
  * drop those cells and shift the grid.
  */
 export interface ActiveZoneFieldConfig {
@@ -720,7 +720,7 @@ export interface ActiveZoneFieldConfig {
 
 /** A single entry in the operational dashboard activity feed. */
 /**
- * One configured summary field of a card type, without any card's value.
+ * One configured summary field of a holder type, without any holder's value.
  * Shipped to the dashboard client so it can build feed rows for its own scans
  * locally. See `getFeedSummaryFieldConfig`.
  */
@@ -733,24 +733,24 @@ export interface FeedSummaryFieldConfig {
 export interface ActivityFeedEntry {
   id: string;
   logType: LogType;
-  cardId: string;
-  /** Public card code (for display and navigation). */
-  cardCode: string;
-  /** Card type name (for display). */
-  cardTypeName: string;
-  /** Card type UUID (for routing). */
-  cardTypeId: string;
+  holderId: string;
+  /** Public holder code (for display and navigation). */
+  holderCode: string;
+  /** Holder type name (for display). */
+  holderTypeName: string;
+  /** Holder type UUID (for routing). */
+  holderTypeId: string;
   /** Action definition UUID (null for scan entries). */
   actionDefinitionId: string | null;
   /** Action name (null for scan entries). */
   actionName: string | null;
   /**
-   * Route serving the card's primary photo (lowest-position active photo
-   * field), or null when the card type has no photo field or none was uploaded.
-   * Stable per card and session-authenticated — NOT a signed storage URL. See
-   * `cardPhotoRoute` in `src/lib/storage/photo-routes.ts`.
+   * Route serving the holder's primary photo (lowest-position active photo
+   * field), or null when the holder type has no photo field or none was uploaded.
+   * Stable per holder and session-authenticated — NOT a signed storage URL. See
+   * `holderPhotoRoute` in `src/lib/storage/photo-routes.ts`.
    */
-  cardPhotoUrl: string | null;
+  holderPhotoUrl: string | null;
   executedAt: Date;
   executedBy: string | null;
   metadata: unknown;
@@ -772,7 +772,7 @@ export interface ActivityFeedEntry {
   scanLogId: string | null;
   /**
    * True when this action row is a presence toggle. Derived from the join
-   * server-side (`isPresenceRowSql`) and from the card type's presence action
+   * server-side (`isPresenceRowSql`) and from the holder type's presence action
    * id client-side. Renderers branch on THIS, never on `action_type`.
    */
   isPresence: boolean;
@@ -782,8 +782,8 @@ export interface ActivityFeedEntry {
    */
   presenceAfterValue: boolean | null;
   /**
-   * Selected field values for this card, configured per card type via
-   * card_type_summary_fields. Surfaced inline so operators can identify cards.
+   * Selected field values for this holder, configured per holder type via
+   * holder_type_summary_fields. Surfaced inline so operators can identify holders.
    */
   summaryFields: ActivityFeedSummaryField[];
 }
@@ -834,13 +834,13 @@ export interface ActionHistoryFilters {
    * — see `buildWhere`.
    */
   logTypes?: LogType[];
-  cardTypeIds?: string[];
+  holderTypeIds?: string[];
   actionDefinitionIds?: string[];
   executedBy?: string;
-  cardCode?: string;
+  holderCode?: string;
   /**
-   * Applied independently of `cardTypeIds`: each filter carries its own
-   * `fieldDefinitionIds` (one per card type), so it is self-contained.
+   * Applied independently of `holderTypeIds`: each filter carries its own
+   * `fieldDefinitionIds` (one per holder type), so it is self-contained.
    */
   fieldFilters?: FieldFilter[];
 }
@@ -853,37 +853,37 @@ export interface ActionHistoryEntry {
    * only scans and actions — see `getActivityFeed`'s whitelist.
    */
   logType: LogType;
-  cardId: string;
+  holderId: string;
   /**
-   * The card's code TODAY. Everything addressable is built from this — the
-   * detail link, the photo route — so it must stay live even when the card was
-   * renamed after this row was written. For display, prefer `cardCodeAtEvent`.
+   * The holder's code TODAY. Everything addressable is built from this — the
+   * detail link, the photo route — so it must stay live even when the holder was
+   * renamed after this row was written. For display, prefer `holderCodeAtEvent`.
    */
-  cardCode: string;
+  holderCode: string;
   /**
-   * The card's `updatedAt` TODAY — cache-busting token for the photo route,
-   * live for the same reason `cardCode` is. Never frozen to the event: the
-   * thumbnail resolves the card's current photo, so a stale token would pin a
-   * stale image. See `cardPhotoRoute`.
+   * The holder's `updatedAt` TODAY — cache-busting token for the photo route,
+   * live for the same reason `holderCode` is. Never frozen to the event: the
+   * thumbnail resolves the holder's current photo, so a stale token would pin a
+   * stale image. See `holderPhotoRoute`.
    */
-  cardUpdatedAt: Date;
-  cardTypeId: string;
-  /** The card type's name TODAY. For display, prefer `cardTypeNameAtEvent`. */
-  cardTypeName: string;
+  holderUpdatedAt: Date;
+  holderTypeId: string;
+  /** The holder type's name TODAY. For display, prefer `holderTypeNameAtEvent`. */
+  holderTypeName: string;
   /**
-   * The card's code AS OF this event, from the frozen snapshot. Null for a row
+   * The holder's code AS OF this event, from the frozen snapshot. Null for a row
    * written before migration 0022, which has no snapshot to read.
    */
-  cardCodeAtEvent: string | null;
-  /** The card type's name AS OF this event. Null for a pre-0022 row. */
-  cardTypeNameAtEvent: string | null;
+  holderCodeAtEvent: string | null;
+  /** The holder type's name AS OF this event. Null for a pre-0022 row. */
+  holderTypeNameAtEvent: string | null;
   /**
    * Whether this row resolved a snapshot. False for pre-0022 rows, whose
    * summary values come from the live join and whose Detail column falls back
    * to `metadata.before_value` / `after_value`. There is no backfill.
    */
   hasSnapshot: boolean;
-  /** Whether this row's event actually changed the card (`snapshot_created`). */
+  /** Whether this row's event actually changed the holder (`snapshot_created`). */
   snapshotCreated: boolean;
   /**
    * Field-level changes this event produced, with the newest labels.
@@ -909,7 +909,7 @@ export interface ActionHistoryEntry {
   operatorOverride: boolean;
   /**
    * True when this action row is a presence toggle — i.e. its target field is
-   * its card type's `presence_field_definition_id`.
+   * its holder type's `presence_field_definition_id`.
    *
    * Derived at read time from the join, never stored. Renderers stay dumb: they
    * read this flag and never reason about presence themselves. See
@@ -921,22 +921,22 @@ export interface ActionHistoryEntry {
 
 /** A single summary field value shown in the history table's "Resumen" column. */
 export interface ActionHistorySummaryField {
-  /** The card's own field_definition_id — addresses the photo object by route. */
+  /** The holder's own field_definition_id — addresses the photo object by route. */
   fieldDefinitionId: string;
   label: string;
   fieldType: FieldType;
   /**
    * Extracted field value. For `photo` fields this is a boolean presence flag,
    * never the object key: the thumbnail is addressed through
-   * `cardPhotoRoute(cardCode, { fieldDefinitionId })`, so the key has no reason
+   * `holderPhotoRoute(holderCode, { fieldDefinitionId })`, so the key has no reason
    * to reach the browser. See ADR `2026-08-02-card-list-photos-stable-route.md`.
    */
   value: unknown;
 }
 
 export interface HistoryFilterOptions {
-  cardTypes: { id: string; name: string }[];
-  actionDefinitions: { id: string; name: string; cardTypeId: string; cardTypeName: string }[];
+  holderTypes: { id: string; name: string }[];
+  actionDefinitions: { id: string; name: string; holderTypeId: string; holderTypeName: string }[];
   users: { id: string; name: string }[];
 }
 
@@ -952,21 +952,21 @@ export interface FilterableFieldDefinition {
 
 /**
  * A "common" field that appears (same name + fieldType) across one or more
- * card types. Used by FieldFilterBuilder to support multi-type filtering.
+ * holder types. Used by FieldFilterBuilder to support multi-type filtering.
  *
- * fieldDefinitionIds contains one UUID per card type that has this field,
- * in the same order as the cardTypeIds input to getCommonFieldDefinitions().
+ * fieldDefinitionIds contains one UUID per holder type that has this field,
+ * in the same order as the holderTypeIds input to getCommonFieldDefinitions().
  */
 export interface CommonFieldDefinition {
   name: string;
   label: string;
   fieldType: FieldType;
   validationRules: unknown | null;
-  /** One field definition ID per card type that has this field. */
+  /** One field definition ID per holder type that has this field. */
   fieldDefinitionIds: string[];
   /**
    * True when the underlying field definitions are server-provisioned. A
-   * system field is system in every card type that has it (provisioning is the
+   * system field is system in every holder type that has it (provisioning is the
    * only writer), so the flag is unambiguous across the intersection.
    */
   isSystem: boolean;

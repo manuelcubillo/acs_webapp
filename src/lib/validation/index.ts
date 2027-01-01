@@ -4,7 +4,7 @@
  * Import everything from "@/lib/validation".
  *
  * Usage:
- *   import { validateField, validateCard, ValidationError } from "@/lib/validation";
+ *   import { validateField, validateHolder, ValidationError } from "@/lib/validation";
  */
 
 export * from "./types";

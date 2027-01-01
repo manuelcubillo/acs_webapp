@@ -1,10 +1,10 @@
 /**
  * The demo tenant's own definition — everything a client sees configured
- * before a single card exists.
+ * before a single holder exists.
  *
  * This file is the seed's answer to "could I rebuild the demo on an empty
- * database?". The tenant row, its two card types, their fields, actions, scan
- * validations, presence control, dashboard settings and the two per-card-type
+ * database?". The tenant row, its two holder types, their fields, actions, scan
+ * validations, presence control, dashboard settings and the two per-holder-type
  * display configurations are all declared here as data and applied idempotently.
  *
  * The tenant id is a constant, not generated: bookmarks, screenshots and the
@@ -22,8 +22,8 @@ import * as schema from "../../src/lib/db/schema";
 import { addFieldDefinition } from "../../src/lib/dal/field-definitions";
 import { createActionDefinition } from "../../src/lib/dal/actions";
 import { createScanValidation } from "../../src/lib/dal/scan-validations";
-import { upsertDashboardSettings, setCardTypeSummaryFields } from "../../src/lib/dal/dashboard-settings";
-import { setCardTypeActiveZoneFields } from "../../src/lib/dal/active-card-zone-fields";
+import { upsertDashboardSettings, setHolderTypeSummaryFields } from "../../src/lib/dal/dashboard-settings";
+import { setHolderTypeActiveZoneFields } from "../../src/lib/dal/active-holder-zone-fields";
 import { enablePresenceControl } from "../../src/lib/server/presence/provisioning";
 import type { FieldType } from "../../src/lib/dal/types";
 
@@ -32,10 +32,10 @@ import type { FieldType } from "../../src/lib/dal/types";
 export const TENANT_ID = "4285d806-1517-47a9-bdfd-ca3c8155e56c";
 export const TENANT_NAME = "Comunidad de vecinos";
 
-export const CARD_TYPE_PERSONAL = "Acceso personal";
-export const CARD_TYPE_BONO = "Bono accesos";
+export const HOLDER_TYPE_PERSONAL = "Acceso personal";
+export const HOLDER_TYPE_BONO = "Bono accesos";
 
-/** Street options, per card type. They differ — that is how the tenant has them. */
+/** Street options, per holder type. They differ — that is how the tenant has them. */
 const STREETS_PERSONAL = ["Avenida Madrid 11", "Constitución 30"];
 const STREETS_BONO = ["Av Madrid 11", "Constitución 30"];
 
@@ -65,7 +65,7 @@ interface ActionSpec {
   isAutoExecute: boolean;
 }
 
-interface CardTypeSpec {
+interface HolderTypeSpec {
   name: string;
   description: string;
   /** Presence control provisions the `__presence` field and its toggle action. */
@@ -73,14 +73,14 @@ interface CardTypeSpec {
   fields: FieldSpec[];
   actions: ActionSpec[];
   validations: ValidationSpec[];
-  /** Feed row: up to 3 values shown inline under the card code. */
+  /** Feed row: up to 3 values shown inline under the holder code. */
   summaryFields: string[];
   /** Last-scanned panel: 3×3 grid, `position` 0-8. A photo may span two rows. */
   activeZone: Array<{ field: string; position: number; rowSpan?: 1 | 2 }>;
 }
 
-const PERSONAL: CardTypeSpec = {
-  name: CARD_TYPE_PERSONAL,
+const PERSONAL: HolderTypeSpec = {
+  name: HOLDER_TYPE_PERSONAL,
   description: "Acceso personal de los propietarios",
   presence: true,
   fields: [
@@ -126,8 +126,8 @@ const PERSONAL: CardTypeSpec = {
   ],
 };
 
-const BONO: CardTypeSpec = {
-  name: CARD_TYPE_BONO,
+const BONO: HolderTypeSpec = {
+  name: HOLDER_TYPE_BONO,
   description: "Bono accesos",
   presence: false,
   fields: [
@@ -143,7 +143,7 @@ const BONO: CardTypeSpec = {
       actionType: "decrement",
       field: "num_access",
       config: { amount: 1 },
-      // Not auto-executed: the operator scans, sees the card, and then decides
+      // Not auto-executed: the operator scans, sees the holder, and then decides
       // to spend a pass. That is what makes its log row a manual action.
       // `is_operator_visible` is not passed because the column defaults to
       // true, which is exactly what an operator-pressed action wants.
@@ -169,7 +169,7 @@ const BONO: CardTypeSpec = {
   ],
 };
 
-export const CARD_TYPE_SPECS = [PERSONAL, BONO];
+export const HOLDER_TYPE_SPECS = [PERSONAL, BONO];
 
 // ─── Applied shape ───────────────────────────────────────────────────────────
 
@@ -180,13 +180,13 @@ export interface FieldDef {
   validationRules: unknown;
 }
 
-export interface CardTypeContext {
+export interface HolderTypeContext {
   id: string;
   name: string;
   fields: Map<string, FieldDef>;
 }
 
-export function requireField(ct: CardTypeContext, name: string): FieldDef {
+export function requireField(ct: HolderTypeContext, name: string): FieldDef {
   const f = ct.fields.get(name);
   if (!f) {
     throw new Error(
@@ -247,13 +247,13 @@ export async function ensureDashboardSettings(): Promise<void> {
   });
 }
 
-async function loadFields(cardTypeId: string): Promise<Map<string, FieldDef>> {
+async function loadFields(holderTypeId: string): Promise<Map<string, FieldDef>> {
   const rows = await db
     .select()
     .from(schema.fieldDefinitions)
     .where(
       and(
-        eq(schema.fieldDefinitions.cardTypeId, cardTypeId),
+        eq(schema.fieldDefinitions.holderTypeId, holderTypeId),
         eq(schema.fieldDefinitions.isActive, true),
       ),
     );
@@ -278,42 +278,42 @@ function rulesFor(spec: FieldSpec): Record<string, unknown> | null {
 }
 
 /**
- * Create one card type with its fields, actions, validations and presence
+ * Create one holder type with its fields, actions, validations and presence
  * control, or top up whatever is missing from an existing one.
  */
-async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
+async function ensureHolderType(spec: HolderTypeSpec): Promise<HolderTypeContext> {
   const [existing] = await db
     .select()
-    .from(schema.cardTypes)
+    .from(schema.holderTypes)
     .where(
       and(
-        eq(schema.cardTypes.tenantId, TENANT_ID),
-        eq(schema.cardTypes.name, spec.name),
+        eq(schema.holderTypes.tenantId, TENANT_ID),
+        eq(schema.holderTypes.name, spec.name),
       ),
     )
     .limit(1);
 
-  let cardTypeId: string;
+  let holderTypeId: string;
   if (existing) {
-    cardTypeId = existing.id;
+    holderTypeId = existing.id;
   } else {
     const [created] = await db
-      .insert(schema.cardTypes)
+      .insert(schema.holderTypes)
       .values({
         tenantId: TENANT_ID,
         name: spec.name,
         description: spec.description,
       })
       .returning();
-    cardTypeId = created.id;
+    holderTypeId = created.id;
   }
 
   // Fields, in declaration order — `position` is what the form renders by.
-  let fields = await loadFields(cardTypeId);
+  let fields = await loadFields(holderTypeId);
   for (let i = 0; i < spec.fields.length; i++) {
     const fieldSpec = spec.fields[i];
     if (fields.has(fieldSpec.name)) continue;
-    await addFieldDefinition(cardTypeId, {
+    await addFieldDefinition(holderTypeId, {
       name: fieldSpec.name,
       label: fieldSpec.label,
       fieldType: fieldSpec.fieldType,
@@ -322,28 +322,28 @@ async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
       validationRules: rulesFor(fieldSpec),
     });
   }
-  fields = await loadFields(cardTypeId);
+  fields = await loadFields(holderTypeId);
 
   // Presence control, before the declared actions so `__presence` exists for
   // anything that might target it.
   if (spec.presence) {
-    await enablePresenceControl(TENANT_ID, cardTypeId);
-    fields = await loadFields(cardTypeId);
+    await enablePresenceControl(TENANT_ID, holderTypeId);
+    fields = await loadFields(holderTypeId);
   }
 
   const existingActions = await db
     .select({ name: schema.actionDefinitions.name })
     .from(schema.actionDefinitions)
-    .where(eq(schema.actionDefinitions.cardTypeId, cardTypeId));
+    .where(eq(schema.actionDefinitions.holderTypeId, holderTypeId));
   const actionNames = new Set(existingActions.map((a) => a.name));
 
   for (const action of spec.actions) {
     if (actionNames.has(action.name)) continue;
-    await createActionDefinition(cardTypeId, TENANT_ID, {
+    await createActionDefinition(holderTypeId, TENANT_ID, {
       name: action.name,
       actionType: action.actionType,
       targetFieldDefinitionId: requireField(
-        { id: cardTypeId, name: spec.name, fields },
+        { id: holderTypeId, name: spec.name, fields },
         action.field,
       ).id,
       config: action.config ?? null,
@@ -357,17 +357,17 @@ async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
       rule: schema.scanValidations.rule,
     })
     .from(schema.scanValidations)
-    .where(eq(schema.scanValidations.cardTypeId, cardTypeId));
+    .where(eq(schema.scanValidations.holderTypeId, holderTypeId));
   const validationKeys = new Set(
     existingValidations.map((v) => `${v.fieldDefinitionId}:${v.rule}`),
   );
 
-  const ctx: CardTypeContext = { id: cardTypeId, name: spec.name, fields };
+  const ctx: HolderTypeContext = { id: holderTypeId, name: spec.name, fields };
 
   for (const validation of spec.validations) {
     const field = requireField(ctx, validation.field);
     if (validationKeys.has(`${field.id}:${validation.rule}`)) continue;
-    await createScanValidation(cardTypeId, TENANT_ID, {
+    await createScanValidation(holderTypeId, TENANT_ID, {
       fieldDefinitionId: field.id,
       rule: validation.rule,
       value: validation.value,
@@ -384,18 +384,18 @@ async function ensureCardType(spec: CardTypeSpec): Promise<CardTypeContext> {
  *
  * Rewritten on every run rather than topped up: both are ordered layouts, and a
  * half-applied order is worse than no order at all. Without them the feed rows
- * and the panel render bare card codes, which makes a populated history look
+ * and the panel render bare holder codes, which makes a populated history look
  * empty.
  */
 async function applyDisplayConfig(
-  spec: CardTypeSpec,
-  ctx: CardTypeContext,
+  spec: HolderTypeSpec,
+  ctx: HolderTypeContext,
 ): Promise<void> {
-  await setCardTypeSummaryFields(ctx.id, TENANT_ID, {
+  await setHolderTypeSummaryFields(ctx.id, TENANT_ID, {
     fieldDefinitionIds: spec.summaryFields.map((n) => requireField(ctx, n).id),
   });
 
-  await setCardTypeActiveZoneFields(ctx.id, TENANT_ID, {
+  await setHolderTypeActiveZoneFields(ctx.id, TENANT_ID, {
     cells: spec.activeZone.map((cell) => ({
       fieldDefinitionId: requireField(ctx, cell.field).id,
       position: cell.position,
@@ -406,16 +406,16 @@ async function applyDisplayConfig(
 
 /** Bring the whole tenant definition into being. Safe to re-run. */
 export async function ensureTenantSchema(): Promise<{
-  personal: CardTypeContext;
-  bono: CardTypeContext;
+  personal: HolderTypeContext;
+  bono: HolderTypeContext;
   tenantCreated: boolean;
 }> {
   const { created } = await ensureTenant();
   await ensureDashboardSettings();
 
-  const contexts: CardTypeContext[] = [];
-  for (const spec of CARD_TYPE_SPECS) {
-    const ctx = await ensureCardType(spec);
+  const contexts: HolderTypeContext[] = [];
+  for (const spec of HOLDER_TYPE_SPECS) {
+    const ctx = await ensureHolderType(spec);
     await applyDisplayConfig(spec, ctx);
     contexts.push(ctx);
   }

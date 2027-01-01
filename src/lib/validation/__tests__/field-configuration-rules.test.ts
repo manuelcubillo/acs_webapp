@@ -3,7 +3,7 @@
  *
  * A `select` field's option list and its multiplicity are stored inside
  * `validation_rules` for storage reasons only — they configure what the field
- * IS, they do not constrain what someone typed into it. The card-type wizard
+ * IS, they do not constrain what someone typed into it. The holder-type wizard
  * therefore edits them in a dedicated section and the "Reglas de validación"
  * configurator must never offer them.
  *
@@ -81,7 +81,7 @@ describe("rules hidden from the configurator", () => {
   // Taken out of RULES_BY_FIELD_TYPE on 2026-09-08 to shorten the operator's
   // screen. Their validators stay registered ON PURPOSE, so a field definition
   // that already stores one keeps being enforced — deleting a validator here
-  // would silently stop validating existing cards.
+  // would silently stop validating existing holders.
   const HIDDEN = ["mustBeTrue", "pastOnly", "futureOnly", "maxSizeKb", "allowedFormats"];
 
   it("are absent from every field type's catalogue", () => {

@@ -13,9 +13,9 @@
  *
  * The two empty shapes are both covered, because they arise from different
  * write paths: a field left blank on creation has no `field_values` row at all
- * (`insertFieldValues` skips null/undefined), so it is missing from the card's
+ * (`insertFieldValues` skips null/undefined), so it is missing from the holder's
  * enriched values; a field emptied on a later edit keeps its row with the typed
- * column nulled (`updateCard` upserts nulls).
+ * column nulled (`updateHolder` upserts nulls).
  *
  * `false` and `0` are NOT empty — they are values a rule must still evaluate.
  *
@@ -46,7 +46,7 @@ function rule(
 ): ScanValidationWithField {
   return {
     id: "22222222-2222-2222-2222-222222222222",
-    cardTypeId: "33333333-3333-3333-3333-333333333333",
+    holderTypeId: "33333333-3333-3333-3333-333333333333",
     fieldDefinitionId: FIELD_ID,
     value: null,
     errorMessage: "Regla incumplida",
@@ -348,9 +348,9 @@ describe("validateScan — date rules include today under { relative: \"today\" 
     },
   );
 
-  it("stops alerting on a card whose date is exactly today", () => {
+  it("stops alerting on a holder whose date is exactly today", () => {
     // The alert fires when the rule does NOT pass, so an inclusive comparison
-    // means a carnet expiring today no longer raises an error-level failure.
+    // means a titular expiring today no longer raises an error-level failure.
     const result = validateScan(
       [value(dayOffset(0), "date")],
       [rule({ rule: "date_after", value: TODAY, fieldType: "date" })],

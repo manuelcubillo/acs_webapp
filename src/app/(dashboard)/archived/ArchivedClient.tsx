@@ -3,15 +3,15 @@
 /**
  * ArchivedClient — the trash view UI (phase 4).
  *
- * Two tabs (archived card types / archived cards) rendered as tables. Every row
+ * Two tabs (archived holder types / archived holders) rendered as tables. Every row
  * shows what it is, when it was archived and by whom, and when it will be
  * physically deleted (the retention countdown, precomputed on the server).
  *
  * Actions:
- *   - Restore card  — admin + master (blocked with an actionable message if the
- *                     card's type is still archived; cascaded cards must be
+ *   - Restore holder  — admin + master (blocked with an actionable message if the
+ *                     holder's type is still archived; cascaded holders must be
  *                     restored via their type, so their button is disabled).
- *   - Restore type  — master only (every card type mutation is master-only).
+ *   - Restore type  — master only (every holder type mutation is master-only).
  *   - Delete now    — master only, guarded by a typed-phrase confirmation.
  *   - Empty trash   — master only, typed-phrase confirmation.
  *
@@ -56,26 +56,26 @@ import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import ConfirmPhraseDialog from "@/components/shared/ConfirmPhraseDialog";
 import { cn } from "@/lib/utils";
 import {
-  restoreCardAction,
-  restoreCardTypeAction,
-  purgeArchivedCardNowAction,
-  purgeArchivedCardTypeNowAction,
+  restoreHolderAction,
+  restoreHolderTypeAction,
+  purgeArchivedHolderNowAction,
+  purgeArchivedHolderTypeNowAction,
   emptyTrashAction,
 } from "@/lib/actions/lifecycle";
 import type {
-  ArchivedCardListItem,
-  ArchivedCardTypeListItem,
+  ArchivedHolderListItem,
+  ArchivedHolderTypeListItem,
   TenantRole,
 } from "@/lib/dal/types";
 
 // ─── Row shapes (DAL item + server-computed purge countdown) ──────────────────
 
-export type ArchivedCardRow = ArchivedCardListItem & {
+export type ArchivedHolderRow = ArchivedHolderListItem & {
   purgeDueAt: Date;
   daysLeft: number;
 };
 
-export type ArchivedCardTypeRow = ArchivedCardTypeListItem & {
+export type ArchivedHolderTypeRow = ArchivedHolderTypeListItem & {
   purgeDueAt: Date;
   daysLeft: number;
 };
@@ -88,12 +88,12 @@ const CONFIRM_PHRASE_EMPTY = "vaciar papelera";
 const TEXT = {
   HEADING: "Papelera",
   SUBTITLE:
-    "Tipos de carnet y carnets archivados. Se eliminan definitivamente al agotar el plazo de retención.",
+    "Tipos de titular y titulares archivados. Se eliminan definitivamente al agotar el plazo de retención.",
   RETENTION_NOTE: (days: number) =>
     `Plazo de retención: ${days} ${days === 1 ? "día" : "días"}.`,
 
   TAB_TYPES: "Tipos archivados",
-  TAB_CARDS: "Carnets archivados",
+  TAB_HOLDERS: "Titulares archivados",
 
   EMPTY_TRASH: "Vaciar papelera",
   EMPTY_TRASH_RUNNING: "Vaciando…",
@@ -101,8 +101,8 @@ const TEXT = {
   // Table headers
   COL_TYPE: "Tipo",
   COL_CODE: "Código",
-  COL_CARD_TYPE: "Tipo de carnet",
-  COL_CARDS: "Carnets",
+  COL_HOLDER_TYPE: "Tipo de titular",
+  COL_HOLDERS: "Titulares",
   COL_ARCHIVED: "Archivado",
   COL_PURGE: "Se borra",
   COL_ACTIONS: "Acciones",
@@ -114,32 +114,32 @@ const TEXT = {
   UNKNOWN_USER: "—",
   PURGE_OVERDUE: "vencido",
 
-  EMPTY_TYPES: "No hay tipos de carnet archivados.",
-  EMPTY_CARDS: "No hay carnets archivados.",
+  EMPTY_TYPES: "No hay tipos de titular archivados.",
+  EMPTY_HOLDERS: "No hay titulares archivados.",
 
   // Restore dialogs (light confirmation)
-  RESTORE_CARD_TITLE: "Restaurar carnet",
-  RESTORE_CARD_BODY: (code: string) =>
-    `El carnet ${code} volverá a su estado anterior y reaparecerá en los listados.`,
-  RESTORE_TYPE_TITLE: "Restaurar tipo de carnet",
-  RESTORE_TYPE_BODY: (name: string, cardCount: number) =>
-    cardCount > 0
-      ? `El tipo "${name}" y los ${cardCount} carnets que arrastró a la papelera volverán a estar disponibles.`
+  RESTORE_HOLDER_TITLE: "Restaurar titular",
+  RESTORE_HOLDER_BODY: (code: string) =>
+    `El titular ${code} volverá a su estado anterior y reaparecerá en los listados.`,
+  RESTORE_TYPE_TITLE: "Restaurar tipo de titular",
+  RESTORE_TYPE_BODY: (name: string, holderCount: number) =>
+    holderCount > 0
+      ? `El tipo "${name}" y los ${holderCount} titulares que arrastró a la papelera volverán a estar disponibles.`
       : `El tipo "${name}" volverá a estar disponible.`,
   RESTORE_CONFIRM: "Restaurar",
   RESTORE_RUNNING: "Restaurando…",
   CANCEL: "Cancelar",
 
   // Hard-delete dialogs (typed phrase)
-  DELETE_CARD_TITLE: "Borrar carnet definitivamente",
-  DELETE_CARD_SUBTITLE: "Esta acción no se puede deshacer.",
-  DELETE_CARD_WARNING: (code: string) =>
-    `Se eliminará permanentemente el carnet ${code} y todo su historial de acciones. No se puede recuperar.`,
+  DELETE_HOLDER_TITLE: "Borrar titular definitivamente",
+  DELETE_HOLDER_SUBTITLE: "Esta acción no se puede deshacer.",
+  DELETE_HOLDER_WARNING: (code: string) =>
+    `Se eliminará permanentemente el titular ${code} y todo su historial de acciones. No se puede recuperar.`,
   DELETE_TYPE_TITLE: "Borrar tipo definitivamente",
   DELETE_TYPE_SUBTITLE: "Esta acción no se puede deshacer.",
-  DELETE_TYPE_WARNING: (name: string, cardCount: number) =>
-    `Se eliminarán permanentemente el tipo "${name}", sus ${cardCount} ${
-      cardCount === 1 ? "carnet" : "carnets"
+  DELETE_TYPE_WARNING: (name: string, holderCount: number) =>
+    `Se eliminarán permanentemente el tipo "${name}", sus ${holderCount} ${
+      holderCount === 1 ? "titular" : "titulares"
     } y todo el historial asociado. No se puede recuperar.`,
   DELETE_PHRASE_LABEL: "Para confirmar, escribe exactamente:",
   DELETE_CONFIRM: "Borrar definitivamente",
@@ -147,28 +147,28 @@ const TEXT = {
 
   EMPTY_TITLE: "Vaciar toda la papelera",
   EMPTY_SUBTITLE: "Esta acción no se puede deshacer.",
-  EMPTY_WARNING: (types: number, cards: number) =>
+  EMPTY_WARNING: (types: number, holders: number) =>
     `Se eliminarán permanentemente TODOS los elementos archivados de la organización: ${types} ${
       types === 1 ? "tipo" : "tipos"
-    } y ${cards} ${cards === 1 ? "carnet" : "carnets"}, con todo su historial. No se puede recuperar.`,
+    } y ${holders} ${holders === 1 ? "titular" : "titulares"}, con todo su historial. No se puede recuperar.`,
   EMPTY_PHRASE_LABEL: "Para confirmar, escribe exactamente:",
   EMPTY_CONFIRM: "Vaciar papelera",
 
   // Feedback
-  FB_CARD_RESTORED: (code: string) => `Carnet ${code} restaurado.`,
+  FB_HOLDER_RESTORED: (code: string) => `Titular ${code} restaurado.`,
   FB_TYPE_RESTORED: (name: string, n: number) =>
     n > 0
-      ? `Tipo "${name}" restaurado, junto con ${n} ${n === 1 ? "carnet" : "carnets"}.`
+      ? `Tipo "${name}" restaurado, junto con ${n} ${n === 1 ? "titular" : "titulares"}.`
       : `Tipo "${name}" restaurado.`,
-  FB_CARD_DELETED: (code: string) => `Carnet ${code} eliminado definitivamente.`,
+  FB_HOLDER_DELETED: (code: string) => `Titular ${code} eliminado definitivamente.`,
   FB_TYPE_DELETED: (name: string) =>
     `Tipo "${name}" eliminado definitivamente.`,
-  FB_TRASH_EMPTIED: (types: number, cards: number) =>
-    `Papelera vaciada: ${types} ${types === 1 ? "tipo" : "tipos"} y ${cards} ${
-      cards === 1 ? "carnet" : "carnets"
+  FB_TRASH_EMPTIED: (types: number, holders: number) =>
+    `Papelera vaciada: ${types} ${types === 1 ? "tipo" : "tipos"} y ${holders} ${
+      holders === 1 ? "titular" : "titulares"
     } eliminados.`,
   FB_RESTORE_BLOCKED_TYPE:
-    "No se puede restaurar: su tipo de carnet sigue archivado. Restaura antes el tipo.",
+    "No se puede restaurar: su tipo de titular sigue archivado. Restaura antes el tipo.",
   FB_GENERIC_ERROR: "No se pudo completar la operación.",
 } as const;
 
@@ -190,10 +190,10 @@ function formatPurge(purgeDueAt: Date, daysLeft: number): string {
 // ─── Dialog state ─────────────────────────────────────────────────────────────
 
 type DialogState =
-  | { kind: "restore-card"; card: ArchivedCardRow }
-  | { kind: "restore-type"; cardType: ArchivedCardTypeRow }
-  | { kind: "delete-card"; card: ArchivedCardRow }
-  | { kind: "delete-type"; cardType: ArchivedCardTypeRow }
+  | { kind: "restore-holder"; holder: ArchivedHolderRow }
+  | { kind: "restore-type"; holderType: ArchivedHolderTypeRow }
+  | { kind: "delete-holder"; holder: ArchivedHolderRow }
+  | { kind: "delete-type"; holderType: ArchivedHolderTypeRow }
   | { kind: "empty" }
   | null;
 
@@ -203,15 +203,15 @@ type Feedback = DialogResult | null;
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ArchivedClientProps {
-  archivedCardTypes: ArchivedCardTypeRow[];
-  archivedCards: ArchivedCardRow[];
+  archivedHolderTypes: ArchivedHolderTypeRow[];
+  archivedHolders: ArchivedHolderRow[];
   role: TenantRole;
   retentionDays: number;
 }
 
 export default function ArchivedClient({
-  archivedCardTypes,
-  archivedCards,
+  archivedHolderTypes,
+  archivedHolders,
   role,
   retentionDays,
 }: ArchivedClientProps) {
@@ -222,10 +222,10 @@ export default function ArchivedClient({
   const [isRunning, setIsRunning] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
-  const hasAny = archivedCardTypes.length > 0 || archivedCards.length > 0;
+  const hasAny = archivedHolderTypes.length > 0 || archivedHolders.length > 0;
   const defaultTab =
-    archivedCardTypes.length === 0 && archivedCards.length > 0
-      ? "cards"
+    archivedHolderTypes.length === 0 && archivedHolders.length > 0
+      ? "holders"
       : "types";
 
   const closeDialog = () => {
@@ -261,10 +261,10 @@ export default function ArchivedClient({
     state: NonNullable<DialogState>,
   ): Promise<DialogResult> {
     switch (state.kind) {
-      case "restore-card": {
-        const res = await restoreCardAction(state.card.id);
+      case "restore-holder": {
+        const res = await restoreHolderAction(state.holder.id);
         if (res.success)
-          return { tone: "success", message: TEXT.FB_CARD_RESTORED(state.card.code) };
+          return { tone: "success", message: TEXT.FB_HOLDER_RESTORED(state.holder.code) };
         return {
           tone: "error",
           message:
@@ -274,27 +274,27 @@ export default function ArchivedClient({
         };
       }
       case "restore-type": {
-        const res = await restoreCardTypeAction(state.cardType.id);
+        const res = await restoreHolderTypeAction(state.holderType.id);
         if (res.success)
           return {
             tone: "success",
             message: TEXT.FB_TYPE_RESTORED(
-              state.cardType.name,
-              res.data.affectedCards,
+              state.holderType.name,
+              res.data.affectedHolders,
             ),
           };
         return { tone: "error", message: res.error ?? TEXT.FB_GENERIC_ERROR };
       }
-      case "delete-card": {
-        const res = await purgeArchivedCardNowAction(state.card.id);
+      case "delete-holder": {
+        const res = await purgeArchivedHolderNowAction(state.holder.id);
         if (res.success)
-          return { tone: "success", message: TEXT.FB_CARD_DELETED(state.card.code) };
+          return { tone: "success", message: TEXT.FB_HOLDER_DELETED(state.holder.code) };
         return { tone: "error", message: res.error ?? TEXT.FB_GENERIC_ERROR };
       }
       case "delete-type": {
-        const res = await purgeArchivedCardTypeNowAction(state.cardType.id);
+        const res = await purgeArchivedHolderTypeNowAction(state.holderType.id);
         if (res.success)
-          return { tone: "success", message: TEXT.FB_TYPE_DELETED(state.cardType.name) };
+          return { tone: "success", message: TEXT.FB_TYPE_DELETED(state.holderType.name) };
         return { tone: "error", message: res.error ?? TEXT.FB_GENERIC_ERROR };
       }
       case "empty": {
@@ -303,8 +303,8 @@ export default function ArchivedClient({
           return {
             tone: "success",
             message: TEXT.FB_TRASH_EMPTIED(
-              res.data.deletedCardTypes,
-              res.data.deletedCards,
+              res.data.deletedHolderTypes,
+              res.data.deletedHolders,
             ),
           };
         return { tone: "error", message: res.error ?? TEXT.FB_GENERIC_ERROR };
@@ -381,32 +381,32 @@ export default function ArchivedClient({
           <TabsTrigger value="types" className="gap-1.5">
             <CreditCard className="size-3.5" strokeWidth={1.8} />
             {TEXT.TAB_TYPES}
-            <CountPill n={archivedCardTypes.length} />
+            <CountPill n={archivedHolderTypes.length} />
           </TabsTrigger>
-          <TabsTrigger value="cards" className="gap-1.5">
+          <TabsTrigger value="holders" className="gap-1.5">
             <IdCard className="size-3.5" strokeWidth={1.8} />
-            {TEXT.TAB_CARDS}
-            <CountPill n={archivedCards.length} />
+            {TEXT.TAB_HOLDERS}
+            <CountPill n={archivedHolders.length} />
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="types" className="mt-4">
           <ArchivedTypesTable
-            rows={archivedCardTypes}
+            rows={archivedHolderTypes}
             isMaster={isMaster}
             isRunning={isRunning}
-            onRestore={(cardType) => openDialog({ kind: "restore-type", cardType })}
-            onDelete={(cardType) => openDialog({ kind: "delete-type", cardType })}
+            onRestore={(holderType) => openDialog({ kind: "restore-type", holderType })}
+            onDelete={(holderType) => openDialog({ kind: "delete-type", holderType })}
           />
         </TabsContent>
 
-        <TabsContent value="cards" className="mt-4">
-          <ArchivedCardsTable
-            rows={archivedCards}
+        <TabsContent value="holders" className="mt-4">
+          <ArchivedHoldersTable
+            rows={archivedHolders}
             isMaster={isMaster}
             isRunning={isRunning}
-            onRestore={(card) => openDialog({ kind: "restore-card", card })}
-            onDelete={(card) => openDialog({ kind: "delete-card", card })}
+            onRestore={(holder) => openDialog({ kind: "restore-holder", holder })}
+            onDelete={(holder) => openDialog({ kind: "delete-holder", holder })}
           />
         </TabsContent>
       </Tabs>
@@ -414,17 +414,17 @@ export default function ArchivedClient({
       {/* ── Confirmation dialogs ─────────────────────────────────────────────── */}
 
       <ConfirmDialog
-        open={dialog?.kind === "restore-card"}
+        open={dialog?.kind === "restore-holder"}
         isLoading={isRunning}
         icon={RotateCcw}
-        title={TEXT.RESTORE_CARD_TITLE}
+        title={TEXT.RESTORE_HOLDER_TITLE}
         confirmLabel={TEXT.RESTORE_CONFIRM}
         confirmingLabel={TEXT.RESTORE_RUNNING}
         cancelLabel={TEXT.CANCEL}
         onConfirm={handleConfirm}
         onCancel={closeDialog}
       >
-        {dialog?.kind === "restore-card" && TEXT.RESTORE_CARD_BODY(dialog.card.code)}
+        {dialog?.kind === "restore-holder" && TEXT.RESTORE_HOLDER_BODY(dialog.holder.code)}
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -439,15 +439,15 @@ export default function ArchivedClient({
         onCancel={closeDialog}
       >
         {dialog?.kind === "restore-type" &&
-          TEXT.RESTORE_TYPE_BODY(dialog.cardType.name, dialog.cardType.cardCount)}
+          TEXT.RESTORE_TYPE_BODY(dialog.holderType.name, dialog.holderType.holderCount)}
       </ConfirmDialog>
 
       <ConfirmPhraseDialog
-        open={dialog?.kind === "delete-card"}
+        open={dialog?.kind === "delete-holder"}
         isLoading={isRunning}
-        title={TEXT.DELETE_CARD_TITLE}
-        description={TEXT.DELETE_CARD_SUBTITLE}
-        warning={dialog?.kind === "delete-card" && TEXT.DELETE_CARD_WARNING(dialog.card.code)}
+        title={TEXT.DELETE_HOLDER_TITLE}
+        description={TEXT.DELETE_HOLDER_SUBTITLE}
+        warning={dialog?.kind === "delete-holder" && TEXT.DELETE_HOLDER_WARNING(dialog.holder.code)}
         confirmPhrase={CONFIRM_PHRASE_DELETE}
         phraseLabel={TEXT.DELETE_PHRASE_LABEL}
         confirmLabel={TEXT.DELETE_CONFIRM}
@@ -464,7 +464,7 @@ export default function ArchivedClient({
         description={TEXT.DELETE_TYPE_SUBTITLE}
         warning={
           dialog?.kind === "delete-type" &&
-          TEXT.DELETE_TYPE_WARNING(dialog.cardType.name, dialog.cardType.cardCount)
+          TEXT.DELETE_TYPE_WARNING(dialog.holderType.name, dialog.holderType.holderCount)
         }
         confirmPhrase={CONFIRM_PHRASE_DELETE}
         phraseLabel={TEXT.DELETE_PHRASE_LABEL}
@@ -480,7 +480,7 @@ export default function ArchivedClient({
         isLoading={isRunning}
         title={TEXT.EMPTY_TITLE}
         description={TEXT.EMPTY_SUBTITLE}
-        warning={TEXT.EMPTY_WARNING(archivedCardTypes.length, archivedCards.length)}
+        warning={TEXT.EMPTY_WARNING(archivedHolderTypes.length, archivedHolders.length)}
         confirmPhrase={CONFIRM_PHRASE_EMPTY}
         phraseLabel={TEXT.EMPTY_PHRASE_LABEL}
         confirmLabel={TEXT.EMPTY_CONFIRM}
@@ -549,11 +549,11 @@ function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
 // ─── Types table ──────────────────────────────────────────────────────────────
 
 interface TypesTableProps {
-  rows: ArchivedCardTypeRow[];
+  rows: ArchivedHolderTypeRow[];
   isMaster: boolean;
   isRunning: boolean;
-  onRestore: (cardType: ArchivedCardTypeRow) => void;
-  onDelete: (cardType: ArchivedCardTypeRow) => void;
+  onRestore: (holderType: ArchivedHolderTypeRow) => void;
+  onDelete: (holderType: ArchivedHolderTypeRow) => void;
 }
 
 function ArchivedTypesTable({
@@ -569,7 +569,7 @@ function ArchivedTypesTable({
         <TableHeader>
           <TableRow>
             <TableHead>{TEXT.COL_TYPE}</TableHead>
-            <TableHead>{TEXT.COL_CARDS}</TableHead>
+            <TableHead>{TEXT.COL_HOLDERS}</TableHead>
             <TableHead>{TEXT.COL_ARCHIVED}</TableHead>
             <TableHead>{TEXT.COL_PURGE}</TableHead>
             {isMaster && <TableHead className="text-right">{TEXT.COL_ACTIONS}</TableHead>}
@@ -585,7 +585,7 @@ function ArchivedTypesTable({
                 <TableCell>
                   <Badge variant="secondary" className="gap-1">
                     <IdCard aria-hidden className="size-3" strokeWidth={1.8} />
-                    {t.cardCount}
+                    {t.holderCount}
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -627,23 +627,23 @@ function ArchivedTypesTable({
   );
 }
 
-// ─── Cards table ──────────────────────────────────────────────────────────────
+// ─── Holders table ──────────────────────────────────────────────────────────────
 
-interface CardsTableProps {
-  rows: ArchivedCardRow[];
+interface HoldersTableProps {
+  rows: ArchivedHolderRow[];
   isMaster: boolean;
   isRunning: boolean;
-  onRestore: (card: ArchivedCardRow) => void;
-  onDelete: (card: ArchivedCardRow) => void;
+  onRestore: (holder: ArchivedHolderRow) => void;
+  onDelete: (holder: ArchivedHolderRow) => void;
 }
 
-function ArchivedCardsTable({
+function ArchivedHoldersTable({
   rows,
   isMaster,
   isRunning,
   onRestore,
   onDelete,
-}: CardsTableProps) {
+}: HoldersTableProps) {
   const router = useRouter();
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -651,7 +651,7 @@ function ArchivedCardsTable({
         <TableHeader>
           <TableRow>
             <TableHead>{TEXT.COL_CODE}</TableHead>
-            <TableHead>{TEXT.COL_CARD_TYPE}</TableHead>
+            <TableHead>{TEXT.COL_HOLDER_TYPE}</TableHead>
             <TableHead>{TEXT.COL_ARCHIVED}</TableHead>
             <TableHead>{TEXT.COL_PURGE}</TableHead>
             <TableHead className="text-right">{TEXT.COL_ACTIONS}</TableHead>
@@ -659,20 +659,20 @@ function ArchivedCardsTable({
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
-            <EmptyRow colSpan={5} message={TEXT.EMPTY_CARDS} />
+            <EmptyRow colSpan={5} message={TEXT.EMPTY_HOLDERS} />
           ) : (
             rows.map((c) => (
               <TableRow
                 key={c.id}
                 onClick={() =>
-                  router.push(`/cards/${encodeURIComponent(c.code)}?from=archived`)
+                  router.push(`/holders/${encodeURIComponent(c.code)}?from=archived`)
                 }
                 className="cursor-pointer hover:bg-accent/40"
               >
                 <TableCell className="font-mono font-medium text-foreground">
                   {c.code}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{c.cardTypeName}</TableCell>
+                <TableCell className="text-muted-foreground">{c.holderTypeName}</TableCell>
                 <TableCell>
                   <ArchivedCell archivedAt={c.archivedAt} archivedByName={c.archivedByName} />
                 </TableCell>
@@ -681,7 +681,7 @@ function ArchivedCardsTable({
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
-                    {/* Restore: admin + master. A card dragged in by its type
+                    {/* Restore: admin + master. A holder dragged in by its type
                         must be restored via the type, so disable it here. */}
                     <Button
                       variant="outline"

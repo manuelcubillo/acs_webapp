@@ -7,7 +7,7 @@
  * question: a scan row carries no direction, because the deployment has one
  * attended reader per access point and no notion of reader identity. Direction
  * comes from toggle semantics instead — each operational scan flips a boolean
- * on the card — and this page reads that boolean.
+ * on the holder — and this page reads that boolean.
  *
  * Accessible to: operator | admin | master
  * See ADR 2026-08-24-presence-control.md.
@@ -30,7 +30,7 @@ const TEXT = {
   TITLE: "Recinto",
   DISABLED_TITLE: "Control de presencia desactivado",
   DISABLED_BODY:
-    "Ningún tipo de carnet tiene el control de presencia activado. Actívalo desde el asistente de tipos de carnet para saber quién está dentro del recinto.",
+    "Ningún tipo de titular tiene el control de presencia activado. Actívalo desde el asistente de tipos de titular para saber quién está dentro del recinto.",
 } as const;
 
 export default async function PresencePage() {

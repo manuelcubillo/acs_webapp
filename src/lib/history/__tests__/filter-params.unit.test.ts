@@ -19,7 +19,7 @@ import {
 } from "../filter-params";
 import type { ActionHistoryFilters } from "@/lib/dal/types";
 
-const CARD_TYPE_ID = "11111111-1111-4111-8111-111111111111";
+const HOLDER_TYPE_ID = "11111111-1111-4111-8111-111111111111";
 const ACTION_ID = "22222222-2222-4222-8222-222222222222";
 const FIELD_ID = "33333333-3333-4333-8333-333333333333";
 
@@ -51,10 +51,10 @@ describe("buildHistoryQuery / parseHistoryParams", () => {
       filters: {
         dateFrom: new Date("2026-08-01T10:00:00.000Z"),
         dateTo: new Date("2026-08-02T22:30:00.000Z"),
-        cardTypeIds: [CARD_TYPE_ID],
+        holderTypeIds: [HOLDER_TYPE_ID],
         actionDefinitionIds: [ACTION_ID],
         executedBy: "user_abc123",
-        cardCode: "444089",
+        holderCode: "444089",
         fieldFilters: [
           {
             fieldDefinitionIds: [FIELD_ID],
@@ -90,7 +90,7 @@ describe("buildHistoryQuery / parseHistoryParams", () => {
 
   it("omits every other default, so an untouched view stays minimal", () => {
     const query = buildHistoryQuery({
-      filters: { cardCode: "A1" },
+      filters: { holderCode: "A1" },
       showScans: true,
       page: 1,
     });
@@ -108,10 +108,10 @@ describe("buildHistoryQuery / parseHistoryParams", () => {
 describe("parseHistoryParams — defensive", () => {
   it("drops ids that are not UUIDs", () => {
     const { filters } = parseHistoryParams({
-      ct: `${CARD_TYPE_ID},not-a-uuid`,
+      ct: `${HOLDER_TYPE_ID},not-a-uuid`,
       act: "also-not-a-uuid",
     });
-    expect(filters.cardTypeIds).toEqual([CARD_TYPE_ID]);
+    expect(filters.holderTypeIds).toEqual([HOLDER_TYPE_ID]);
     expect(filters.actionDefinitionIds).toBeUndefined();
   });
 
@@ -144,7 +144,7 @@ describe("parseHistoryParams — defensive", () => {
   });
 
   it("treats a repeated param as its first value", () => {
-    expect(parseHistoryParams({ code: ["A1", "B2"] }).filters.cardCode).toBe("A1");
+    expect(parseHistoryParams({ code: ["A1", "B2"] }).filters.holderCode).toBe("A1");
   });
 
   it("shows scans unless the toggle is explicitly off", () => {
@@ -208,7 +208,7 @@ describe("parseHistoryParams — injected scan default", () => {
   });
 
   it("round trips a flipped toggle through the hq blob", () => {
-    // The operator turns scans ON in a presence tenant, opens a card, comes
+    // The operator turns scans ON in a presence tenant, opens a holder, comes
     // back: the blob carries scans=1 explicitly, so the default never reasserts.
     const flipped = buildHistoryQuery({ filters: {}, showScans: true, page: 1 });
     expect(flipped).toContain("scans=1");
@@ -218,28 +218,28 @@ describe("parseHistoryParams — injected scan default", () => {
 });
 
 describe("toEffectiveFilters", () => {
-  const base: ActionHistoryFilters = { cardCode: "A1" };
+  const base: ActionHistoryFilters = { holderCode: "A1" };
 
   it("sends an EXPLICIT list even when nothing is selected", () => {
     // Never `undefined`. Before A2 the toggle-on path deleted the key, so no
     // log-type predicate was applied at all — which is how `lifecycle` rows had
     // been reaching /history for a month while the docs said they could not.
     expect(toEffectiveFilters(base, true)).toEqual({
-      cardCode: "A1",
+      holderCode: "A1",
       logTypes: ["scan", "action", "card_edit", "lifecycle"],
     });
   });
 
   it("removes only `scan` when scans are hidden", () => {
     expect(toEffectiveFilters(base, false)).toEqual({
-      cardCode: "A1",
+      holderCode: "A1",
       logTypes: ["action", "card_edit", "lifecycle"],
     });
   });
 
   it("honours the panel's selection when there is one", () => {
     expect(toEffectiveFilters({ ...base, logTypes: ["card_edit"] }, true)).toEqual({
-      cardCode: "A1",
+      holderCode: "A1",
       logTypes: ["card_edit"],
     });
   });
@@ -247,7 +247,7 @@ describe("toEffectiveFilters", () => {
   it("intersects the two controls — the toggle can only ever remove `scan`", () => {
     expect(
       toEffectiveFilters({ ...base, logTypes: ["scan", "card_edit"] }, false),
-    ).toEqual({ cardCode: "A1", logTypes: ["card_edit"] });
+    ).toEqual({ holderCode: "A1", logTypes: ["card_edit"] });
   });
 
   it("yields an EMPTY list when the two controls contradict each other", () => {
@@ -256,7 +256,7 @@ describe("toEffectiveFilters", () => {
     // everything", which is what would show the whole table to an operator who
     // asked for none of it.
     expect(toEffectiveFilters({ ...base, logTypes: ["scan"] }, false)).toEqual({
-      cardCode: "A1",
+      holderCode: "A1",
       logTypes: [],
     });
   });

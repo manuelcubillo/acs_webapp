@@ -1,18 +1,18 @@
 /**
- * `captureCardSnapshot` — load, build, dedupe, in one call.
+ * `captureHolderSnapshot` — load, build, dedupe, in one call.
  *
- * The four write paths (`logScanEntry`'s caller, `executeAction`, `createCard`,
- * `updateCard`) all want the same three steps, and doing them separately at
- * each site is how the payloads would drift apart. `ensureCardSnapshot` stays
+ * The four write paths (`logScanEntry`'s caller, `executeAction`, `createHolder`,
+ * `updateHolder`) all want the same three steps, and doing them separately at
+ * each site is how the payloads would drift apart. `ensureHolderSnapshot` stays
  * separate underneath so it can be exercised with a hand-made payload.
  */
 
-import { ensureCardSnapshot, type EnsureCardSnapshotResult } from "./ensure-snapshot";
-import { buildCardSnapshotFromDb } from "./source";
+import { ensureHolderSnapshot, type EnsureHolderSnapshotResult } from "./ensure-snapshot";
+import { buildHolderSnapshotFromDb } from "./source";
 import { NotFoundError } from "@/lib/dal/errors";
 
 /**
- * Freeze a card's CURRENT state and return the snapshot a log row should point
+ * Freeze a holder's CURRENT state and return the snapshot a log row should point
  * at.
  *
  * Call it AFTER the value write it is meant to describe has completed. The
@@ -21,16 +21,16 @@ import { NotFoundError } from "@/lib/dal/errors";
  * record a state that may never have existed.
  *
  * @param tenantId - Tenant UUID, always from the session.
- * @param cardId   - Internal card UUID.
+ * @param holderId   - Internal holder UUID.
  * @returns The snapshot id to stamp, and whether this call created it.
- * @throws {NotFoundError} If the card does not exist within the tenant.
+ * @throws {NotFoundError} If the holder does not exist within the tenant.
  */
-export async function captureCardSnapshot(
+export async function captureHolderSnapshot(
   tenantId: string,
-  cardId: string,
-): Promise<EnsureCardSnapshotResult> {
-  const built = await buildCardSnapshotFromDb(tenantId, cardId);
-  if (!built) throw new NotFoundError("Card", cardId);
+  holderId: string,
+): Promise<EnsureHolderSnapshotResult> {
+  const built = await buildHolderSnapshotFromDb(tenantId, holderId);
+  if (!built) throw new NotFoundError("Holder", holderId);
 
-  return ensureCardSnapshot({ tenantId, cardId, payload: built.payload });
+  return ensureHolderSnapshot({ tenantId, holderId, payload: built.payload });
 }

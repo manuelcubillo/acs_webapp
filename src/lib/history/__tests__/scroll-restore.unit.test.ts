@@ -4,7 +4,7 @@
  * Pure unit tests — `window` is stubbed with a minimal sessionStorage, which is
  * all the module touches. The mechanism itself lives in
  * `src/lib/navigation/return-scroll.ts`; these exercise it through the history
- * binding, and `src/lib/cards/__tests__` covers that two bindings stay apart.
+ * binding, and `src/lib/holders/__tests__` covers that two bindings stay apart.
  *
  * The two rules that matter:
  *   1. One-shot — a stored offset is consumed on read, so a later plain visit

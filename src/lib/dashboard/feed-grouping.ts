@@ -95,7 +95,7 @@ export type GroupedFeedEntry =
   | {
       kind: "scan";
       key: string;
-      /** The scan row itself — supplies card, photo, summary fields, time. */
+      /** The scan row itself — supplies holder, photo, summary fields, time. */
       entry: ActivityFeedEntry;
       /**
        * The auto-actions this scan caused, in execution order (oldest first),
@@ -120,10 +120,10 @@ export type GroupedFeedEntry =
       oldest: ActivityFeedEntry;
     };
 
-/** Rows that can merge as repeats: same card, same action, same person, same direction. */
+/** Rows that can merge as repeats: same holder, same action, same person, same direction. */
 function repeatKey(entry: ActivityFeedEntry): string {
   // The user is part of the identity on purpose. Two operators firing the same
-  // action on the same card are two facts; merging them would erase who did
+  // action on the same holder are two facts; merging them would erase who did
   // what, which is the one thing an audit surface must not do.
   //
   // The presence direction is part of it for the same reason: an entry and an
@@ -132,7 +132,7 @@ function repeatKey(entry: ActivityFeedEntry): string {
   // this stops presence rows from merging at all — consecutive toggles always
   // alternate, since PresenceControl's active segment does not fire.
   return [
-    entry.cardId,
+    entry.holderId,
     entry.actionDefinitionId ?? "",
     entry.executedBy ?? "",
     entry.presenceAfterValue === null ? "" : String(entry.presenceAfterValue),
@@ -146,7 +146,7 @@ function repeatKey(entry: ActivityFeedEntry): string {
  * `scanLogId`. An action whose scan is NOT in the window (it fell past the
  * feed limit) renders standalone; it is never dropped.
  *
- * Rule 2 — consecutive uncorrelated `action` rows merge when they share card +
+ * Rule 2 — consecutive uncorrelated `action` rows merge when they share holder +
  * action + user + presence direction and each is within
  * `MANUAL_GROUP_WINDOW_MS` of its neighbour.
  *

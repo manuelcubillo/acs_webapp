@@ -1,12 +1,17 @@
 /**
  * Access Control Schema
  *
- * Multi-tenant access control system with dynamic card types.
- * Each tenant defines card types (templates) with configurable field definitions.
- * Cards (issued credentials) hold typed field values per definition.
- * Actions (e.g. guest entry/exit) are logged per card.
+ * Multi-tenant access control system with dynamic holder types.
+ * Each tenant defines holder types (templates) with configurable field definitions.
+ * Holders (people, dwellings or vouchers) hold typed field values per definition.
+ * Actions (e.g. guest entry/exit) are logged per holder.
  *
  * Design decisions:
+ * - Five tables still name their reference columns `card_id`, `card_type_id` and
+ *   `card_snapshot_id` in the database, mapped here to `holderId`,
+ *   `holderTypeId` and `holderSnapshotId`: field_definitions, field_values,
+ *   action_definitions, scan_validations and action_logs. Raw SQL must use the
+ *   database name. See ADR 2027-01-01-card-to-holder-rename.md.
  * - field_values uses separate typed columns (value_text, value_number, etc.)
  *   to preserve type integrity at the database level.
  * - field_definitions are soft-deleted (is_active = false), never hard-deleted,
@@ -14,7 +19,7 @@
  *   WARNING: this invariant is now enforced by the DAL ONLY. The FKs pointing at
  *   field_definitions / action_definitions were RESTRICT until 2026-07-17; they
  *   are CASCADE now so that the archive purge job can physically delete a whole
- *   card type in one statement. A hard delete of a field_definition therefore no
+ *   holder type in one statement. A hard delete of a field_definition therefore no
  *   longer errors — it silently takes its field_values with it. Never hard-delete
  *   one outside the purge path. See ADR 2026-07-17-card-lifecycle-archiving.md.
  * - Photos are stored as object keys (not URLs) in value_text. Keys are
@@ -57,7 +62,7 @@ export const MAX_ARCHIVE_RETENTION_DAYS = 365;
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
-/** Available field types for dynamic card definitions */
+/** Available field types for dynamic holder definitions */
 export const fieldTypeEnum = pgEnum("field_type", [
   "text",
   "number",
@@ -68,14 +73,14 @@ export const fieldTypeEnum = pgEnum("field_type", [
 ]);
 
 /**
- * Types of actions that can be performed on a card.
+ * Types of actions that can be performed on a holder.
  * Each type operates on a specific target field:
  *   - increment / decrement → numeric fields
  *   - check / uncheck       → boolean fields
  *   - toggle                → boolean fields (flips the current value)
  *
  * `toggle` is a general-purpose action type available to any boolean field on
- * any card type. It computes `!(current ?? false)`, so a card with no
+ * any holder type. It computes `!(current ?? false)`, so a holder with no
  * field_values row yet yields `true` on its first execution. Presence control
  * is its first consumer (see ADR 2026-08-24-presence-control.md) but it is not
  * presence-specific.
@@ -89,20 +94,20 @@ export const actionTypeEnum = pgEnum("action_type", [
 ]);
 
 /**
- * Lifecycle status shared by cards and card types.
+ * Lifecycle status shared by holders and holder types.
  *
  * - active:   operational.
  * - inactive: switched off operationally. Stays forever, never purged.
  * - archived: in the trash. Countdown starts at archived_at; once the tenant's
  *             archive_retention_days elapses the row is physically deleted.
  *             Excluded from normal management lists and searches.
- * - expired:  cards only — card_types carries a CHECK forbidding this value.
+ * - expired:  holders only — holder_types carries a CHECK forbidding this value.
  *             Reserved for a future automatic expiry mechanism; nothing sets it
  *             today. Every rule in the lifecycle service treats it exactly like
  *             `inactive`.
  *
  * Replaces the former `card_status` enum (which also had an unused `suspended`)
- * and the former `card_types.is_active` boolean. See ADR
+ * and the former `holder_types.is_active` boolean. See ADR
  * 2026-07-17-card-lifecycle-archiving.md.
  */
 export const lifecycleStatusEnum = pgEnum("lifecycle_status", [
@@ -116,8 +121,8 @@ export const lifecycleStatusEnum = pgEnum("lifecycle_status", [
  * Role a user holds within a tenant.
  * Roles are strictly hierarchical: master > admin > operator.
  * - operator: read-only + execute actions.
- * - admin: operator + create/edit/delete cards.
- * - master: admin + tenant configuration (card types, fields, action defs, members).
+ * - admin: operator + create/edit/delete holders.
+ * - master: admin + tenant configuration (holder types, fields, action defs, members).
  */
 export const tenantRoleEnum = pgEnum("tenant_role", [
   "operator",
@@ -126,7 +131,7 @@ export const tenantRoleEnum = pgEnum("tenant_role", [
 ]);
 
 /**
- * Scan mode configures how operators scan card codes.
+ * Scan mode configures how operators scan holder codes.
  * - camera: device camera (QR/barcode via html5-qrcode).
  * - external_reader: USB/Bluetooth barcode reader (acts as keyboard).
  * - both: allow either method.
@@ -139,17 +144,17 @@ export const scanModeEnum = pgEnum("scan_mode", [
 
 /**
  * Type of entry in the action_logs table.
- * - scan:      A card was scanned (no field mutation). Logged for activity feed.
- * - action:    An action was executed on a card (field mutation occurred).
- * - lifecycle: A card changed lifecycle status (activate / deactivate / archive
+ * - scan:      A holder was scanned (no field mutation). Logged for activity feed.
+ * - action:    An action was executed on a holder (field mutation occurred).
+ * - lifecycle: A holder changed lifecycle status (activate / deactivate / archive
  *              / restore). actionDefinitionId is null; metadata carries
- *              from/to statuses. Card types are NOT audited — they only bump
+ *              from/to statuses. Holder types are NOT audited — they only bump
  *              updated_at.
- * - card_edit: An administrator saved the card edit form AND it changed at
+ * - card_edit: An administrator saved the holder edit form AND it changed at
  *              least one field value. actionDefinitionId is null; the change
- *              itself is recorded by the `card_snapshot_id` this row points at,
+ *              itself is recorded by the `holder_snapshot_id` this row points at,
  *              not by metadata. A save that altered nothing writes no row —
- *              see `updateCard` in src/lib/dal/cards.ts.
+ *              see `updateHolder` in src/lib/dal/holders.ts.
  *
  * `lifecycle` entries are deliberately NOT surfaced by the activity feed.
  * `card_edit` entries are surfaced NOWHERE yet: the feed excludes them
@@ -172,11 +177,11 @@ export const dimensionUnitEnum = pgEnum("dimension_unit", ["mm", "px"]);
 
 // ─── Tenants ─────────────────────────────────────────────────────────────────
 
-/** Organization or client that owns card types and cards */
+/** Organization or client that owns holder types and holders */
 export const tenants = pgTable("tenants", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  /** Preferred card scanning method for all operators of this tenant. */
+  /** Preferred holder scanning method for all operators of this tenant. */
   scanMode: scanModeEnum("scan_mode").notNull().default("both"),
   /**
    * Object key (not URL) of the tenant logo in the photo storage bucket.
@@ -196,7 +201,7 @@ export const tenants = pgTable("tenants", {
    */
   scanStrategy: text("scan_strategy").notNull().default("standard"),
   /**
-   * How many days an archived card / card type stays in the trash before it is
+   * How many days an archived holder / holder type stays in the trash before it is
    * physically deleted by the purge job. Master-editable per tenant; there is no
    * platform-wide global (this app has no super-admin — `master` is a per-tenant
    * role, so a cross-tenant setting would have no coherent owner).
@@ -210,20 +215,20 @@ export const tenants = pgTable("tenants", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-// ─── Card Types ──────────────────────────────────────────────────────────────
+// ─── Holder Types ──────────────────────────────────────────────────────────────
 
 /**
- * Template defining a type of card (e.g. "Employee Badge", "Visitor Pass")
+ * Template defining a type of holder (e.g. "Employee Badge", "Visitor Pass")
  *
  * Lifecycle: `status` replaced the former `is_active` boolean (true -> 'active',
- * false -> 'inactive'). Archiving a card type cascades to all its cards — see
- * `src/lib/server/lifecycle/card-types.ts`.
+ * false -> 'inactive'). Archiving a holder type cascades to all its holders — see
+ * `src/lib/server/lifecycle/holder-types.ts`.
  *
- * Card types are never `expired` (that state belongs to cards only), which the
+ * Holder types are never `expired` (that state belongs to holders only), which the
  * CHECK below enforces at the database level since the enum is shared.
  */
-export const cardTypes = pgTable(
-  "card_types",
+export const holderTypes = pgTable(
+  "holder_types",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id")
@@ -232,7 +237,7 @@ export const cardTypes = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     status: lifecycleStatusEnum("status").notNull().default("active"),
-    /** When this card type entered the trash. Null unless status = 'archived'. */
+    /** When this holder type entered the trash. Null unless status = 'archived'. */
     archivedAt: timestamp("archived_at"),
     /** Who archived it. Null unless status = 'archived'. */
     archivedBy: text("archived_by").references(() => user.id, {
@@ -242,7 +247,7 @@ export const cardTypes = pgTable(
     statusBeforeArchive: lifecycleStatusEnum("status_before_archive"),
     /**
      * The boolean field designated to hold "is inside the facility" for this
-     * card type. NULL means this card type does not participate in presence
+     * holder type. NULL means this holder type does not participate in presence
      * control — that is the default and the majority case.
      *
      * The referenced field (and the toggle action that flips it) are
@@ -250,9 +255,9 @@ export const cardTypes = pgTable(
      * `src/lib/server/presence/provisioning.ts`. Never set this by hand.
      *
      * ON DELETE SET NULL rather than CASCADE or RESTRICT: the purge job deletes
-     * a card type's whole subtree in one statement, and this FK must not be
+     * a holder type's whole subtree in one statement, and this FK must not be
      * able to block it. Note the deliberate circularity with
-     * `field_definitions.card_type_id` — the rows are created in order (field
+     * `field_definitions.holder_type_id` — the rows are created in order (field
      * first, then this pointer via a follow-up UPDATE), so neither FK is ever
      * unsatisfied. See ADR 2026-08-24-presence-control.md.
      */
@@ -264,17 +269,17 @@ export const cardTypes = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    index("card_types_tenant_id_idx").on(table.tenantId),
-    index("card_types_tenant_status_idx").on(table.tenantId, table.status),
+    index("holder_types_tenant_id_idx").on(table.tenantId),
+    index("holder_types_tenant_status_idx").on(table.tenantId, table.status),
     /** Supports the purge job's scan for expired trash. */
-    index("card_types_archived_at_idx")
+    index("holder_types_archived_at_idx")
       .on(table.archivedAt)
       .where(sql`${table.archivedAt} IS NOT NULL`),
-    /** `expired` is a card-only state. */
-    check("card_types_no_expired_ck", sql`${table.status} <> 'expired'`),
+    /** `expired` is a holder-only state. */
+    check("holder_types_no_expired_ck", sql`${table.status} <> 'expired'`),
     /** Trash metadata is present exactly when archived, and never points at 'archived'. */
     check(
-      "card_types_archive_metadata_ck",
+      "holder_types_archive_metadata_ck",
       sql`(${table.status} = 'archived') = (${table.archivedAt} IS NOT NULL)
           AND (${table.status} = 'archived') = (${table.statusBeforeArchive} IS NOT NULL)
           AND (${table.statusBeforeArchive} IS NULL OR ${table.statusBeforeArchive} <> 'archived')`,
@@ -285,8 +290,8 @@ export const cardTypes = pgTable(
 // ─── Field Definitions ───────────────────────────────────────────────────────
 
 /**
- * Configurable field schema for a card type.
- * Defines what data each card of this type collects.
+ * Configurable field schema for a holder type.
+ * Defines what data each holder of this type collects.
  *
  * Soft-deleted via is_active flag — never hard-deleted to preserve
  * referential integrity with existing field_values.
@@ -295,16 +300,16 @@ export const fieldDefinitions = pgTable(
   "field_definitions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("card_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** Internal identifier (snake_case recommended) */
     name: text("name").notNull(),
     /** User-facing display label */
     label: text("label").notNull(),
     fieldType: fieldTypeEnum("field_type").notNull(),
     isRequired: boolean("is_required").notNull().default(false),
-    /** Display order within the card type form */
+    /** Display order within the holder type form */
     position: integer("position").notNull().default(0),
     /** Default value as text (parsed according to field_type at runtime) */
     defaultValue: text("default_value"),
@@ -319,7 +324,7 @@ export const fieldDefinitions = pgTable(
     /**
      * Server-provisioned row: created and retired by feature code, never by a
      * user. System rows are excluded from every user-facing configuration
-     * surface (wizard, card form, summary/grid pickers, filter builders, design
+     * surface (wizard, holder form, summary/grid pickers, filter builders, design
      * bindings) and cannot be edited or deleted from the UI. Retiring one sets
      * `is_active = false` like any other soft delete — it is never hard-deleted.
      *
@@ -332,46 +337,47 @@ export const fieldDefinitions = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    index("field_definitions_card_type_id_idx").on(table.cardTypeId),
-    index("field_definitions_card_type_position_idx").on(
-      table.cardTypeId,
+    index("field_definitions_holder_type_id_idx").on(table.holderTypeId),
+    index("field_definitions_holder_type_position_idx").on(
+      table.holderTypeId,
       table.position,
     ),
   ],
 );
 
-// ─── Cards ───────────────────────────────────────────────────────────────────
+// ─── Holders ───────────────────────────────────────────────────────────────────
 
 /**
  * Name of the `(tenant_id, code)` unique constraint.
  *
- * Exported because code allocation identifies a taken card code by matching the
- * violated constraint by name (see `src/lib/dal/cards.ts`), so the name must not
+ * Exported because code allocation identifies a taken holder code by matching the
+ * violated constraint by name (see `src/lib/dal/holders.ts`), so the name must not
  * be able to drift from the schema that creates it.
  */
-export const CARDS_TENANT_CODE_UNIQUE = "cards_tenant_code_unique";
+export const HOLDERS_TENANT_CODE_UNIQUE = "cards_tenant_code_unique";
 
 /**
- * An issued card (credential) belonging to a tenant, based on a card type.
+ * A holder («titular» in the UI): the person, dwelling or voucher that is
+ * registered in a tenant, based on a holder type. Called "card" until 2027-01-01.
  *
- * `code` is a tenant-scoped identifier that clients use to look up their cards
+ * `code` is a tenant-scoped identifier that clients use to look up their holders
  * (e.g. badge number, employee code). It is unique within a tenant but may
  * repeat across tenants. Most queries will filter by (tenant_id, code).
  */
-export const cards = pgTable(
-  "cards",
+export const holders = pgTable(
+  "holders",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** Client-facing card code, unique per tenant */
+    /** Client-facing holder code, unique per tenant */
     code: text("code").notNull(),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     status: lifecycleStatusEnum("status").notNull().default("active"),
-    /** When this card entered the trash. Null unless status = 'archived'. */
+    /** When this holder entered the trash. Null unless status = 'archived'. */
     archivedAt: timestamp("archived_at"),
     /** Who archived it. Null unless status = 'archived'. */
     archivedBy: text("archived_by").references(() => user.id, {
@@ -380,30 +386,30 @@ export const cards = pgTable(
     /** Status to return to on restore. Null unless status = 'archived'. */
     statusBeforeArchive: lifecycleStatusEnum("status_before_archive"),
     /**
-     * Set only when this card was archived as a side effect of archiving its
-     * card type. Restoring that card type restores exactly the cards carrying
-     * its id here, leaving individually-archived cards in the trash.
+     * Set only when this holder was archived as a side effect of archiving its
+     * holder type. Restoring that holder type restores exactly the holders carrying
+     * its id here, leaving individually-archived holders in the trash.
      *
-     * ON DELETE SET NULL rather than CASCADE: purging the card type must not
-     * drag along cards that outlived it via restore.
+     * ON DELETE SET NULL rather than CASCADE: purging the holder type must not
+     * drag along holders that outlived it via restore.
      */
     archivedViaTypeId: uuid("archived_via_type_id").references(
-      () => cardTypes.id,
+      () => holderTypes.id,
       { onDelete: "set null" },
     ),
     /**
-     * The immutable snapshot holding this card's field state as it stands now.
+     * The immutable snapshot holding this holder's field state as it stands now.
      *
-     * Null until the card's first snapshot is taken. A pre-existing card
-     * bootstraps lazily on its first scan or edit — `ensureCardSnapshot`
+     * Null until the holder's first snapshot is taken. A pre-existing holder
+     * bootstraps lazily on its first scan or edit — `ensureHolderSnapshot`
      * treats a null hash as "different from anything", so no backfill job is
      * needed. See src/lib/snapshots/.
      *
      * ON DELETE SET NULL rather than CASCADE: a snapshot disappearing must
-     * never take the card with it.
+     * never take the holder with it.
      */
     currentSnapshotId: uuid("current_snapshot_id").references(
-      (): AnyPgColumn => cardSnapshots.id,
+      (): AnyPgColumn => holderSnapshots.id,
       { onDelete: "set null" },
     ),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -411,23 +417,23 @@ export const cards = pgTable(
   },
   (table) => [
     /** Primary lookup path — unique code per tenant */
-    unique(CARDS_TENANT_CODE_UNIQUE).on(table.tenantId, table.code),
+    unique(HOLDERS_TENANT_CODE_UNIQUE).on(table.tenantId, table.code),
     /** Covers most queries: search by tenant + code */
-    index("cards_tenant_code_idx").on(table.tenantId, table.code),
-    index("cards_tenant_id_idx").on(table.tenantId),
-    index("cards_card_type_id_idx").on(table.cardTypeId),
-    index("cards_tenant_status_idx").on(table.tenantId, table.status),
+    index("holders_tenant_code_idx").on(table.tenantId, table.code),
+    index("holders_tenant_id_idx").on(table.tenantId),
+    index("holders_holder_type_id_idx").on(table.holderTypeId),
+    index("holders_tenant_status_idx").on(table.tenantId, table.status),
     /** Supports the purge job's scan for expired trash. */
-    index("cards_archived_at_idx")
+    index("holders_archived_at_idx")
       .on(table.archivedAt)
       .where(sql`${table.archivedAt} IS NOT NULL`),
-    /** Supports restoring a card type's cascade. */
-    index("cards_archived_via_type_id_idx")
+    /** Supports restoring a holder type's cascade. */
+    index("holders_archived_via_type_id_idx")
       .on(table.archivedViaTypeId)
       .where(sql`${table.archivedViaTypeId} IS NOT NULL`),
     /** Trash metadata is present exactly when archived, and never points at 'archived'. */
     check(
-      "cards_archive_metadata_ck",
+      "holders_archive_metadata_ck",
       sql`(${table.status} = 'archived') = (${table.archivedAt} IS NOT NULL)
           AND (${table.status} = 'archived') = (${table.statusBeforeArchive} IS NOT NULL)
           AND (${table.statusBeforeArchive} IS NULL OR ${table.statusBeforeArchive} <> 'archived')`,
@@ -438,7 +444,7 @@ export const cards = pgTable(
 // ─── Field Values ────────────────────────────────────────────────────────────
 
 /**
- * Typed dynamic field values for a card.
+ * Typed dynamic field values for a holder.
  *
  * Only one typed column should be populated per row, matching the
  * field_type of the associated field_definition:
@@ -448,16 +454,16 @@ export const cards = pgTable(
  *   - date                 → value_date
  *   - complex data         → value_json
  *
- * The unique constraint on (card_id, field_definition_id) ensures
- * each card has at most one value per field definition.
+ * The unique constraint on (holder_id, field_definition_id) ensures
+ * each holder has at most one value per field definition.
  */
 export const fieldValues = pgTable(
   "field_values",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    cardId: uuid("card_id")
+    holderId: uuid("card_id")
       .notNull()
-      .references(() => cards.id, { onDelete: "cascade" }),
+      .references(() => holders.id, { onDelete: "cascade" }),
     fieldDefinitionId: uuid("field_definition_id")
       .notNull()
       .references(() => fieldDefinitions.id, { onDelete: "cascade" }),
@@ -480,16 +486,16 @@ export const fieldValues = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    unique("field_values_card_field_unique").on(
-      table.cardId,
+    unique("field_values_holder_field_unique").on(
+      table.holderId,
       table.fieldDefinitionId,
     ),
-    index("field_values_card_id_idx").on(table.cardId),
+    index("field_values_holder_id_idx").on(table.holderId),
     index("field_values_field_definition_id_idx").on(table.fieldDefinitionId),
     /**
      * Partial index carrying only the rows of people currently inside — which
      * is exactly the working set of `getPresenceOccupants`. It stays small
-     * regardless of how many cards exist, because it drops every row the
+     * regardless of how many holders exist, because it drops every row the
      * moment its boolean goes false.
      */
     index("field_values_presence_idx")
@@ -498,65 +504,65 @@ export const fieldValues = pgTable(
   ],
 );
 
-// ─── Card Snapshots ──────────────────────────────────────────────────────────
+// ─── Holder Snapshots ──────────────────────────────────────────────────────────
 
 /**
- * An immutable, frozen copy of one card's complete field state.
+ * An immutable, frozen copy of one holder's complete field state.
  *
  * `action_logs` rows point at the snapshot that was in force when they were
  * written, which is what makes the audit log stop mutating retroactively: a
- * scan logged in March keeps showing March's values, labels, card type name and
+ * scan logged in March keeps showing March's values, labels, holder type name and
  * code, no matter what has been edited since.
  *
  * ## Deduplicated by content, not one per log row
  *
- * `ensureCardSnapshot` inserts only when the card's `content_hash` differs from
+ * `ensureHolderSnapshot` inserts only when the holder's `content_hash` differs from
  * the one currently in force; otherwise the log row simply points at the
- * existing snapshot. A card scanned 500 times and edited twice therefore holds
+ * existing snapshot. A holder scanned 500 times and edited twice therefore holds
  * 3 snapshots, not 502. `action_logs.snapshot_created` records which of the two
  * happened for a given row.
  *
  * ## Chained, not deduplicated across history
  *
- * The comparison is against `cards.current_snapshot_id` ONLY, never the whole
- * history. A card returning to a state it held before gets a NEW snapshot
+ * The comparison is against `holders.current_snapshot_id` ONLY, never the whole
+ * history. A holder returning to a state it held before gets a NEW snapshot
  * rather than a pointer back to the old one, because `previous_snapshot_id` has
  * to describe what actually preceded this state — reusing an older row would
  * fork the chain the diff walks.
  *
  * ## Retention
  *
- * `card_id` is NOT NULL + CASCADE deliberately, consistent with ADR
- * 2026-07-17-card-lifecycle-archiving.md: purging a card leaves no trace, and
+ * `holder_id` is NOT NULL + CASCADE deliberately, consistent with ADR
+ * 2026-07-17-card-lifecycle-archiving.md: purging a holder leaves no trace, and
  * the frozen personal data in `payload` must go with it. Do not relax this —
  * it is what keeps snapshots inside the existing GDPR posture.
  *
  * See ADR 2026-08-28-card-snapshots-write-path.md.
  */
-export const cardSnapshots = pgTable(
-  "card_snapshots",
+export const holderSnapshots = pgTable(
+  "holder_snapshots",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     /** Denormalized for tenant-scoped reads, mirroring `action_logs`. */
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    cardId: uuid("card_id")
+    holderId: uuid("holder_id")
       .notNull()
-      .references(() => cards.id, { onDelete: "cascade" }),
+      .references(() => holders.id, { onDelete: "cascade" }),
     /**
-     * The snapshot this one superseded, forming a per-card chain the A2 diff
-     * walks backwards. Null on a card's very first snapshot.
+     * The snapshot this one superseded, forming a per-holder chain the A2 diff
+     * walks backwards. Null on a holder's very first snapshot.
      *
      * SET NULL rather than CASCADE: losing a link must break the chain, never
      * delete the rest of it.
      */
     previousSnapshotId: uuid("previous_snapshot_id").references(
-      (): AnyPgColumn => cardSnapshots.id,
+      (): AnyPgColumn => holderSnapshots.id,
       { onDelete: "set null" },
     ),
     /**
-     * The frozen state, shaped by `CardSnapshotPayload` (src/lib/snapshots/).
+     * The frozen state, shaped by `HolderSnapshotPayload` (src/lib/snapshots/).
      * Versioned by its own `v` key — read it through that module, never by
      * walking the jsonb inline.
      */
@@ -571,9 +577,9 @@ export const cardSnapshots = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
-    /** Walking one card's snapshots newest-first. */
-    index("card_snapshots_card_created_idx").on(
-      table.cardId,
+    /** Walking one holder's snapshots newest-first. */
+    index("holder_snapshots_holder_created_idx").on(
+      table.holderId,
       table.createdAt.desc(),
     ),
   ],
@@ -582,7 +588,7 @@ export const cardSnapshots = pgTable(
 // ─── Action Definitions ──────────────────────────────────────────────────────
 
 /**
- * Configurable action definitions for a card type.
+ * Configurable action definitions for a holder type.
  * Each action targets a specific field and modifies its value on execution.
  *
  * - increment / decrement: operate on numeric fields (config: { amount: number })
@@ -591,16 +597,16 @@ export const cardSnapshots = pgTable(
  * action_logs records the before/after values whenever an action is executed.
  *
  * isAutoExecute: when true, this action is automatically executed on every
- * operational card scan (via executeScanWithAutoActions). Useful for entry/exit
+ * operational holder scan (via executeScanWithAutoActions). Useful for entry/exit
  * logging patterns where scanning implies an action (e.g. "mark attended").
  */
 export const actionDefinitions = pgTable(
   "action_definitions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("card_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** Button label shown to operators (e.g. "Registrar visita", "Entrada") */
     name: text("name").notNull(),
     /** Operation type — determines the field type compatibility */
@@ -622,16 +628,16 @@ export const actionDefinitions = pgTable(
      * Default by type: increment=blue, decrement=orange, check=green, uncheck=red
      */
     color: text("color"),
-    /** Display order among action buttons for this card type */
+    /** Display order among action buttons for this holder type */
     position: integer("position").notNull().default(0),
     /**
      * When true, this action is triggered automatically on every operational scan.
-     * Only one auto-execute action per card type is recommended to avoid conflicts.
+     * Only one auto-execute action per holder type is recommended to avoid conflicts.
      */
     isAutoExecute: boolean("is_auto_execute").notNull().default(false),
     /**
      * Whether this action renders as a control on the operator surfaces
-     * (`CardActions` on the card detail, `ActiveCardZone` on the dashboard).
+     * (`HolderActions` on the holder detail, `ActiveHolderZone` on the dashboard).
      *
      * Deliberately INDEPENDENT of `is_auto_execute`, which now means only
      * "runs on operational scan". All four combinations are meaningful:
@@ -648,7 +654,7 @@ export const actionDefinitions = pgTable(
     /**
      * Server-provisioned row: created and retired by feature code, never by a
      * user. System rows are excluded from every user-facing configuration
-     * surface (wizard, card form, summary/grid pickers, filter builders, design
+     * surface (wizard, holder form, summary/grid pickers, filter builders, design
      * bindings) and cannot be edited or deleted from the UI. Retiring one sets
      * `is_active = false` like any other soft delete — it is never hard-deleted.
      *
@@ -661,9 +667,9 @@ export const actionDefinitions = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    index("action_definitions_card_type_id_idx").on(table.cardTypeId),
-    index("action_definitions_card_type_active_idx").on(
-      table.cardTypeId,
+    index("action_definitions_holder_type_id_idx").on(table.holderTypeId),
+    index("action_definitions_holder_type_active_idx").on(
+      table.holderTypeId,
       table.isActive,
     ),
   ],
@@ -672,7 +678,7 @@ export const actionDefinitions = pgTable(
 // ─── Scan Validations ────────────────────────────────────────────────────────
 
 /**
- * Rules evaluated automatically when a card is scanned.
+ * Rules evaluated automatically when a holder is scanned.
  * They are informational only — they do NOT block action execution.
  *
  * Each rule evaluates the current value of a specific field and produces
@@ -690,9 +696,9 @@ export const scanValidations = pgTable(
   "scan_validations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("card_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** The field whose current value is evaluated by this rule */
     fieldDefinitionId: uuid("field_definition_id")
       .notNull()
@@ -722,9 +728,9 @@ export const scanValidations = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    index("scan_validations_card_type_id_idx").on(table.cardTypeId),
-    index("scan_validations_card_type_active_idx").on(
-      table.cardTypeId,
+    index("scan_validations_holder_type_id_idx").on(table.holderTypeId),
+    index("scan_validations_holder_type_active_idx").on(
+      table.holderTypeId,
       table.isActive,
     ),
   ],
@@ -733,14 +739,14 @@ export const scanValidations = pgTable(
 // ─── Action Logs ─────────────────────────────────────────────────────────────
 
 /**
- * Immutable audit log of actions performed on cards and operational card scans.
+ * Immutable audit log of actions performed on holders and operational holder scans.
  *
  * Two entry types distinguished by log_type:
- *   - "scan":   An operational card scan (no field mutation). actionDefinitionId is null.
+ *   - "scan":   An operational holder scan (no field mutation). actionDefinitionId is null.
  *   - "action": An action was executed (field mutation). actionDefinitionId references the definition.
  *
  * tenant_id is denormalized here for efficient tenant-scoped feed queries
- * without requiring a JOIN through cards.
+ * without requiring a JOIN through holders.
  */
 export const actionLogs = pgTable(
   "action_logs",
@@ -750,9 +756,9 @@ export const actionLogs = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    cardId: uuid("card_id")
+    holderId: uuid("card_id")
       .notNull()
-      .references(() => cards.id, { onDelete: "cascade" }),
+      .references(() => holders.id, { onDelete: "cascade" }),
     /**
      * References the action definition that was executed.
      * Null for log_type = "scan" (no action was executed, only a scan).
@@ -764,17 +770,17 @@ export const actionLogs = pgTable(
     /** Distinguishes scan-only entries from action execution entries. */
     logType: logTypeEnum("log_type").notNull().default("action"),
     /**
-     * The card state this row observed, frozen at write time.
+     * The holder state this row observed, frozen at write time.
      *
-     * NULL means "written before card snapshots existed" — there is no
+     * NULL means "written before holder snapshots existed" — there is no
      * backfill, and read paths fall back to joining current values for those
      * rows, the same way `metadata.scanLogId` is absent on pre-2026-08-25 rows.
      *
      * ON DELETE SET NULL, never CASCADE: an audit row must not be destroyed by
      * a snapshot disappearing.
      */
-    cardSnapshotId: uuid("card_snapshot_id").references(
-      () => cardSnapshots.id,
+    holderSnapshotId: uuid("card_snapshot_id").references(
+      () => holderSnapshots.id,
       { onDelete: "set null" },
     ),
     /**
@@ -798,7 +804,7 @@ export const actionLogs = pgTable(
   },
   (table) => [
     index("action_logs_tenant_id_idx").on(table.tenantId),
-    index("action_logs_card_id_idx").on(table.cardId),
+    index("action_logs_holder_id_idx").on(table.holderId),
     index("action_logs_action_definition_id_idx").on(table.actionDefinitionId),
     index("action_logs_executed_at_idx").on(table.executedAt),
     index("action_logs_tenant_log_type_idx").on(table.tenantId, table.logType),
@@ -914,7 +920,7 @@ export const dashboardSettings = pgTable("dashboard_settings", {
   /** Whether action entries appear in the feed. */
   showActionEntries: boolean("show_action_entries").notNull().default(true),
   /**
-   * When true, operators may execute actions on cards that have error-level
+   * When true, operators may execute actions on holders that have error-level
    * validation failures, after confirming via a modal. Each override is
    * recorded in the action_log metadata as operator_override: true.
    */
@@ -923,28 +929,28 @@ export const dashboardSettings = pgTable("dashboard_settings", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-// ─── Card Type Summary Fields ──────────────────────────────────────────────────
+// ─── Holder Type Summary Fields ──────────────────────────────────────────────────
 
 /**
  * Configures which field values are shown in the dashboard activity feed
- * summary for cards of each type.
+ * summary for holders of each type.
  *
- * Masters can choose up to N fields (typically 2-3) from a card type's
+ * Masters can choose up to N fields (typically 2-3) from a holder type's
  * active field definitions. Those values will be surfaced inline on
- * each activity feed entry so operators can identify the card at a glance.
+ * each activity feed entry so operators can identify the holder at a glance.
  *
- * The (card_type_id, field_definition_id) pair is unique to prevent duplicates.
+ * The (holder_type_id, field_definition_id) pair is unique to prevent duplicates.
  */
-export const cardTypeSummaryFields = pgTable(
-  "card_type_summary_fields",
+export const holderTypeSummaryFields = pgTable(
+  "holder_type_summary_fields",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     fieldDefinitionId: uuid("field_definition_id")
       .notNull()
       .references(() => fieldDefinitions.id, { onDelete: "cascade" }),
@@ -953,22 +959,22 @@ export const cardTypeSummaryFields = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
-    unique("card_type_summary_fields_unique").on(
-      table.cardTypeId,
+    unique("holder_type_summary_fields_unique").on(
+      table.holderTypeId,
       table.fieldDefinitionId,
     ),
-    index("card_type_summary_fields_tenant_id_idx").on(table.tenantId),
-    index("card_type_summary_fields_card_type_id_idx").on(table.cardTypeId),
+    index("holder_type_summary_fields_tenant_id_idx").on(table.tenantId),
+    index("holder_type_summary_fields_holder_type_id_idx").on(table.holderTypeId),
   ],
 );
 
-// ─── Card Type Active Zone Fields ─────────────────────────────────────────────
+// ─── Holder Type Active Zone Fields ─────────────────────────────────────────────
 
 /**
- * Per-card-type layout of the "last scanned card" panel (ActiveCardZone) on the
+ * Per-holder-type layout of the "last scanned holder" panel (ActiveHolderZone) on the
  * operator dashboard.
  *
- * Deliberately SEPARATE from card_type_summary_fields, which configures the
+ * Deliberately SEPARATE from holder_type_summary_fields, which configures the
  * activity feed. The two surfaces have different density budgets: a feed row is
  * a compact inline strip of up to 3 values, while the panel is a spatial 3×3
  * grid of up to 9. Sharing one table would have coupled them, so that widening
@@ -992,20 +998,20 @@ export const cardTypeSummaryFields = pgTable(
  * free — enforced in the Server Action, which is the only writer that knows the
  * field's type. The CHECK constraints below cover the value ranges only.
  *
- * Absence of rows for a card type is meaningful: the panel then falls back to
+ * Absence of rows for a holder type is meaningful: the panel then falls back to
  * its pre-configuration behaviour (first fields that hold a value). See
- * ActiveCardZone.
+ * ActiveHolderZone.
  */
-export const cardTypeActiveZoneFields = pgTable(
-  "card_type_active_zone_fields",
+export const holderTypeActiveZoneFields = pgTable(
+  "holder_type_active_zone_fields",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     fieldDefinitionId: uuid("field_definition_id")
       .notNull()
       .references(() => fieldDefinitions.id, { onDelete: "cascade" }),
@@ -1017,33 +1023,33 @@ export const cardTypeActiveZoneFields = pgTable(
   },
   (table) => [
     // A field appears at most once in the grid.
-    unique("card_type_active_zone_fields_unique").on(
-      table.cardTypeId,
+    unique("holder_type_active_zone_fields_unique").on(
+      table.holderTypeId,
       table.fieldDefinitionId,
     ),
     // Two fields can never claim the same cell. Note this does NOT cover the
     // lower half of a row_span=2 photo — that overlap is checked server-side.
-    unique("card_type_active_zone_fields_position_unique").on(
-      table.cardTypeId,
+    unique("holder_type_active_zone_fields_position_unique").on(
+      table.holderTypeId,
       table.position,
     ),
     check(
-      "card_type_active_zone_fields_position_range",
+      "holder_type_active_zone_fields_position_range",
       sql`${table.position} >= 0 AND ${table.position} <= 8`,
     ),
     check(
-      "card_type_active_zone_fields_row_span_range",
+      "holder_type_active_zone_fields_row_span_range",
       sql`${table.rowSpan} IN (1, 2)`,
     ),
-    index("card_type_active_zone_fields_tenant_id_idx").on(table.tenantId),
-    index("card_type_active_zone_fields_card_type_id_idx").on(table.cardTypeId),
+    index("holder_type_active_zone_fields_tenant_id_idx").on(table.tenantId),
+    index("holder_type_active_zone_fields_holder_type_id_idx").on(table.holderTypeId),
   ],
 );
 
-// ─── Card Designs ─────────────────────────────────────────────────────────────
+// ─── Holder Designs ─────────────────────────────────────────────────────────────
 
 /**
- * Visual design templates that can be linked to one or more card types.
+ * Visual design templates that can be linked to one or more holder types.
  *
  * Two kinds:
  *   - card:     Badge-sized (default CR80: 85.6 × 54 mm). Dimensions in mm.
@@ -1091,26 +1097,26 @@ export const cardDesigns = pgTable(
 );
 
 /**
- * Join table: which card type has which design linked, per kind.
+ * Join table: which holder type has which design linked, per kind.
  *
- * Business rule: a card type can have at most ONE active design per kind.
- * Enforced by UNIQUE(card_type_id, kind).
+ * Business rule: a holder type can have at most ONE active design per kind.
+ * Enforced by UNIQUE(holder_type_id, kind).
  *
  * Hard-delete semantics on unlink: rows are removed when the design is
- * unlinked from a card type (see ADR 2026-04-26-card-design-konva.md).
+ * unlinked from a holder type (see ADR 2026-04-26-card-design-konva.md).
  * The design itself is soft-deleted via card_designs.is_active.
  *
  * tenant_id is denormalized for efficient tenant-scoped queries without JOINs.
  */
-export const cardTypeDesigns = pgTable(
-  "card_type_designs",
+export const holderTypeDesigns = pgTable(
+  "holder_type_designs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     /** Denormalized tenant ID for efficient scoped queries. */
     tenantId: uuid("tenant_id").notNull(),
-    cardTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
-      .references(() => cardTypes.id, { onDelete: "cascade" }),
+      .references(() => holderTypes.id, { onDelete: "cascade" }),
     cardDesignId: uuid("card_design_id")
       .notNull()
       .references(() => cardDesigns.id, { onDelete: "cascade" }),
@@ -1119,14 +1125,14 @@ export const cardTypeDesigns = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
-    /** One design per kind per card type. */
-    unique("card_type_designs_type_kind_unique").on(
-      table.cardTypeId,
+    /** One design per kind per holder type. */
+    unique("holder_type_designs_type_kind_unique").on(
+      table.holderTypeId,
       table.kind,
     ),
-    index("card_type_designs_card_type_id_idx").on(table.cardTypeId),
-    index("card_type_designs_card_design_id_idx").on(table.cardDesignId),
-    index("card_type_designs_tenant_id_idx").on(table.tenantId),
+    index("holder_type_designs_holder_type_id_idx").on(table.holderTypeId),
+    index("holder_type_designs_card_design_id_idx").on(table.cardDesignId),
+    index("holder_type_designs_tenant_id_idx").on(table.tenantId),
   ],
 );
 

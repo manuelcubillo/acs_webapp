@@ -12,7 +12,7 @@
 
 `page.tsx`: async server component, guard + data fetch, `export const dynamic = "force-dynamic"`. `<Name>Client.tsx`: client component, UI state. Auth checks and DB access never reach the client.
 
-List pages keep their whole view (filters, mode, page) in the URL; the server renders that result set and the client publishes changes with `history.replaceState`. Scroll offsets are the exception (`sessionStorage`, through `src/lib/navigation/return-scroll.ts`, because `DashboardShell` scrolls an inner `<main data-slot="page-scroll">`). Codec: `src/lib/navigation/query-codec.ts`. Details in `modules/cards.md`, `modules/history.md`, ADR `2026-08-02-card-list-url-state-and-return.md`.
+List pages keep their whole view (filters, mode, page) in the URL; the server renders that result set and the client publishes changes with `history.replaceState`. Scroll offsets are the exception (`sessionStorage`, through `src/lib/navigation/return-scroll.ts`, because `DashboardShell` scrolls an inner `<main data-slot="page-scroll">`). Codec: `src/lib/navigation/query-codec.ts`. Details in `modules/holders.md`, `modules/history.md`, ADR `2026-08-02-card-list-url-state-and-return.md`.
 
 ## Server Actions
 
@@ -25,7 +25,7 @@ Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (
 | `DuplicateCodeError` | `DUPLICATE_CODE` |
 | `ValidationError` | `VALIDATION_ERROR` |
 | `ForbiddenOperationError` | `FORBIDDEN_OPERATION` |
-| any `AppError` (`src/lib/api/errors.ts`) | its own `code`: `UNAUTHENTICATED`, `UNAUTHORIZED`, `UNPROCESSABLE`, `CARD_ARCHIVED`, `LIFECYCLE_BLOCKED`, `OVERRIDE_REQUIRED` |
+| any `AppError` (`src/lib/api/errors.ts`) | its own `code`: `UNAUTHENTICATED`, `UNAUTHORIZED`, `UNPROCESSABLE`, `HOLDER_ARCHIVED`, `LIFECYCLE_BLOCKED`, `OVERRIDE_REQUIRED` |
 | anything else | `INTERNAL_ERROR`, message `"An unexpected error occurred"` |
 
 ## DAL
@@ -38,7 +38,7 @@ Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (
 
 - `tenantId` comes from the guard's `AuthContext` (`requireOperator` / `requireAdmin` / `requireMaster`), which reads the Better Auth session and re-checks membership. Never from client input, URL or headers, except the external API (`getTenantFromHeader`, `TODO: API_AUTH`), which is refused outright in production. The claim itself is server-only (#1).
 - Guards throw; call sites do not check a return value.
-- Card UUIDs are never exposed to the client; the public identifier is `code`, unique per `(tenant_id, code)`.
+- Holder UUIDs are never exposed to the client; the public identifier is `code`, unique per `(tenant_id, code)`.
 
 ## Field value storage
 
@@ -53,7 +53,7 @@ Every browser-facing mutation is a Server Action wrapped by `actionHandler<T>` (
 
 Write with `mapValueToColumn(fieldType, value)`, read with `extractValue(row, fieldType)`. Never touch the typed columns directly.
 
-`useCardForm` validates when `validate()` is called: on submit, not on blur; a field's error clears on `setValue`. The card-type wizard's edit mode maps DB ids onto `tempId` (`modules/card-types.md`).
+`useHolderForm` validates when `validate()` is called: on submit, not on blur; a field's error clears on `setValue`. The holder-type wizard's edit mode maps DB ids onto `tempId` (`modules/holder-types.md`).
 
 ## Texts
 

@@ -14,7 +14,7 @@ const TENANT_ID = "11111111-1111-1111-1111-111111111111";
 
 /** Build a request carrying the given `x-tenant-id` header. */
 function requestWithTenant(tenantId: string): Request {
-  return new Request("https://example.test/api/cards/12345", {
+  return new Request("https://example.test/api/holders/12345", {
     headers: { "x-tenant-id": tenantId },
   });
 }
@@ -53,7 +53,7 @@ describe("getTenantFromHeader", () => {
   it("still throws AuthenticationError outside production when the header is missing", () => {
     vi.stubEnv("NODE_ENV", "development");
 
-    const request = new Request("https://example.test/api/cards/12345");
+    const request = new Request("https://example.test/api/holders/12345");
 
     expect(() => getTenantFromHeader(request)).toThrow(AuthenticationError);
   });

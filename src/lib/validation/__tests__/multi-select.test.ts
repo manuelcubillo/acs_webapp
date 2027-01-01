@@ -24,7 +24,7 @@ import { ValidationError } from "@/lib/dal/errors";
 import { validateField } from "../engine";
 import { validateOptions, validateAllowMultiple } from "../validators";
 import { ALLOW_MULTIPLE_RULE, SELECT_OPTIONS_RULE } from "../rules";
-import { buildCardSnapshotPayload } from "@/lib/snapshots/payload";
+import { buildHolderSnapshotPayload } from "@/lib/snapshots/payload";
 import { diffSnapshots } from "@/lib/snapshots/diff";
 import type { FieldDefinitionShape, FieldValidationContext } from "../types";
 import type { FieldValue } from "@/lib/dal/types";
@@ -143,7 +143,7 @@ describe("validateAllowMultiple", () => {
     expect(validateAllowMultiple(["Oporto"], true, ctx(true, null))).toBe(false);
   });
 
-  it("accepts a lone string — turning the rule on must not invalidate existing cards", () => {
+  it("accepts a lone string — turning the rule on must not invalidate existing holders", () => {
     // This is the regression: it used to require Array.isArray and fail here.
     expect(validateAllowMultiple("Lisboa", true, ctx(true, null))).toBe(true);
   });
@@ -182,7 +182,7 @@ describe("validateField — a multi-select field is submittable", () => {
 // ─── Snapshots ───────────────────────────────────────────────────────────────
 
 function snapshotWith(value: unknown) {
-  return buildCardSnapshotPayload({
+  return buildHolderSnapshotPayload({
     code: "A-1",
     cardTypeId: "ct-1",
     cardTypeName: "Residente",
@@ -199,7 +199,7 @@ function snapshotWith(value: unknown) {
   });
 }
 
-describe("card snapshots — multi-select", () => {
+describe("holder snapshots — multi-select", () => {
   it("freezes the selection as an array, not as a JSON string", () => {
     expect(snapshotWith(["Lisboa", "Veredillas"]).fields[0].value).toEqual([
       "Lisboa",

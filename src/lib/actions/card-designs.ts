@@ -1,5 +1,5 @@
 /**
- * Server Actions — Card Designs
+ * Server Actions — Holder Designs
  *
  * All mutations are master-only and wrapped by actionHandler.
  * Zod validates at the boundary before calling the DAL.
@@ -16,19 +16,19 @@ import {
 } from "@/lib/api";
 import {
   listCardDesigns,
-  listDesignsForCardType,
+  listDesignsForHolderType,
   getCardDesignById,
   createCardDesign,
   updateCardDesign,
   archiveCardDesign,
   duplicateCardDesign,
-  linkDesignToCardType,
-  unlinkDesignFromCardType,
-  validateDesignAgainstCardType,
+  linkDesignToHolderType,
+  unlinkDesignFromHolderType,
+  validateDesignAgainstHolderType,
 } from "@/lib/dal";
 import type {
   CardDesign,
-  CardTypeDesign,
+  HolderTypeDesign,
   ListCardDesignsOptions,
   CardDesignValidationResult,
 } from "@/lib/dal";
@@ -65,7 +65,7 @@ const UpdateCardDesignSchema = z
     widthUnits: z.number().positive().optional(),
     heightUnits: z.number().positive().optional(),
     unit: z.enum(["mm", "px"]).optional(),
-    /** Loosely validated here; structural validation runs in validateDesignAgainstCardType. */
+    /** Loosely validated here; structural validation runs in validateDesignAgainstHolderType. */
     layout: z.record(z.string(), z.unknown()).optional(),
     /** Export-only physical size of the downloaded PNG. Both-or-neither. */
     outputWidthCm: ExportCmSchema,
@@ -98,20 +98,20 @@ const ListCardDesignsSchema = z.object({
 // ─── Read actions ────────────────────────────────────────────────────────────
 
 /**
- * List active card designs linked to a card type.
+ * List active holder designs linked to a holder type.
  * @role operator (read-only, all roles can view)
  */
-export async function listDesignsForCardTypeAction(
-  cardTypeId: string,
+export async function listDesignsForHolderTypeAction(
+  holderTypeId: string,
 ): Promise<ActionResult<CardDesign[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
-    return listDesignsForCardType(tenantId, cardTypeId);
+    return listDesignsForHolderType(tenantId, holderTypeId);
   });
 }
 
 /**
- * List active card designs for the current tenant.
+ * List active holder designs for the current tenant.
  * @role master
  */
 export async function listCardDesignsAction(
@@ -125,7 +125,7 @@ export async function listCardDesignsAction(
 }
 
 /**
- * Get a single card design by ID.
+ * Get a single holder design by ID.
  * @role master
  */
 export async function getCardDesignAction(
@@ -140,7 +140,7 @@ export async function getCardDesignAction(
 // ─── Write actions ────────────────────────────────────────────────────────────
 
 /**
- * Create a new card design.
+ * Create a new holder design.
  * @role master
  */
 export async function createCardDesignAction(
@@ -161,7 +161,7 @@ export async function createCardDesignAction(
 }
 
 /**
- * Update a card design's metadata and/or layout.
+ * Update a holder design's metadata and/or layout.
  * @role master
  */
 export async function updateCardDesignAction(
@@ -176,7 +176,7 @@ export async function updateCardDesignAction(
 }
 
 /**
- * Archive (soft-delete) a card design and remove all its card type links.
+ * Archive (soft-delete) a holder design and remove all its holder type links.
  * @role master
  */
 export async function archiveCardDesignAction(
@@ -189,7 +189,7 @@ export async function archiveCardDesignAction(
 }
 
 /**
- * Duplicate a card design under a new name. Card type links are NOT copied.
+ * Duplicate a holder design under a new name. Holder type links are NOT copied.
  * @role master
  */
 export async function duplicateCardDesignAction(
@@ -206,31 +206,31 @@ export async function duplicateCardDesignAction(
 // ─── Linking actions ──────────────────────────────────────────────────────────
 
 /**
- * Link a card design to a card type.
- * Rejects if the card type already has a design of the same kind.
+ * Link a holder design to a holder type.
+ * Rejects if the holder type already has a design of the same kind.
  * @role master
  */
-export async function linkDesignToCardTypeAction(
+export async function linkDesignToHolderTypeAction(
   cardDesignId: string,
-  cardTypeId: string,
-): Promise<ActionResult<CardTypeDesign>> {
+  holderTypeId: string,
+): Promise<ActionResult<HolderTypeDesign>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
-    return linkDesignToCardType(tenantId, cardDesignId, cardTypeId);
+    return linkDesignToHolderType(tenantId, cardDesignId, holderTypeId);
   });
 }
 
 /**
- * Unlink a card design from a card type (hard-delete the join row).
+ * Unlink a holder design from a holder type (hard-delete the join row).
  * @role master
  */
-export async function unlinkDesignFromCardTypeAction(
+export async function unlinkDesignFromHolderTypeAction(
   cardDesignId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
-    await unlinkDesignFromCardType(tenantId, cardDesignId, cardTypeId);
+    await unlinkDesignFromHolderType(tenantId, cardDesignId, holderTypeId);
   });
 }
 
@@ -238,15 +238,15 @@ export async function unlinkDesignFromCardTypeAction(
 
 /**
  * Validate that every field-bound node in the design resolves against the
- * target card type's active field definitions.
+ * target holder type's active field definitions.
  * @role master
  */
-export async function validateDesignAgainstCardTypeAction(
+export async function validateDesignAgainstHolderTypeAction(
   designId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<ActionResult<CardDesignValidationResult>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
-    return validateDesignAgainstCardType(tenantId, designId, cardTypeId);
+    return validateDesignAgainstHolderType(tenantId, designId, holderTypeId);
   });
 }

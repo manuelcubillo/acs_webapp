@@ -1,19 +1,19 @@
 /**
  * Presence control — bulk close ("Vaciar recinto").
  *
- * Marks every card of a tenant that is currently flagged as inside as out, and
- * writes one exit row to `action_logs` per card actually changed — exactly what
+ * Marks every holder of a tenant that is currently flagged as inside as out, and
+ * writes one exit row to `action_logs` per holder actually changed — exactly what
  * a manual toggle would have written, one row at a time.
  *
  * ## Why this bypasses `executeAction`
  *
  * `modules/presence.md` states that presence never writes `field_values`
  * directly. This function is the single, deliberate exception, and the reason is
- * arithmetic: `executeAction` costs ~5 round trips per card (action definition,
- * current value, tenant strategy, card row, upsert, log). Closing a facility of
+ * arithmetic: `executeAction` costs ~5 round trips per holder (action definition,
+ * current value, tenant strategy, holder row, upsert, log). Closing a facility of
  * 50 occupants that way is hundreds of sequential HTTP round trips against the
  * Neon driver — well past a serverless function's timeout budget — and it is not
- * atomic at any granularity above one card, so a timeout halfway through leaves
+ * atomic at any granularity above one holder, so a timeout halfway through leaves
  * the recinto half-closed with no way to tell which half.
  *
  * ## Atomicity
@@ -55,31 +55,31 @@ export interface ClosePresenceInput {
 
 /** Outcome of a bulk close. */
 export interface ClosePresenceResult {
-  /** Cards flipped from inside to outside — one `action_logs` row each. */
+  /** Holders flipped from inside to outside — one `action_logs` row each. */
   closed: number;
 }
 
 /**
- * Mark every card of this tenant that is currently inside as out.
+ * Mark every holder of this tenant that is currently inside as out.
  *
  * ## What it reaches, and what it deliberately does not
  *
  * - **No `status` filter, unlike the read path.** `getPresenceOccupants` filters
- *   to `cards.status = 'active'` so the page lists only live cards. A card that
+ *   to `holders.status = 'active'` so the page lists only live holders. A holder that
  *   expired or was archived while inside keeps `value_boolean = true`
  *   invisibly, and would walk back in still flagged as inside the moment it is
  *   reactivated. The close must reach those ghosts, so it filters on the
  *   designation alone.
- * - **Only card types whose `presence_field_definition_id IS NOT NULL`.** A card
+ * - **Only holder types whose `presence_field_definition_id IS NOT NULL`.** A holder
  *   type with presence disabled keeps its stored values on purpose (see
  *   `disablePresenceControl`) — those values are audit-relevant and are what a
  *   re-enable restores. Reaching through a null designation would destroy them.
- * - **The presence action is resolved exactly as `getPresenceActionIdsByCardType`
+ * - **The presence action is resolved exactly as `getPresenceActionIdsByHolderType`
  *   resolves it**: the active action whose `target_field_definition_id` equals
- *   its card type's designation. One shared rule, so the log rows can never
+ *   its holder type's designation. One shared rule, so the log rows can never
  *   point at a different action definition than the read path attributes them to.
  *   `DISTINCT ON` with the same `created_at` tie-break provisioning uses keeps it
- *   to one action per card type even if a second one ever matched.
+ *   to one action per holder type even if a second one ever matched.
  *
  * `field_values.updated_at` is left alone: the `field_values_touch` trigger
  * (migration 0021) owns it, and it is what supplies "inside since".
@@ -87,7 +87,7 @@ export interface ClosePresenceResult {
  * ## Log shape
  *
  * Byte-compatible with what `executeAction` writes for a presence toggle —
- * `log_type='action'`, the card type's presence `action_definition_id`, and
+ * `log_type='action'`, the holder type's presence `action_definition_id`, and
  * metadata `{ action_type, target_field, before_value, after_value }` in the
  * snake_case convention that path uses. That is what makes `isPresenceRowSql`
  * classify these rows as presence rows and `presenceDirectionLabel` resolve them
@@ -101,7 +101,7 @@ export interface ClosePresenceResult {
  * and returns `{ closed: 0 }`. Safe to invoke repeatedly / retry.
  *
  * @param input - Tenant and the acting user, both from the session.
- * @returns How many cards were marked out.
+ * @returns How many holders were marked out.
  */
 export async function closeAllPresence(
   input: ClosePresenceInput,
@@ -110,15 +110,15 @@ export async function closeAllPresence(
 
   const result = await db.execute<{ closed: number }>(sql`
     WITH presence_types AS (
-      -- One row per participating card type: its designation, the field's name
+      -- One row per participating holder type: its designation, the field's name
       -- (what executeAction logs as target_field) and its presence action.
       SELECT DISTINCT ON (ct.id)
-        ct.id                              AS card_type_id,
+        ct.id                              AS holder_type_id,
         ct.presence_field_definition_id    AS field_definition_id,
         fd.name                            AS field_name,
         ad.id                              AS action_definition_id,
         ad.action_type::text               AS action_type
-      FROM card_types ct
+      FROM holder_types ct
       JOIN field_definitions fd
         ON fd.id = ct.presence_field_definition_id
       JOIN action_definitions ad
@@ -135,13 +135,13 @@ export async function closeAllPresence(
       -- closed, or it comes back flagged as inside on reactivation.
       SELECT
         fv.id                     AS field_value_id,
-        c.id                      AS card_id,
+        c.id                      AS holder_id,
         pt.action_definition_id   AS action_definition_id,
         pt.action_type            AS action_type,
         pt.field_name             AS field_name
       FROM presence_types pt
-      JOIN cards c
-        ON c.card_type_id = pt.card_type_id
+      JOIN holders c
+        ON c.holder_type_id = pt.holder_type_id
       JOIN field_values fv
         ON fv.card_id = c.id
        AND fv.field_definition_id = pt.field_definition_id
@@ -161,7 +161,7 @@ export async function closeAllPresence(
         (tenant_id, card_id, action_definition_id, log_type, executed_by, metadata)
       SELECT
         ${tenantId}::uuid,
-        t.card_id,
+        t.holder_id,
         t.action_definition_id,
         'action',
         ${executedBy}::text,

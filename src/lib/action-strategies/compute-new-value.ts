@@ -46,7 +46,7 @@ export function computeNewValue(
       return false;
     case "toggle": {
       // NULL/undefined counts as false, so the FIRST toggle yields true. This
-      // is load-bearing: a card created before its card type gained a boolean
+      // is load-bearing: a holder created before its holder type gained a boolean
       // field — or one whose field is excluded from the create form, as the
       // presence field is — has no field_values row at all, and must read as
       // "off" rather than as an error.

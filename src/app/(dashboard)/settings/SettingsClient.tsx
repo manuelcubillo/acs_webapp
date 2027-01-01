@@ -9,7 +9,7 @@ import type { ScanMode } from "@/lib/dal/types";
 
 const TEXT = {
   TITLE:    "Modo de escaneo",
-  SUBTITLE: "Define cómo los operadores pueden buscar y escanear carnets.",
+  SUBTITLE: "Define cómo los operadores pueden buscar titulares y escanear carnets.",
   SAVING:   "Guardando...",
   SAVE:     "Guardar",
   SAVED:    "Guardado",

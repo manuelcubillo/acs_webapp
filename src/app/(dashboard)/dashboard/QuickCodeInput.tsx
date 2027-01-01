@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * QuickCodeInput — Manual card-code lookup widget for the dashboard.
+ * QuickCodeInput — Manual holder-code lookup widget for the dashboard.
  *
  * Behaviour (unchanged from previous implementation):
  *   - "Buscar" button is always visible next to the input.
  *   - Enter or clicking "Buscar" triggers the lookup.
- *   - On success: field is cleared and the router navigates to the card detail.
+ *   - On success: field is cleared and the router navigates to the holder detail.
  *   - On failure: inline error shown; field value kept so the user can correct it.
  *
  * Presentation rebuilt on shadcn primitives + tokens. This is the informational
@@ -20,7 +20,7 @@ import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { lookupCard } from "./actions";
+import { lookupHolder } from "./actions";
 
 const TEXT = {
   PLACEHOLDER: "Código del carnet…",
@@ -43,13 +43,13 @@ export default function QuickCodeInput() {
       setIsSearching(true);
       setError(null);
 
-      const result = await lookupCard(trimmed);
+      const result = await lookupHolder(trimmed);
 
       setIsSearching(false);
 
       if (result.found && result.code) {
         setCode("");
-        router.push(`/cards/${encodeURIComponent(result.code)}`);
+        router.push(`/holders/${encodeURIComponent(result.code)}`);
       } else {
         setError(result.error ?? TEXT.FALLBACK_ERROR);
       }

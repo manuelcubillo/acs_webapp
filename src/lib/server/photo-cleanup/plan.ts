@@ -15,7 +15,7 @@ import { KIND_PATH, type StoredObject } from "@/lib/storage/types";
  * Minimum age, in days, before an unused object may be deleted.
  *
  * An upload reaches the bucket BEFORE the form that will reference it is saved,
- * so a young object without a reference is usually a card being edited right
+ * so a young object without a reference is usually a holder being edited right
  * now, not garbage.
  */
 export const PHOTO_CLEANUP_GRACE_DAYS = 7;

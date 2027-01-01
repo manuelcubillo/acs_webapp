@@ -11,54 +11,54 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { asc, eq, like, and } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cards, cardSnapshots, actionLogs } from "@/lib/db/schema";
+import { tenants, holders, holderSnapshots, actionLogs } from "@/lib/db/schema";
 import { createTenant, deleteTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
+import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
 import { createActionDefinition } from "@/lib/dal/actions";
-import { setCardTypeSummaryFields } from "@/lib/dal/dashboard-settings";
-import { createCard, updateCard, updateCardCode } from "@/lib/dal/cards";
+import { setHolderTypeSummaryFields } from "@/lib/dal/dashboard-settings";
+import { createHolder, updateHolder, updateHolderCode } from "@/lib/dal/holders";
 import { executeAction, logScanEntry } from "@/lib/dal/actions";
 import { getActivityFeed } from "@/lib/dal/activity-feed";
 import { getActionHistory, getActionHistoryForExport } from "@/lib/dal/action-history";
 import type {
   Tenant,
-  CardType,
-  CardWithFields,
+  HolderType,
+  HolderWithFields,
   FieldDefinition,
 } from "@/lib/dal/types";
-import type { CardSnapshotPayload } from "../payload";
+import type { HolderSnapshotPayload } from "../payload";
 
 // Disjoint from every other test file's prefix.
 const PREFIX = "__test_writepath_";
 const USER_ID = "00000000-0000-0000-0000-000000000001"; // seeded sentinel
 
 let tenant: Tenant;
-let cardType: CardType;
+let holderType: HolderType;
 let nameField: FieldDefinition;
 let counterField: FieldDefinition;
-let card: CardWithFields;
+let holder: HolderWithFields;
 let incrementActionId = "";
 
 beforeAll(async () => {
   tenant = await createTenant({ name: `${PREFIX}T` });
-  cardType = await createCardType(tenant.id, { name: `${PREFIX}Residente` });
-  nameField = await addFieldDefinition(cardType.id, {
+  holderType = await createHolderType(tenant.id, { name: `${PREFIX}Residente` });
+  nameField = await addFieldDefinition(holderType.id, {
     name: "nombre",
     label: "Nombre",
     fieldType: "text",
     isRequired: false,
   });
-  counterField = await addFieldDefinition(cardType.id, {
+  counterField = await addFieldDefinition(holderType.id, {
     name: "visitas",
     label: "Visitas",
     fieldType: "number",
     isRequired: false,
   });
-  await setCardTypeSummaryFields(cardType.id, tenant.id, {
+  await setHolderTypeSummaryFields(holderType.id, tenant.id, {
     fieldDefinitionIds: [nameField.id],
   });
-  const inc = await createActionDefinition(cardType.id, tenant.id, {
+  const inc = await createActionDefinition(holderType.id, tenant.id, {
     name: "Sumar visita",
     actionType: "increment",
     targetFieldDefinitionId: counterField.id,
@@ -66,7 +66,7 @@ beforeAll(async () => {
   });
   incrementActionId = inc.id;
 
-  card = await createCard(cardType.id, tenant.id, `${PREFIX}W001`, {
+  holder = await createHolder(holderType.id, tenant.id, `${PREFIX}W001`, {
     [nameField.id]: "Ada",
     [counterField.id]: 0,
   });
@@ -82,45 +82,45 @@ afterAll(async () => {
 async function snapshots() {
   return db
     .select()
-    .from(cardSnapshots)
-    .where(eq(cardSnapshots.cardId, card.id))
-    .orderBy(asc(cardSnapshots.createdAt));
+    .from(holderSnapshots)
+    .where(eq(holderSnapshots.holderId, holder.id))
+    .orderBy(asc(holderSnapshots.createdAt));
 }
 
 async function logs() {
   return db
     .select()
     .from(actionLogs)
-    .where(eq(actionLogs.cardId, card.id))
+    .where(eq(actionLogs.holderId, holder.id))
     .orderBy(asc(actionLogs.executedAt));
 }
 
 /** Exactly what an operational scan does, minus the validation machinery. */
 function scan() {
   return logScanEntry({
-    cardId: card.id,
+    holderId: holder.id,
     tenantId: tenant.id,
     executedBy: USER_ID,
-    metadata: { method: "operational_scan", cardCode: card.code },
+    metadata: { method: "operational_scan", cardCode: holder.code },
   });
 }
 
-describe("createCard", () => {
-  it("gives a new card a V0 from birth, and writes no log row", async () => {
+describe("createHolder", () => {
+  it("gives a new holder a V0 from birth, and writes no log row", async () => {
     const rows = await snapshots();
     expect(rows).toHaveLength(1);
     expect(rows[0].previousSnapshotId).toBeNull();
 
-    const [cardRow] = await db.select().from(cards).where(eq(cards.id, card.id));
-    expect(cardRow.currentSnapshotId).toBe(rows[0].id);
+    const [holderRow] = await db.select().from(holders).where(eq(holders.id, holder.id));
+    expect(holderRow.currentSnapshotId).toBe(rows[0].id);
 
     // Creation auditing is out of scope — no row, of any log_type.
     expect(await logs()).toHaveLength(0);
   });
 
-  it("freezes the values the card was created with", async () => {
+  it("freezes the values the holder was created with", async () => {
     const [v0] = await snapshots();
-    const payload = v0.payload as CardSnapshotPayload;
+    const payload = v0.payload as HolderSnapshotPayload;
 
     expect(payload.code).toBe(`${PREFIX}W001`);
     expect(payload.cardTypeName).toBe(`${PREFIX}Residente`);
@@ -130,7 +130,7 @@ describe("createCard", () => {
 });
 
 describe("repeated scans", () => {
-  it("three scans of an unchanged card share ONE snapshot, none of them creating it", async () => {
+  it("three scans of an unchanged holder share ONE snapshot, none of them creating it", async () => {
     const [v0] = await snapshots();
 
     const a = await scan();
@@ -139,7 +139,7 @@ describe("repeated scans", () => {
 
     expect(await snapshots()).toHaveLength(1); // still just V0
     for (const row of [a, b, c]) {
-      expect(row.cardSnapshotId).toBe(v0.id);
+      expect(row.holderSnapshotId).toBe(v0.id);
       expect(row.snapshotCreated).toBe(false);
     }
   });
@@ -150,7 +150,7 @@ describe("executeAction", () => {
     const before = await snapshots();
 
     const result = await executeAction({
-      cardId: card.id,
+      holderId: holder.id,
       actionDefinitionId: incrementActionId,
       tenantId: tenant.id,
       executedBy: USER_ID,
@@ -161,11 +161,11 @@ describe("executeAction", () => {
 
     const v1 = after[after.length - 1];
     expect(v1.previousSnapshotId).toBe(before[before.length - 1].id);
-    expect(result.log.cardSnapshotId).toBe(v1.id);
+    expect(result.log.holderSnapshotId).toBe(v1.id);
     expect(result.log.snapshotCreated).toBe(true);
 
     // The snapshot describes the POST-action state.
-    const payload = v1.payload as CardSnapshotPayload;
+    const payload = v1.payload as HolderSnapshotPayload;
     expect(payload.fields.find((f) => f.fieldDefinitionId === counterField.id)!.value).toBe(1);
   });
 
@@ -175,19 +175,19 @@ describe("executeAction", () => {
 
     const row = await scan();
 
-    expect(row.cardSnapshotId).toBe(current.id);
+    expect(row.holderSnapshotId).toBe(current.id);
     expect(row.snapshotCreated).toBe(false);
     expect(await snapshots()).toHaveLength(rows.length);
   });
 });
 
-describe("updateCard", () => {
+describe("updateHolder", () => {
   it("writes nothing when the save changes no value", async () => {
     const before = await snapshots();
     const logsBefore = await logs();
 
     // Exactly what the edit form submits: the seed map, wholesale, unchanged.
-    await updateCard(card.code, tenant.id, {
+    await updateHolder(holder.code, tenant.id, {
       [nameField.id]: "Ada",
       [counterField.id]: 1,
     }, USER_ID);
@@ -199,7 +199,7 @@ describe("updateCard", () => {
   it("creates a snapshot and one card_edit row when a value really changes", async () => {
     const before = await snapshots();
 
-    await updateCard(card.code, tenant.id, {
+    await updateHolder(holder.code, tenant.id, {
       [nameField.id]: "Grace",
       [counterField.id]: 1,
     }, USER_ID);
@@ -210,21 +210,21 @@ describe("updateCard", () => {
     const edits = await db
       .select()
       .from(actionLogs)
-      .where(and(eq(actionLogs.cardId, card.id), eq(actionLogs.logType, "card_edit")));
+      .where(and(eq(actionLogs.holderId, holder.id), eq(actionLogs.logType, "card_edit")));
 
     expect(edits).toHaveLength(1);
     expect(edits[0].actionDefinitionId).toBeNull();
     expect(edits[0].executedBy).toBe(USER_ID);
-    expect(edits[0].cardSnapshotId).toBe(after[after.length - 1].id);
+    expect(edits[0].holderSnapshotId).toBe(after[after.length - 1].id);
     expect(edits[0].snapshotCreated).toBe(true);
 
-    const payload = after[after.length - 1].payload as CardSnapshotPayload;
+    const payload = after[after.length - 1].payload as HolderSnapshotPayload;
     expect(payload.fields.find((f) => f.fieldDefinitionId === nameField.id)!.value).toBe("Grace");
   });
 
   it("freezes the label as it stands, so a later rename does not rewrite history", async () => {
     const rows = await snapshots();
-    const payload = rows[rows.length - 1].payload as CardSnapshotPayload;
+    const payload = rows[rows.length - 1].payload as HolderSnapshotPayload;
     expect(payload.fields.find((f) => f.fieldDefinitionId === nameField.id)!.label).toBe("Nombre");
   });
 });
@@ -279,51 +279,51 @@ describe("where a card_edit row is and is not visible", () => {
     const edits = await db
       .select()
       .from(actionLogs)
-      .where(and(eq(actionLogs.cardId, card.id), eq(actionLogs.logType, "card_edit")));
+      .where(and(eq(actionLogs.holderId, holder.id), eq(actionLogs.logType, "card_edit")));
 
     expect(edits).toHaveLength(1);
   });
 });
 
-describe("updateCardCode versions the card", () => {
-  /** A card of its own, so the counts above are unaffected. */
-  let renamed: CardWithFields;
+describe("updateHolderCode versions the holder", () => {
+  /** A holder of its own, so the counts above are unaffected. */
+  let renamed: HolderWithFields;
 
   beforeAll(async () => {
-    renamed = await createCard(cardType.id, tenant.id, `${PREFIX}S002`, {
+    renamed = await createHolder(holderType.id, tenant.id, `${PREFIX}S002`, {
       [nameField.id]: "Rita",
     });
   });
 
-  async function editsFor(cardId: string) {
+  async function editsFor(holderId: string) {
     return db
       .select()
       .from(actionLogs)
-      .where(and(eq(actionLogs.cardId, cardId), eq(actionLogs.logType, "card_edit")));
+      .where(and(eq(actionLogs.holderId, holderId), eq(actionLogs.logType, "card_edit")));
   }
 
-  async function snapshotsFor(cardId: string) {
+  async function snapshotsFor(holderId: string) {
     return db
       .select()
-      .from(cardSnapshots)
-      .where(eq(cardSnapshots.cardId, cardId))
-      .orderBy(asc(cardSnapshots.createdAt));
+      .from(holderSnapshots)
+      .where(eq(holderSnapshots.holderId, holderId))
+      .orderBy(asc(holderSnapshots.createdAt));
   }
 
   it("creates exactly one snapshot and one card_edit row for a rename", async () => {
     const before = await snapshotsFor(renamed.id);
-    expect(before).toHaveLength(1); // the V0 createCard took
+    expect(before).toHaveLength(1); // the V0 createHolder took
 
-    await updateCardCode(renamed.id, tenant.id, `${PREFIX}S002B`, USER_ID);
+    await updateHolderCode(renamed.id, tenant.id, `${PREFIX}S002B`, USER_ID);
 
     const after = await snapshotsFor(renamed.id);
     expect(after).toHaveLength(2);
     expect(after[1].previousSnapshotId).toBe(after[0].id);
-    expect((after[1].payload as CardSnapshotPayload).code).toBe(`${PREFIX}S002B`);
+    expect((after[1].payload as HolderSnapshotPayload).code).toBe(`${PREFIX}S002B`);
 
     const edits = await editsFor(renamed.id);
     expect(edits).toHaveLength(1);
-    expect(edits[0].cardSnapshotId).toBe(after[1].id);
+    expect(edits[0].holderSnapshotId).toBe(after[1].id);
     expect(edits[0].snapshotCreated).toBe(true);
     expect(edits[0].executedBy).toBe(USER_ID);
     expect(edits[0].actionDefinitionId).toBeNull();
@@ -333,14 +333,14 @@ describe("updateCardCode versions the card", () => {
     const beforeSnapshots = (await snapshotsFor(renamed.id)).length;
     const beforeEdits = (await editsFor(renamed.id)).length;
 
-    await updateCardCode(renamed.id, tenant.id, `${PREFIX}S002B`, USER_ID);
+    await updateHolderCode(renamed.id, tenant.id, `${PREFIX}S002B`, USER_ID);
 
     expect(await snapshotsFor(renamed.id)).toHaveLength(beforeSnapshots);
     expect(await editsFor(renamed.id)).toHaveLength(beforeEdits);
   });
 
-  it("re-points cards.current_snapshot_id at the new version", async () => {
-    const [row] = await db.select().from(cards).where(eq(cards.id, renamed.id));
+  it("re-points holders.current_snapshot_id at the new version", async () => {
+    const [row] = await db.select().from(holders).where(eq(holders.id, renamed.id));
     const snaps = await snapshotsFor(renamed.id);
     expect(row.currentSnapshotId).toBe(snaps[snaps.length - 1].id);
   });

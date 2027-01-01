@@ -2,7 +2,7 @@
  * Resolving snapshots for a page of log rows.
  *
  * Both read surfaces need the same thing: given a page of `action_logs` rows,
- * the frozen card state each one points at — plus its predecessor, for the
+ * the frozen holder state each one points at — plus its predecessor, for the
  * Detail diff. Written ONCE and called by both.
  *
  * This module touches the database, so it is server-only. The projection that
@@ -12,14 +12,14 @@
  *
  * ## Why two steps instead of joining snapshots into the log query
  *
- * A payload is the card's WHOLE field state. Joined into the log query it would
- * be repeated once per row, so a card scanned 500 times would carry 500 copies
+ * A payload is the holder's WHOLE field state. Joined into the log query it would
+ * be repeated once per row, so a holder scanned 500 times would carry 500 copies
  * of one identical payload — through a 10,000-row CSV export. Collecting the
  * distinct ids first and fetching them in one `IN (…)` deduplicates for free.
  *
  * ## Fallback
  *
- * A row written before migration 0022 has `card_snapshot_id = NULL`. There is
+ * A row written before migration 0022 has `holder_snapshot_id = NULL`. There is
  * no backfill, so those rows keep the live-join enrichment they always had.
  * Callers check for a missing entry and fall back; nothing here pretends to
  * serve them.
@@ -30,18 +30,18 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sanitizePayloadForClient } from "./project";
-import type { CardSnapshotPayload } from "./payload";
+import type { HolderSnapshotPayload } from "./payload";
 
 // ─── Lookup ──────────────────────────────────────────────────────────────────
 
 /** One snapshot plus the state it superseded. */
 export interface ResolvedSnapshot {
   id: string;
-  payload: CardSnapshotPayload;
-  /** Null for a V0 — the lazy bootstrap of a card that predates snapshots. */
+  payload: HolderSnapshotPayload;
+  /** Null for a V0 — the lazy bootstrap of a holder that predates snapshots. */
   previousSnapshotId: string | null;
   /** Null whenever `previousSnapshotId` is null. */
-  previousPayload: CardSnapshotPayload | null;
+  previousPayload: HolderSnapshotPayload | null;
 }
 
 /** snapshotId → resolved snapshot. Missing key = pre-0022 row, use the fallback. */
@@ -49,29 +49,29 @@ export type SnapshotLookup = Map<string, ResolvedSnapshot>;
 
 interface SnapshotRow extends Record<string, unknown> {
   id: string;
-  payload: CardSnapshotPayload;
+  payload: HolderSnapshotPayload;
   previous_snapshot_id: string | null;
-  previous_payload: CardSnapshotPayload | null;
+  previous_payload: HolderSnapshotPayload | null;
 }
 
 /**
  * The distinct snapshot ids a page of log rows references.
  *
  * This is where the deduplication actually happens — 50 rows cycling over 3
- * versions of one card collapse to 3 ids, so the query below fetches 3 payloads
+ * versions of one holder collapse to 3 ids, so the query below fetches 3 payloads
  * instead of 50 copies. Exported so that property is unit-testable: `db` is a
  * lazy Proxy, which makes counting calls on it impossible from a test.
  *
- * @param rows - Log rows. A null or empty `cardSnapshotId` is a pre-0022 row.
+ * @param rows - Log rows. A null or empty `holderSnapshotId` is a pre-0022 row.
  * @returns Distinct ids, in first-seen order.
  */
 export function distinctSnapshotIds(
-  rows: { cardSnapshotId: string | null }[],
+  rows: { holderSnapshotId: string | null }[],
 ): string[] {
   return [
     ...new Set(
       rows
-        .map((r) => r.cardSnapshotId)
+        .map((r) => r.holderSnapshotId)
         .filter((id): id is string => typeof id === "string" && id.length > 0),
     ),
   ];
@@ -87,12 +87,12 @@ export function distinctSnapshotIds(
  * @param tenantId - Tenant UUID, always from the session. Applied even though
  *                   the ids come from tenant-scoped rows — defence in depth,
  *                   consistent with every other DAL read.
- * @param rows     - The page of log rows. Null `cardSnapshotId`s are skipped.
+ * @param rows     - The page of log rows. Null `holderSnapshotId`s are skipped.
  * @returns A lookup keyed by snapshot id. Empty when no row carries one.
  */
 export async function loadSnapshotsForLogRows(
   tenantId: string,
-  rows: { cardSnapshotId: string | null }[],
+  rows: { holderSnapshotId: string | null }[],
 ): Promise<SnapshotLookup> {
   const ids = distinctSnapshotIds(rows);
 
@@ -105,11 +105,11 @@ export async function loadSnapshotsForLogRows(
       s.payload              AS payload,
       s.previous_snapshot_id AS previous_snapshot_id,
       p.payload              AS previous_payload
-    FROM card_snapshots s
-    -- The predecessor is reached by the chain, not by timestamp: a card that
+    FROM holder_snapshots s
+    -- The predecessor is reached by the chain, not by timestamp: a holder that
     -- returns to a state it held before gets a NEW snapshot precisely so this
-    -- link stays a single line back through the card's versions.
-    LEFT JOIN card_snapshots p
+    -- link stays a single line back through the holder's versions.
+    LEFT JOIN holder_snapshots p
       ON p.id = s.previous_snapshot_id
       AND p.tenant_id = s.tenant_id
     WHERE s.id IN (${sql.join(
@@ -141,7 +141,7 @@ export {
 // ─── Handing snapshots to the client ─────────────────────────────────────────
 
 /** snapshotId → payload, as a Server Action returns it. */
-export type SnapshotPayloadMap = Record<string, CardSnapshotPayload>;
+export type SnapshotPayloadMap = Record<string, HolderSnapshotPayload>;
 
 /**
  * The payloads for a set of log rows a Server Action just wrote, ready to cross
@@ -164,7 +164,7 @@ export type SnapshotPayloadMap = Record<string, CardSnapshotPayload>;
  */
 export async function loadClientSnapshots(
   tenantId: string,
-  rows: { cardSnapshotId: string | null }[],
+  rows: { holderSnapshotId: string | null }[],
 ): Promise<SnapshotPayloadMap> {
   const lookup = await loadSnapshotsForLogRows(tenantId, rows);
 

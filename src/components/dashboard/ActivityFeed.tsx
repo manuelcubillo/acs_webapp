@@ -47,7 +47,7 @@ const TEXT = {
   UPDATED_PREFIX: "Actualizado",
   BTN_REFRESH:    "Refrescar",
   EMPTY_TITLE:    "Sin actividad aún",
-  EMPTY_BODY:     "Los escaneos y acciones de carnets aparecerán aquí.",
+  EMPTY_BODY:     "Los escaneos y acciones de titulares aparecerán aquí.",
 } as const;
 
 interface ActivityFeedProps {

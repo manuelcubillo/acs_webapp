@@ -15,14 +15,14 @@ import {
 
 describe("DalError hierarchy", () => {
   it("NotFoundError extends DalError with code NOT_FOUND", () => {
-    const err = new NotFoundError("Card", "abc-123");
+    const err = new NotFoundError("Holder", "abc-123");
     expect(err).toBeInstanceOf(DalError);
     expect(err).toBeInstanceOf(Error);
     expect(err.code).toBe("NOT_FOUND");
     expect(err.name).toBe("NotFoundError");
     // The shipped message is Spanish — see NotFoundError in `src/lib/dal/errors.ts`.
     // Asserted verbatim because it is user-visible wherever a DAL error surfaces.
-    expect(err.message).toContain("Card no encontrado: abc-123");
+    expect(err.message).toContain("Holder no encontrado: abc-123");
   });
 
   it("ValidationError extends DalError with code VALIDATION_ERROR", () => {

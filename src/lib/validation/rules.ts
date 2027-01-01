@@ -45,7 +45,7 @@ function findRule(validationRules: unknown, ruleName: string): ValidationRule | 
  * Identifier of the rule that carries a select field's allowed values.
  *
  * Single-sourced because the name is read from three unrelated layers (the
- * card form input, the shared field-filter builder, and the validator). Each
+ * holder form input, the shared field-filter builder, and the validator). Each
  * previously hard-coded its own spelling and two of them were wrong, which
  * silently produced empty dropdowns rather than an error.
  */
@@ -60,7 +60,7 @@ export const ALLOW_MULTIPLE_RULE = "allowMultiple";
  *
  * A select's option list and its multiplicity are part of the field's
  * definition — they only live inside `validation_rules` because that is where
- * the jsonb column is. The card-type wizard therefore renders them in their
+ * the jsonb column is. The holder-type wizard therefore renders them in their
  * own section and the validation-rules configurator never lists them.
  *
  * The split is expressed here rather than by removing them from
@@ -233,7 +233,7 @@ export const RULES_BY_FIELD_TYPE: Record<FieldType, RuleDefinition[]> = {
     //
     // `pastOnly` / `futureOnly` («solo pasado» / «solo futuro») were taken out
     // of the configurator on 2026-09-08: they restate «Fecha mínima» /
-    // «Fecha máxima» against a reference that moves every midnight, so a card
+    // «Fecha máxima» against a reference that moves every midnight, so a holder
     // that saved cleanly yesterday can stop validating overnight. Their
     // validators stay registered in VALIDATOR_REGISTRY, so a field definition
     // that already stores one keeps being enforced. Re-add the entries here to
@@ -243,7 +243,7 @@ export const RULES_BY_FIELD_TYPE: Record<FieldType, RuleDefinition[]> = {
   // ⚠️ HIDDEN ON PURPOSE — do not delete.
   //
   // `maxSizeKb` and `allowedFormats` are commented out (2026-09-08) so they no
-  // longer appear in the card-type wizard. Both are already guaranteed by the
+  // longer appear in the holder-type wizard. Both are already guaranteed by the
   // upload pipeline, which is the reason the operator does not need to think
   // about them: `optimizeImage` (src/lib/images/) re-encodes every capture to
   // WebP under the size ceiling of CARD_PHOTO_PROFILE before it is uploaded,

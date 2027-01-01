@@ -48,19 +48,19 @@ export class UnprocessableError extends AppError {
 // ─── Lifecycle gate errors (phase 2 — scan / action behaviour by status) ──────
 
 /**
- * 403 — the card is archived (in the trash). Scanning or acting on it is a hard
+ * 403 — the holder is archived (in the trash). Scanning or acting on it is a hard
  * denial that never passes through the override flow, even when the tenant has
  * `allow_override_on_error = true`.
  */
-export class CardArchivedError extends AppError {
+export class HolderArchivedError extends AppError {
   constructor(message: string) {
-    super(message, "CARD_ARCHIVED", 403);
-    this.name = "CardArchivedError";
+    super(message, "HOLDER_ARCHIVED", 403);
+    this.name = "HolderArchivedError";
   }
 }
 
 /**
- * 422 — the card is switched off (inactive/expired) and the tenant does not
+ * 422 — the holder is switched off (inactive/expired) and the tenant does not
  * allow overriding, so the action is blocked with no confirmation path.
  */
 export class LifecycleBlockedError extends AppError {
@@ -71,7 +71,7 @@ export class LifecycleBlockedError extends AppError {
 }
 
 /**
- * 422 — the card is switched off (inactive/expired) and the tenant allows
+ * 422 — the holder is switched off (inactive/expired) and the tenant allows
  * overriding, but the caller did not pass `operatorOverride`. The client should
  * surface the override modal and retry the action with the flag set.
  */
@@ -92,7 +92,7 @@ export class OverrideRequiredError extends AppError {
  * `result.data` or `result.error`.
  *
  * @example
- *   const result = await createCardAction(input);
+ *   const result = await createHolderAction(input);
  *   if (!result.success) {
  *     console.error(result.error);
  *     return;

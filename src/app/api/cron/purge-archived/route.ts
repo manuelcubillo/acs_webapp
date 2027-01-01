@@ -1,15 +1,15 @@
 /**
  * Cron endpoint — GET /api/cron/purge-archived
  *
- * Runs the phase-5 retention purge: physically deletes every archived card /
- * card type whose per-tenant retention window has elapsed (see
+ * Runs the phase-5 retention purge: physically deletes every archived holder /
+ * holder type whose per-tenant retention window has elapsed (see
  * `purgeExpiredArchivedRecords`), then the stored photos nothing uses any more,
- * which includes those of the cards just purged (`runScheduledPhotoCleanup`,
+ * which includes those of the holders just purged (`runScheduledPhotoCleanup`,
  * production only). Designed to be invoked exactly once a day.
  *
- * ## Why here and not under /api/cards/*
+ * ## Why here and not under /api/holders/*
  *
- * `/api/cards/*` is header-authed per external device (`x-tenant-id`, TODO:
+ * `/api/holders/*` is header-authed per external device (`x-tenant-id`, TODO:
  * API_AUTH). Mixing auth models in one route tree invites cross-tenant mistakes
  * (`infrastructure.md`). This job is cross-tenant by design and authenticated by
  * a shared secret, so it lives in its own `/api/cron/*` tree with no session and
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
     }
 
     const summary = await purgeExpiredArchivedRecords();
-    // After the purge, so the photos of the cards it removed go the same night.
+    // After the purge, so the photos of the holders it removed go the same night.
     const photos = await runScheduledPhotoCleanup();
     return apiSuccess({ ...summary, photos });
   });

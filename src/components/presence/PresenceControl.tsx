@@ -12,7 +12,7 @@
  *
  * **Entrada active is green (`--state-granted`). Salida active is NEUTRAL
  * (`--state-info`), deliberately NOT red.** This control sits directly beneath
- * the "Acceso correcto" banner in `ActiveCardZone`, which is green, and the
+ * the "Acceso correcto" banner in `ActiveHolderZone`, which is green, and the
  * denial banner on that same surface is red. A red pill there reads as a failed
  * access at a glance — and reusing `--state-denied` for a legitimate exit would
  * load a reserved token with a meaning it does not have (constraint #18). The
@@ -27,7 +27,7 @@
  *
  * ## Execution
  *
- * Clicking the inactive segment runs the card type's presence action through
+ * Clicking the inactive segment runs the holder type's presence action through
  * the ordinary `executeActionAction` path — no new route, no bypassing the
  * lifecycle gate or the audit log. There is no optimistic update: the caller
  * awaits the server and re-renders from what it returns.
@@ -43,12 +43,12 @@ import {
 
 const TEXT = {
   GROUP_LABEL: "Control de presencia",
-  ENTRY_HINT: "Marcar entrada — el carnet queda dentro del recinto",
-  EXIT_HINT: "Marcar salida — el carnet queda fuera del recinto",
+  ENTRY_HINT: "Marcar entrada — el titular queda dentro del recinto",
+  EXIT_HINT: "Marcar salida — el titular queda fuera del recinto",
 } as const;
 
 export interface PresenceControlProps {
-  /** Current state: true = the card is inside. */
+  /** Current state: true = the holder is inside. */
   isInside: boolean;
   /**
    * Fires with the state the operator asked for. Only ever called for the
@@ -59,7 +59,7 @@ export interface PresenceControlProps {
   isPending?: boolean;
   /**
    * Disables both segments for a reason other than a pending call — an
-   * archived card, or another action already running.
+   * archived holder, or another action already running.
    */
   disabled?: boolean;
   /** `compact` is for dense lists (one per row on /presence). */

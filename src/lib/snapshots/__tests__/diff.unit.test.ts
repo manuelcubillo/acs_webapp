@@ -2,8 +2,8 @@
  * `diffSnapshots` — pure, so every case is exercised with hand-made payloads.
  *
  * The first test is the one that matters: a V0 snapshot has no predecessor, and
- * every card in the current database gets its V0 lazily on first touch. If that
- * returned a diff, the first scan of every card would render as "N fields
+ * every holder in the current database gets its V0 lazily on first touch. If that
+ * returned a diff, the first scan of every holder would render as "N fields
  * changed" the day this ships.
  */
 
@@ -12,26 +12,26 @@ import { describe, it, expect } from "vitest";
 import {
   diffSnapshots,
   SNAPSHOT_CODE_FIELD_ID,
-  SNAPSHOT_CARD_TYPE_FIELD_ID,
+  SNAPSHOT_HOLDER_TYPE_FIELD_ID,
 } from "@/lib/snapshots/diff";
 import {
-  CARD_SNAPSHOT_PAYLOAD_VERSION,
-  type CardSnapshotField,
-  type CardSnapshotPayload,
-  type CardSnapshotValue,
+  HOLDER_SNAPSHOT_PAYLOAD_VERSION,
+  type HolderSnapshotField,
+  type HolderSnapshotPayload,
+  type HolderSnapshotValue,
 } from "@/lib/snapshots/payload";
 import type { FieldType } from "@/lib/dal/types";
 
 const FIELD_A = "11111111-1111-1111-1111-111111111111";
 const FIELD_B = "22222222-2222-2222-2222-222222222222";
 const FIELD_C = "33333333-3333-3333-3333-333333333333";
-const CARD_TYPE = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const HOLDER_TYPE = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
 function field(
   id: string,
-  value: CardSnapshotValue,
-  overrides: Partial<CardSnapshotField> = {},
-): CardSnapshotField {
+  value: HolderSnapshotValue,
+  overrides: Partial<HolderSnapshotField> = {},
+): HolderSnapshotField {
   return {
     fieldDefinitionId: id,
     name: `f_${id.slice(0, 4)}`,
@@ -44,13 +44,13 @@ function field(
 }
 
 function payload(
-  fields: CardSnapshotField[],
-  overrides: Partial<CardSnapshotPayload> = {},
-): CardSnapshotPayload {
+  fields: HolderSnapshotField[],
+  overrides: Partial<HolderSnapshotPayload> = {},
+): HolderSnapshotPayload {
   return {
-    v: CARD_SNAPSHOT_PAYLOAD_VERSION,
+    v: HOLDER_SNAPSHOT_PAYLOAD_VERSION,
     code: "C001",
-    cardTypeId: CARD_TYPE,
+    cardTypeId: HOLDER_TYPE,
     cardTypeName: "Socio",
     fields,
     ...overrides,
@@ -189,14 +189,14 @@ describe("diffSnapshots", () => {
     expect(changes[1].fieldDefinitionId).toBe(FIELD_A);
   });
 
-  it("reports a card type RENAME under the synthetic id", () => {
+  it("reports a holder type RENAME under the synthetic id", () => {
     const before = payload([], { cardTypeName: "Socio" });
     const after = payload([], { cardTypeName: "Socio anual" });
 
     const changes = diffSnapshots(before, after);
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatchObject({
-      fieldDefinitionId: SNAPSHOT_CARD_TYPE_FIELD_ID,
+      fieldDefinitionId: SNAPSHOT_HOLDER_TYPE_FIELD_ID,
       before: "Socio",
       after: "Socio anual",
     });

@@ -1,8 +1,8 @@
 /**
- * Scroll restoration for the round trip `/history` → `/cards/[code]` → back.
+ * Scroll restoration for the round trip `/history` → `/holders/[code]` → back.
  *
  * The mechanism (one-shot, keyed by the query the offsets were taken under)
- * lives in `src/lib/navigation/return-scroll.ts` and is shared with `/cards`.
+ * lives in `src/lib/navigation/return-scroll.ts` and is shared with `/holders`.
  * This module only pins the storage key, so the two surfaces can never restore
  * into each other.
  *

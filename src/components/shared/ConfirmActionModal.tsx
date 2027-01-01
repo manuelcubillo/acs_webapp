@@ -3,7 +3,7 @@
 /**
  * ConfirmActionModal
  *
- * Shown when an operator attempts to execute a manual action on a card that
+ * Shown when an operator attempts to execute a manual action on a holder that
  * has error-level validation failures AND allow_override_on_error is enabled.
  *
  * State semantics:
@@ -33,7 +33,7 @@ import type { ScanValidationCheck } from "@/lib/validation/scan-validator";
 
 const TEXT = {
   TITLE:        "Errores de validación detectados",
-  SUBTITLE:     "Este carnet tiene errores que requieren confirmación.",
+  SUBTITLE:     "Este titular tiene errores que requieren confirmación.",
   ABOUT_TO:     "Vas a ejecutar:",
   WARNING:      "Si continúas, la acción quedará registrada como intervención manual del operador.",
   BTN_CANCEL:   "Cancelar",

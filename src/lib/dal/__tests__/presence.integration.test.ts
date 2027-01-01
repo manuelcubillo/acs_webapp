@@ -3,7 +3,7 @@
  *
  * Covers the loop the feature actually runs: provision → scan-executed toggle →
  * appear on the presence page → toggle back → disappear, plus the boundaries
- * (tenant isolation, archived/inactive cards, presence disabled).
+ * (tenant isolation, archived/inactive holders, presence disabled).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -12,11 +12,11 @@ import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tenants, fieldValues, actionLogs } from "@/lib/db/schema";
 import { createTenant, deleteTenant } from "../tenants";
-import { createCardType } from "../card-types";
+import { createHolderType } from "../holder-types";
 import { addFieldDefinition } from "../field-definitions";
-import { setCardTypeSummaryFields } from "../dashboard-settings";
-import { createCard } from "../cards";
-import { executeAction, getAutoExecuteActions, getActionsForCardType } from "../actions";
+import { setHolderTypeSummaryFields } from "../dashboard-settings";
+import { createHolder } from "../holders";
+import { executeAction, getAutoExecuteActions, getActionsForHolderType } from "../actions";
 import { getPresenceOccupants, tenantHasPresenceEnabled } from "../presence";
 import { getActionHistory, getHistoryFilterOptions, buildCsvFromEntries } from "../action-history";
 import { getActivityFeed } from "../activity-feed";
@@ -25,9 +25,9 @@ import {
   enablePresenceControl,
   disablePresenceControl,
 } from "@/lib/server/presence/provisioning";
-import { archiveCard, deactivateCard } from "@/lib/server/lifecycle/cards";
-import { archiveCardType } from "@/lib/server/lifecycle/card-types";
-import type { Tenant, CardType, CardWithFields, FieldDefinition } from "../types";
+import { archiveHolder, deactivateHolder } from "@/lib/server/lifecycle/holders";
+import { archiveHolderType } from "@/lib/server/lifecycle/holder-types";
+import type { Tenant, HolderType, HolderWithFields, FieldDefinition } from "../types";
 
 // Disjoint from every other test file's prefix — see the note in
 // `src/lib/server/presence/__tests__/provisioning.integration.test.ts`.
@@ -35,24 +35,24 @@ const PREFIX = "__test_recinto_";
 const USER_ID = "00000000-0000-0000-0000-000000000001"; // seeded sentinel
 
 let tenant: Tenant;
-let cardType: CardType;
+let holderType: HolderType;
 let nameField: FieldDefinition;
-let card: CardWithFields;
+let holder: HolderWithFields;
 let presenceActionId = "";
 
 beforeAll(async () => {
   tenant = await createTenant({ name: `${PREFIX}T` });
-  cardType = await createCardType(tenant.id, { name: `${PREFIX}Residente` });
-  nameField = await addFieldDefinition(cardType.id, {
+  holderType = await createHolderType(tenant.id, { name: `${PREFIX}Residente` });
+  nameField = await addFieldDefinition(holderType.id, {
     name: "nombre",
     label: "Nombre",
     fieldType: "text",
     isRequired: false,
   });
-  await setCardTypeSummaryFields(cardType.id, tenant.id, {
+  await setHolderTypeSummaryFields(holderType.id, tenant.id, {
     fieldDefinitionIds: [nameField.id],
   });
-  card = await createCard(cardType.id, tenant.id, "P001", { [nameField.id]: "Ada" });
+  holder = await createHolder(holderType.id, tenant.id, "P001", { [nameField.id]: "Ada" });
 });
 
 afterAll(async () => {
@@ -62,12 +62,12 @@ afterAll(async () => {
   }
 });
 
-/** Fire the card type's system toggle exactly as an operational scan would. */
-async function fireAutoActions(cardId: string) {
-  const autos = await getAutoExecuteActions(cardType.id);
+/** Fire the holder type's system toggle exactly as an operational scan would. */
+async function fireAutoActions(holderId: string) {
+  const autos = await getAutoExecuteActions(holderType.id);
   for (const a of autos) {
     await executeAction({
-      cardId,
+      holderId,
       actionDefinitionId: a.id,
       tenantId: tenant.id,
       executedBy: USER_ID,
@@ -83,12 +83,12 @@ describe("presence", () => {
   });
 
   it("enabling makes the toggle an auto-execute action", async () => {
-    const r = await enablePresenceControl(tenant.id, cardType.id);
+    const r = await enablePresenceControl(tenant.id, holderType.id);
     presenceActionId = r.actionDefinitionId;
 
     expect(await tenantHasPresenceEnabled(tenant.id)).toBe(true);
 
-    const autos = await getAutoExecuteActions(cardType.id);
+    const autos = await getAutoExecuteActions(holderType.id);
     expect(autos.map((a) => a.id)).toContain(presenceActionId);
     expect(autos.find((a) => a.id === presenceActionId)?.actionType).toBe("toggle");
     // Nobody is inside yet: the field has no value row at all.
@@ -96,13 +96,13 @@ describe("presence", () => {
   });
 
   it("the first toggle turns a NULL value into true (entry)", async () => {
-    const [auto] = await fireAutoActions(card.id);
+    const [auto] = await fireAutoActions(holder.id);
     expect(auto.id).toBe(presenceActionId);
 
     const occupants = await getPresenceOccupants(tenant.id);
     expect(occupants).toHaveLength(1);
     expect(occupants[0].code).toBe("P001");
-    expect(occupants[0].cardTypeName).toBe(`${PREFIX}Residente`);
+    expect(occupants[0].holderTypeName).toBe(`${PREFIX}Residente`);
     expect(occupants[0].presenceActionDefinitionId).toBe(presenceActionId);
     // Summary fields come through, so the row identifies a person.
     expect(occupants[0].summaryFields).toHaveLength(1);
@@ -117,24 +117,24 @@ describe("presence", () => {
     await db
       .update(fieldValues)
       .set({ updatedAt: new Date("2000-01-01T00:00:00Z") })
-      .where(eq(fieldValues.cardId, card.id));
+      .where(eq(fieldValues.holderId, holder.id));
     const [after] = await getPresenceOccupants(tenant.id);
     expect(after.insideSince.getFullYear()).toBeGreaterThan(2000);
     expect(after.insideSince.getTime()).toBeGreaterThanOrEqual(before.insideSince.getTime());
   });
 
   it("the second toggle flips it back (exit) and empties the recinto", async () => {
-    await fireAutoActions(card.id);
+    await fireAutoActions(holder.id);
     expect(await getPresenceOccupants(tenant.id)).toEqual([]);
   });
 
   it("a third toggle re-enters", async () => {
-    await fireAutoActions(card.id);
+    await fireAutoActions(holder.id);
     expect(await getPresenceOccupants(tenant.id)).toHaveLength(1);
   });
 
   it("the toggle is operator-visible AND auto-execute — the point of the split", async () => {
-    const actions = await getActionsForCardType(cardType.id, tenant.id);
+    const actions = await getActionsForHolderType(holderType.id, tenant.id);
     const presence = actions.find((a) => a.id === presenceActionId)!;
     expect(presence.isAutoExecute).toBe(true);
     expect(presence.isOperatorVisible).toBe(true);
@@ -234,33 +234,33 @@ describe("presence", () => {
     expect(options.actionDefinitions.filter((a) => a.id === presenceActionId)).toHaveLength(1);
   });
 
-  it("an inactive card stays out of the recinto even while flagged inside", async () => {
-    await deactivateCard(card.id, { userId: USER_ID, tenantId: tenant.id });
+  it("an inactive holder stays out of the recinto even while flagged inside", async () => {
+    await deactivateHolder(holder.id, { userId: USER_ID, tenantId: tenant.id });
     expect(await getPresenceOccupants(tenant.id)).toEqual([]);
   });
 
-  it("an archived card stays out too", async () => {
-    await archiveCard(card.id, { userId: USER_ID, tenantId: tenant.id });
+  it("an archived holder stays out too", async () => {
+    await archiveHolder(holder.id, { userId: USER_ID, tenantId: tenant.id });
     expect(await getPresenceOccupants(tenant.id)).toEqual([]);
   });
 
-  it("archiving the CARD TYPE empties the recinto via the card cascade", async () => {
+  it("archiving the HOLDER TYPE empties the recinto via the holder cascade", async () => {
     const t2 = await createTenant({ name: `${PREFIX}Cascade` });
-    const ct2 = await createCardType(t2.id, { name: `${PREFIX}CT2` });
+    const ct2 = await createHolderType(t2.id, { name: `${PREFIX}CT2` });
     await enablePresenceControl(t2.id, ct2.id);
-    const c2 = await createCard(ct2.id, t2.id, "X001", {});
+    const c2 = await createHolder(ct2.id, t2.id, "X001", {});
     const [auto2] = await getAutoExecuteActions(ct2.id);
     await executeAction({
-      cardId: c2.id,
+      holderId: c2.id,
       actionDefinitionId: auto2.id,
       tenantId: t2.id,
       executedBy: USER_ID,
     });
     expect(await getPresenceOccupants(t2.id)).toHaveLength(1);
 
-    // Archiving a card type cascades its live cards to archived, and the
+    // Archiving a holder type cascades its live holders to archived, and the
     // presence query filters on status='active'.
-    await archiveCardType(ct2.id, { userId: USER_ID, tenantId: t2.id });
+    await archiveHolderType(ct2.id, { userId: USER_ID, tenantId: t2.id });
     expect(await getPresenceOccupants(t2.id)).toEqual([]);
 
     await deleteTenant(t2.id);
@@ -274,12 +274,12 @@ describe("presence", () => {
   });
 
   it("disabling hides occupants without destroying their values", async () => {
-    // Bring the card back and put it inside again.
-    const fresh = await createCard(cardType.id, tenant.id, "P002", {});
+    // Bring the holder back and put it inside again.
+    const fresh = await createHolder(holderType.id, tenant.id, "P002", {});
     await fireAutoActions(fresh.id);
     expect(await getPresenceOccupants(tenant.id)).toHaveLength(1);
 
-    await disablePresenceControl(tenant.id, cardType.id);
+    await disablePresenceControl(tenant.id, holderType.id);
 
     expect(await tenantHasPresenceEnabled(tenant.id)).toBe(false);
     // The join goes through the now-null designation, so the query returns
@@ -288,11 +288,11 @@ describe("presence", () => {
     const stored = await db
       .select()
       .from(fieldValues)
-      .where(eq(fieldValues.cardId, fresh.id));
+      .where(eq(fieldValues.holderId, fresh.id));
     expect(stored.some((v) => v.valueBoolean === true)).toBe(true);
 
     // Re-enabling brings the same person straight back inside.
-    await enablePresenceControl(tenant.id, cardType.id);
+    await enablePresenceControl(tenant.id, holderType.id);
     const back = await getPresenceOccupants(tenant.id);
     expect(back).toHaveLength(1);
     expect(back[0].code).toBe("P002");

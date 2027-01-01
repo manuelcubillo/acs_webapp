@@ -145,7 +145,7 @@ export async function requireOperator(): Promise<AuthContext> {
 
 /**
  * Allow admin or master.
- * Use for card create / update / delete operations.
+ * Use for holder create / update / delete operations.
  */
 export async function requireAdmin(): Promise<AuthContext> {
   return requireRole("admin", "master");
@@ -153,7 +153,7 @@ export async function requireAdmin(): Promise<AuthContext> {
 
 /**
  * Allow master only.
- * Use for tenant configuration: card types, field definitions, action definitions,
+ * Use for tenant configuration: holder types, field definitions, action definitions,
  * and member management.
  */
 export async function requireMaster(): Promise<AuthContext> {

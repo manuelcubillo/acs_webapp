@@ -18,14 +18,14 @@
  *   ├──────────────────────────────────────────────────┤
  *   │   DashboardKpis (Scans / Actions / Types / Last)  │
  *   ├──────────────────────┬───────────────────────────┤
- *   │   ActiveCardZone     │   ActivityFeed            │
+ *   │   ActiveHolderZone     │   ActivityFeed            │
  *   └──────────────────────┴───────────────────────────┘
  */
 
 import { useState, useCallback, useMemo } from "react";
 
 import DashboardSearchBar from "./DashboardSearchBar";
-import ActiveCardZone from "./ActiveCardZone";
+import ActiveHolderZone from "./ActiveHolderZone";
 import ActivityFeed from "./ActivityFeed";
 import DashboardKpis, { type DashboardKpiData } from "./DashboardKpis";
 import ConfirmActionModal from "@/components/shared/ConfirmActionModal";
@@ -35,10 +35,10 @@ import { buildToggleStates } from "@/lib/fields/toggle-state";
 import {
   executeScanWithAutoActionsAction,
   validateBeforeActionAction,
-  getCardByCodeAction,
+  getHolderByCodeAction,
   resumeAutoActionsAction,
-} from "@/lib/actions/cards";
-import { getActionsForCardTypeAction, executeActionAction } from "@/lib/actions/actions";
+} from "@/lib/actions/holders";
+import { getActionsForHolderTypeAction, executeActionAction } from "@/lib/actions/actions";
 import { getActivityFeedAction } from "@/lib/actions/dashboard-settings";
 import {
   buildScanEntries,
@@ -61,7 +61,7 @@ import type {
   ActiveZoneFieldConfig,
   DashboardSettings,
   ActionDefinitionWithField,
-  CardWithFields,
+  HolderWithFields,
   AutoActionResult,
 } from "@/lib/dal";
 import type { LifecycleGateResult } from "@/lib/server/lifecycle/scan-gate";
@@ -69,8 +69,8 @@ import type { ScanValidationResult, ScanValidationCheck } from "@/lib/validation
 
 const TEXT = {
   COLUMN_ACTIVE: "Último carnet escaneado",
-  ERR_VALIDATE:  "Error al validar el estado del carnet.",
-  ERR_STATE:     "El estado del carnet ha cambiado — se detectaron errores de validación.",
+  ERR_VALIDATE:  "Error al validar el estado del titular.",
+  ERR_STATE:     "El estado del titular ha cambiado — se detectaron errores de validación.",
   ERR_RESUME:    "Error al reanudar las acciones automáticas.",
   ERR_EXEC:      "Error al ejecutar la acción.",
   ERR_ACTION:    "Acción",
@@ -84,11 +84,11 @@ interface DashboardViewProps {
   /** Static per-tenant data for building feed rows client-side. */
   feedConfig: FeedBuilderConfig;
   /**
-   * cardTypeId → the ActiveCardZone grid layout configured for that card type.
-   * Static per tenant, so it ships once at page load like `feedConfig`. A card
+   * holderTypeId → the ActiveHolderZone grid layout configured for that holder type.
+   * Static per tenant, so it ships once at page load like `feedConfig`. A holder
    * type missing from the map is unconfigured and renders the legacy panel.
    */
-  activeCardLayouts: Record<string, ActiveZoneFieldConfig[]>;
+  activeHolderLayouts: Record<string, ActiveZoneFieldConfig[]>;
 }
 
 export default function DashboardView({
@@ -97,11 +97,11 @@ export default function DashboardView({
   allowOverrideOnError,
   kpiData,
   feedConfig,
-  activeCardLayouts,
+  activeHolderLayouts,
 }: DashboardViewProps) {
   // ── State (UNCHANGED from previous implementation) ────────────────────────
   const [scanResult, setScanResult] = useState<ScanWithAutoActionsResult | null>(null);
-  const [activeCard, setActiveCard] = useState<CardWithFields | null>(null);
+  const [activeHolder, setActiveHolder] = useState<HolderWithFields | null>(null);
   const [hasBlockingErrors, setHasBlockingErrors] = useState(false);
   const [finalValidationResult, setFinalValidationResult] = useState<ScanValidationResult | null>(null);
   const [lifecycleGate, setLifecycleGate] = useState<LifecycleGateResult | null>(null);
@@ -192,7 +192,7 @@ export default function DashboardView({
 
   const handleScanResult = useCallback(async (data: ScanWithAutoActionsResult) => {
     setScanResult(data);
-    setActiveCard(data.card);
+    setActiveHolder(data.holder);
     setHasBlockingErrors(data.hasBlockingErrors);
     setFinalValidationResult(data.finalValidationResult);
     setLifecycleGate(data.lifecycleGate);
@@ -209,7 +209,7 @@ export default function DashboardView({
 
     appendFeedEntries(
       buildScanEntries({
-        card: data.card,
+        holder: data.holder,
         autoActions: data.autoActions,
         config: feedConfig,
         visibility,
@@ -217,7 +217,7 @@ export default function DashboardView({
         // server-built ones will after a Refrescar.
         scanLogId: data.scanLogId,
         // And the real snapshots, so the VALUES match too. The scan row shows
-        // the state the scan observed, not `data.card` — which is the state
+        // the state the scan observed, not `data.holder` — which is the state
         // after the auto-actions and would change on the next Refrescar.
         scanSnapshotId: data.scanSnapshotId,
         snapshots: data.snapshots,
@@ -234,14 +234,14 @@ export default function DashboardView({
       if (!result.success) {
         setScanError(result.error);
         setScanResult(null);
-        setActiveCard(null);
+        setActiveHolder(null);
         setLifecycleGate(null);
         return;
       }
 
       await handleScanResult(result.data);
 
-      const actionsResult = await getActionsForCardTypeAction(result.data.card.cardTypeId);
+      const actionsResult = await getActionsForHolderTypeAction(result.data.holder.holderTypeId);
       if (actionsResult.success) {
         // `is_operator_visible`, not `!is_auto_execute`. The two were the same
         // column's job until migration 0021 split them: a presence toggle both
@@ -256,13 +256,13 @@ export default function DashboardView({
   }, [handleScanResult]);
 
   const handleAutoActionResume = useCallback(async () => {
-    if (!activeCard) return;
+    if (!activeHolder) return;
     setShowAutoActionModal(false);
     setIsResumingAutoActions(true);
 
     try {
       const resumeResult = await resumeAutoActionsAction({
-        cardCode: activeCard.code,
+        holderCode: activeHolder.code,
         pendingActionIds: pendingAutoActionIds,
         overrideValidationErrors: pauseValidationErrors.map((e) => e.message),
         scanLogId: pendingScanLogId,
@@ -270,8 +270,8 @@ export default function DashboardView({
 
       if (resumeResult.success) {
         // Deliberately not handleScanResult: resuming logs no scan row, and
-        // re-running the scan pipeline would re-check the card for nothing.
-        setActiveCard(resumeResult.data.card);
+        // re-running the scan pipeline would re-check the holder for nothing.
+        setActiveHolder(resumeResult.data.holder);
         setLifecycleGate(resumeResult.data.lifecycleGate);
         // `autoActions` holds only the actions this resume ran, so the rows
         // already appended for the scan are not duplicated. They carry the
@@ -279,7 +279,7 @@ export default function DashboardView({
         // operatorOverride: true.
         appendFeedEntries(
           buildActionEntries({
-            card: resumeResult.data.card,
+            holder: resumeResult.data.holder,
             autoActions: resumeResult.data.autoActions,
             config: feedConfig,
             visibility,
@@ -298,7 +298,7 @@ export default function DashboardView({
       setIsResumingAutoActions(false);
     }
   }, [
-    activeCard,
+    activeHolder,
     pendingAutoActionIds,
     pauseValidationErrors,
     pendingScanLogId,
@@ -316,10 +316,10 @@ export default function DashboardView({
     withOverride = false,
     overrideErrors?: ScanValidationCheck[],
   ) => {
-    if (!activeCard) return;
+    if (!activeHolder) return;
 
     const execResult = await executeActionAction({
-      cardId: activeCard.id,
+      holderId: activeHolder.id,
       actionDefinitionId: actionId,
       ...(withOverride && {
         operatorOverride: true,
@@ -332,20 +332,20 @@ export default function DashboardView({
       return;
     }
 
-    const cardResult = await getCardByCodeAction(activeCard.code);
-    if (!cardResult.success) return;
+    const holderResult = await getHolderByCodeAction(activeHolder.code);
+    if (!holderResult.success) return;
 
-    setActiveCard(cardResult.data.card);
-    const newScanResult = cardResult.data.scanResult;
+    setActiveHolder(holderResult.data.holder);
+    const newScanResult = holderResult.data.scanResult;
     setFinalValidationResult(newScanResult);
     setHasBlockingErrors(hasErrorLevelFailures(newScanResult));
 
-    // One action ran, so one row was logged. Built from the refreshed card so
+    // One action ran, so one row was logged. Built from the refreshed holder so
     // its summary fields show post-action values, as a server-built row would.
     const definition = manualActions.find((a) => a.id === actionId);
     appendFeedEntries(
       buildActionEntries({
-        card: cardResult.data.card,
+        holder: holderResult.data.holder,
         autoActions: [
           {
             actionDefinitionId: actionId,
@@ -366,22 +366,22 @@ export default function DashboardView({
         snapshots: execResult.data.snapshots,
       }),
     );
-  }, [activeCard, manualActions, appendFeedEntries, feedConfig, visibility]);
+  }, [activeHolder, manualActions, appendFeedEntries, feedConfig, visibility]);
 
   const handleManualAction = useCallback(async (actionId: string) => {
-    if (!activeCard || isExecutingActionId) return;
+    if (!activeHolder || isExecutingActionId) return;
     setIsExecutingActionId(actionId);
     setManualActionError(null);
 
     try {
-      const preCheck = await validateBeforeActionAction(activeCard.id);
+      const preCheck = await validateBeforeActionAction(activeHolder.id);
       if (!preCheck.success) {
         setManualActionError(preCheck.error ?? TEXT.ERR_VALIDATE);
         return;
       }
 
       // Lifecycle gate takes precedence over scan validation: a switched-off or
-      // archived card is denied/blocked or requires an explicit override,
+      // archived holder is denied/blocked or requires an explicit override,
       // regardless of scan-validation state. Server-side enforcement in
       // executeActionAction is the source of truth; this pre-check is for UX.
       const gate = preCheck.data.lifecycleGate;
@@ -421,7 +421,7 @@ export default function DashboardView({
     } finally {
       setIsExecutingActionId(null);
     }
-  }, [activeCard, isExecutingActionId, allowOverrideOnError, manualActions, executeAndRefresh]);
+  }, [activeHolder, isExecutingActionId, allowOverrideOnError, manualActions, executeAndRefresh]);
 
   const handleManualActionConfirm = useCallback(async () => {
     if (!pendingManualActionId) return;
@@ -448,11 +448,11 @@ export default function DashboardView({
    * Holds the search bar's queued codes back while the operator is mid-decision
    * or a mutation is running.
    *
-   * Every one of these flows reads `activeCard`, and a queued scan would replace
+   * Every one of these flows reads `activeHolder`, and a queued scan would replace
    * it underneath them. `handleAutoActionResume` is the sharp case: it resumes
-   * the PAUSED scan's `pendingAutoActionIds` against `activeCard.code`, so a
+   * the PAUSED scan's `pendingAutoActionIds` against `activeHolder.code`, so a
    * scan slipping in between the modal opening and the operator confirming
-   * would run card A's pending actions on card B.
+   * would run holder A's pending actions on holder B.
    */
   const isScanBlocked =
     showAutoActionModal ||
@@ -461,15 +461,15 @@ export default function DashboardView({
     isConfirmingManualAction ||
     isExecutingActionId !== null;
 
-  // Toggle switches show the value they would flip. `activeCard` is replaced
+  // Toggle switches show the value they would flip. `activeHolder` is replaced
   // after every execution (`executeAndRefresh` re-fetches it), so this is
   // recomputed from server state on each mutation — no optimistic update.
-  const toggleStates = buildToggleStates(manualActions, activeCard?.fields ?? []);
+  const toggleStates = buildToggleStates(manualActions, activeHolder?.fields ?? []);
 
-  // The scanned card type's presence action, from the same static config the
+  // The scanned holder type's presence action, from the same static config the
   // feed builder uses — so the panel and the feed agree on what presence is.
-  const presenceActionDefinitionId = activeCard
-    ? (feedConfig.presenceActionIds[activeCard.cardTypeId] ?? null)
+  const presenceActionDefinitionId = activeHolder
+    ? (feedConfig.presenceActionIds[activeHolder.holderTypeId] ?? null)
     : null;
 
   // ── Render (REBUILT on tokens + shadcn primitives) ────────────────────────
@@ -527,10 +527,10 @@ export default function DashboardView({
             <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               {TEXT.COLUMN_ACTIVE}
             </h2>
-            <ActiveCardZone
-              activeCard={activeCard}
+            <ActiveHolderZone
+              activeHolder={activeHolder}
               summaryLayout={
-                activeCard ? activeCardLayouts[activeCard.cardTypeId] ?? [] : []
+                activeHolder ? activeHolderLayouts[activeHolder.holderTypeId] ?? [] : []
               }
               autoActions={scanResult?.autoActions ?? []}
               stoppedByValidation={scanResult?.stoppedByValidation ?? false}

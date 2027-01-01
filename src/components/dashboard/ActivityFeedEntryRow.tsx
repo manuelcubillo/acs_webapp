@@ -6,7 +6,7 @@
  * State semantics:
  *   - log_type='scan'    → --state-info icon (neutral slate). A scan is an event,
  *                          NOT an "access granted" decision. The validation result
- *                          is shown elsewhere (ActiveCardZone), not here.
+ *                          is shown elsewhere (ActiveHolderZone), not here.
  *   - log_type='action'  → --primary icon (brand). An action ran.
  *   - operatorOverride   → --state-override badge (orange). Distinct from a
  *                          warning so an override is never mistaken for an
@@ -86,20 +86,20 @@ export default function ActivityFeedEntryRow({
 
   return (
     <Link
-      href={`/cards/${encodeURIComponent(entry.cardCode)}`}
+      href={`/holders/${encodeURIComponent(entry.holderCode)}`}
       className={cn(
         "group flex items-start gap-3 rounded-xl border bg-card px-4 py-3 transition-shadow",
         "border-border hover:shadow-md hover:border-ring/30",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
-      {/* Leading visual: the card photo identifies who was scanned at a glance.
+      {/* Leading visual: the holder photo identifies who was scanned at a glance.
           Falls back to the neutral scan icon when no photo exists; action
           entries keep the brand action icon. */}
-      {isScan && entry.cardPhotoUrl ? (
+      {isScan && entry.holderPhotoUrl ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
-          src={entry.cardPhotoUrl}
+          src={entry.holderPhotoUrl}
           alt=""
           aria-hidden
           className="mt-0.5 size-9 shrink-0 rounded-lg border border-border object-cover"
@@ -126,10 +126,10 @@ export default function ActivityFeedEntryRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-heading text-sm font-bold text-foreground">
-            {entry.cardCode}
+            {entry.holderCode}
           </span>
           <Badge variant="outline" className="bg-card text-[10px] text-muted-foreground">
-            {entry.cardTypeName}
+            {entry.holderTypeName}
           </Badge>
           {!isScan && ownActionLabel && (
             <Badge className="bg-accent text-[10px] font-semibold text-accent-foreground">

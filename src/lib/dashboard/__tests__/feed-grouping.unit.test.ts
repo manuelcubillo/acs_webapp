@@ -20,13 +20,13 @@ const T0 = new Date("2026-08-25T10:00:00.000Z").getTime();
 function row(over: Partial<ActivityFeedEntry> & { id: string }): ActivityFeedEntry {
   return {
     logType: "action",
-    cardId: "card-1",
-    cardCode: "C1",
-    cardTypeId: "ct-1",
-    cardTypeName: "Residente",
+    holderId: "holder-1",
+    holderCode: "C1",
+    holderTypeId: "ct-1",
+    holderTypeName: "Residente",
     actionDefinitionId: "act-1",
     actionName: "Acción",
-    cardPhotoUrl: null,
+    holderPhotoUrl: null,
     executedAt: new Date(T0),
     executedBy: "user-1",
     metadata: null,
@@ -131,7 +131,7 @@ describe("groupFeedRows — rule 2: repeated manual actions", () => {
     expect(out).toHaveLength(2);
   });
 
-  it("never merges different actions or different cards", () => {
+  it("never merges different actions or different holders", () => {
     expect(
       groupFeedRows([
         row({ id: "c2", executedAt: at(0), actionDefinitionId: "act-1" }),
@@ -141,8 +141,8 @@ describe("groupFeedRows — rule 2: repeated manual actions", () => {
 
     expect(
       groupFeedRows([
-        row({ id: "c2", executedAt: at(0), cardId: "card-1" }),
-        row({ id: "c1", executedAt: at(1), cardId: "card-2" }),
+        row({ id: "c2", executedAt: at(0), holderId: "holder-1" }),
+        row({ id: "c1", executedAt: at(1), holderId: "holder-2" }),
       ]),
     ).toHaveLength(2);
   });
@@ -174,7 +174,7 @@ describe("groupFeedRows — rule 2: repeated manual actions", () => {
   });
 
   it("does not merge scan-correlated actions as repeats", () => {
-    // Same card/action/user, but each belongs to its own (absent) scan.
+    // Same holder/action/user, but each belongs to its own (absent) scan.
     const out = groupFeedRows([
       row({ id: "a2", executedAt: at(0), scanLogId: "sA" }),
       row({ id: "a1", executedAt: at(1), scanLogId: "sB" }),
@@ -257,7 +257,7 @@ describe("the feed limit counts groups, not raw rows", () => {
       row({ id: "r3", executedAt: at(0) }),
       row({ id: "r2", executedAt: at(1) }),
       row({ id: "r1", executedAt: at(2) }),
-      row({ id: "other", cardId: "card-2", executedAt: at(30) }),
+      row({ id: "other", holderId: "holder-2", executedAt: at(30) }),
     ];
 
     // What ActivityFeed does: group first, then cut to the display limit.
@@ -272,13 +272,13 @@ describe("the feed limit counts groups, not raw rows", () => {
 
   it("cutting after grouping keeps the limit honest across a full budget", () => {
     // 15 raw rows that group into 5 entries: five separate ×3 runs, one per
-    // card. A limit of 5 must show all five, which raw-row trimming could not.
-    const rows = Array.from({ length: 5 }, (_, card) =>
+    // holder. A limit of 5 must show all five, which raw-row trimming could not.
+    const rows = Array.from({ length: 5 }, (_, holder) =>
       [0, 1, 2].map((n) =>
         row({
-          id: `c${card}-r${n}`,
-          cardId: `card-${card}`,
-          executedAt: at(card * 60 + n),
+          id: `c${holder}-r${n}`,
+          holderId: `holder-${holder}`,
+          executedAt: at(holder * 60 + n),
         }),
       ),
     ).flat();

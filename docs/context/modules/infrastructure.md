@@ -17,7 +17,7 @@ Everything that keeps the app running: database connection, migrations, env vars
 - `scripts/pull-prod-db.sh` — `pnpm db:pull-prod`. Dumps production into local `acs_dev` (not `acs_test`), then reconciles the journal.
 - `src/lib/db/schema/index.ts` — Barrel export.
 - `src/lib/db/schema/auth.ts` — Better Auth tables.
-- `src/lib/db/schema/access-control.ts` — All app tables + enums. Also exports `CARDS_TENANT_CODE_UNIQUE`, the `(tenant_id, code)` constraint name, which `unique()` itself consumes so the literal cannot drift from the code that matches on it.
+- `src/lib/db/schema/access-control.ts` — All app tables + enums. Also exports `HOLDERS_TENANT_CODE_UNIQUE`, the `(tenant_id, code)` constraint name, which `unique()` itself consumes so the literal cannot drift from the code that matches on it.
 - `src/lib/db/constants.ts` — DB values referenced by BOTH a migration and application code, so they cannot live in only one. Currently `SYSTEM_USER_ID` + `SYSTEM_USER_NAME` (the seeded sentinel `user` row, named `Sistema`) — never re-inline either literal.
 - `src/lib/db/pg-errors.ts` — `isUniqueViolation(error, constraintName?)` + `PG_UNIQUE_VIOLATION`. See "Detecting a driver error".
 - `src/lib/db/schema/relations.ts` — Drizzle relations.
@@ -30,15 +30,15 @@ Everything that keeps the app running: database connection, migrations, env vars
 - `src/lib/dal/types.ts` — All Drizzle-derived types + input/output shapes.
 - `src/lib/dal/errors.ts` — `DalError`, `NotFoundError`, `ValidationError`, `ForbiddenOperationError`, `DuplicateCodeError`.
 - `src/lib/dal/index.ts` — Barrel export.
-- Photo pipeline above the storage driver (upload action, image optimisation, `PhotoUploader`, capture and crop, the card photo route, `cardPhotoRoute`, key redaction): `modules/photos.md`.
+- Photo pipeline above the storage driver (upload action, image optimisation, `PhotoUploader`, capture and crop, the holder photo route, `holderPhotoRoute`, key redaction): `modules/photos.md`.
 - `src/lib/storage/types.ts` — `CardPhotoStorage` interface, `PhotoKind` union, key-layout constants.
-- `src/lib/storage/keys.ts` — `buildObjectKey`, `keyMatches`, `tenantPrefix`, `buildCardPhotoDownloadFilename` (`<code>_<fieldName>_<random>.<ext>`, slugified).
+- `src/lib/storage/keys.ts` — `buildObjectKey`, `keyMatches`, `tenantPrefix`, `buildHolderPhotoDownloadFilename` (`<code>_<fieldName>_<random>.<ext>`, slugified).
 - `src/lib/storage/s3-base.ts` — Shared S3-compatible class (presigned PUT/GET, head, delete, prefix delete). `getReadUrl` takes an optional `downloadFilename` → signed `ResponseContentDisposition`, and an optional `responseCacheControl` → signed `ResponseCacheControl` (both are part of the signature, so neither can be edited onto a minted URL). `endpoint` is optional and **omitted** from the `S3Client` config when unset — passing the key at all disables the SDK's regional endpoint resolver.
 - `src/lib/storage/s3.ts` / `r2.ts` / `minio.ts` — Adapter shims. Each picks only region, endpoint and addressing style: S3 = real region + no endpoint + virtual-host; R2 = `"auto"` + account endpoint + virtual-host; MinIO = anything + local endpoint + path-style.
 - `src/lib/storage/validation.ts` — `assertObjectMatchesKind`, `assertHeadOk` (server-side guards).
 - `src/lib/storage/read.ts` — `signPhotoForRead`, `signPhotoForReadOptional`, `signPhotosForRead`, `signPhotoForDownload` (attachment). **15-min TTL** — every caller but the photo route hands the signed URL straight to a client or an external caller, where it is a bearer token, so the short default is the leak bound. `signPhotoForRead` takes an optional trailing `{ responseCacheControl }`, worth setting only for a caller whose URL is stable enough to be re-requested.
-- `src/app/api/cron/purge-archived/route.ts` — Daily retention purge endpoint. No session; authed by `Authorization: Bearer <CRON_SECRET>` (constant-time compare, fails closed if `CRON_SECRET` unset). Runs `purgeExpiredArchivedRecords()` and returns the per-tenant summary. In its own `/api/cron/*` tree, NOT under `/api/cards/*` (that tree is device-header-authed). ADR `2026-07-18-card-lifecycle-purge-job.md`.
-- `src/lib/server/lifecycle/purge.ts` — `hardDeleteArchivedCard` / `hardDeleteArchivedCardType` / `hardDeleteAllArchived` (phase-4 manual, per-tenant) and `purgeExpiredArchivedRecords` (phase-5 daily job, cross-tenant DELETE-with-join against each tenant's `archive_retention_days`).
+- `src/app/api/cron/purge-archived/route.ts` — Daily retention purge endpoint. No session; authed by `Authorization: Bearer <CRON_SECRET>` (constant-time compare, fails closed if `CRON_SECRET` unset). Runs `purgeExpiredArchivedRecords()` and returns the per-tenant summary. In its own `/api/cron/*` tree, NOT under `/api/holders/*` (that tree is device-header-authed). ADR `2026-07-18-card-lifecycle-purge-job.md`.
+- `src/lib/server/lifecycle/purge.ts` — `hardDeleteArchivedHolder` / `hardDeleteArchivedHolderType` / `hardDeleteAllArchived` (phase-4 manual, per-tenant) and `purgeExpiredArchivedRecords` (phase-5 daily job, cross-tenant DELETE-with-join against each tenant's `archive_retention_days`).
 - `vercel.json` — Vercel Cron entry: `GET /api/cron/purge-archived` at `0 3 * * *` (daily, 03:00 UTC). Vercel injects the `Authorization: Bearer <CRON_SECRET>` header when `CRON_SECRET` is set in the project env.
 - `src/lib/storage/index.ts` — Factory: `getPhotoStorage()`; barrel. `STORAGE_DRIVER` ∈ `s3` / `r2` / `minio`. `S3_REGION` is **required** for `s3` (AWS signs per region; a mismatch is a 301, so there is deliberately no default), ignored by `r2` (hardcoded `"auto"`), optional for `minio`. `S3_ENDPOINT` is required for `r2` / `minio` and **not read at all** by `s3` — env files merge per variable, so honouring it would let `.env`'s MinIO host (or Vercel's R2 host) be inherited by an S3 config and sign a valid request against the wrong server. The `s3` escape hatch is `S3_ENDPOINT_OVERRIDE`. Covered by `__tests__/factory.test.ts`, which reads the resolved client config back rather than trusting the constructor args.
 - `src/lib/email/send.ts` — `deliverEmail()` is the single delivery path. With `RESEND_APIKEY` empty (every environment but Vercel) it logs the message and its action link instead of sending, so a local run cannot mail real members from the production Resend account.
@@ -59,7 +59,7 @@ The shape, in one paragraph: `.env` and `.env.development` are committed and hol
 ## Runtime constraints
 
 - **Node.js v24.** `package.json` `engines.node` is `">=24"`; the default `node` on this machine is v24. Older notes pinning Node 20 (and the Node 22 `icu4c` ABI workaround) are stale — see `CLAUDE.md`.
-- **Neon HTTP driver** — does not support interactive transactions. Any multi-step write that needs atomicity must document the limitation (see `modules/actions.md`). The lifecycle transitions and the retention purge sidestep this by expressing each multi-row write as a single data-modifying CTE. A **uniqueness** check sidesteps it differently: do not SELECT-then-INSERT (racy, and the index has to be handled anyway) — attempt the insert and react to the violation with `isUniqueViolation`. Card code generation is the reference use (`modules/cards.md` → "Code assignment").
+- **Neon HTTP driver** — does not support interactive transactions. Any multi-step write that needs atomicity must document the limitation (see `modules/actions.md`). The lifecycle transitions and the retention purge sidestep this by expressing each multi-row write as a single data-modifying CTE. A **uniqueness** check sidesteps it differently: do not SELECT-then-INSERT (racy, and the index has to be handled anyway) — attempt the insert and react to the violation with `isUniqueViolation`. Holder code generation is the reference use (`modules/holders.md` → "Code assignment").
 - **No authorisation in middleware** — `src/proxy.ts` (Next 16 renamed the convention; `middleware.ts` is the deprecated name) redirects a cookie-less `/dashboard/:path*` request to `/login` and does nothing else: it reads no session and hits no database. All authorisation is page-level via `requireX()` guards, and the `(dashboard)` layout guards the whole group. ADR `2026-09-22-proxy-cookie-redirect.md`. The one non-session `/api` route (`/api/cron/purge-archived`) authenticates by shared secret, not a guard.
 
 ## Dependencies (key versions)
@@ -128,8 +128,8 @@ goes in a **later** file.
   is the reference: one statement, nothing appended, with `0021` doing the work.
 - **Value + unrelated structural DDL** → one file is fine, and preferable, since
   splitting means hand-authoring a journal entry and a snapshot between two
-  generated ones. `0022_card_snapshots.sql` is the reference: it adds
-  `'card_edit'` to `log_type` and creates `card_snapshots` in the same file, and
+  generated ones. `0022_holder_snapshots.sql` is the reference: it adds
+  `'card_edit'` to `log_type` and creates `holder_snapshots` in the same file, and
   its header warns the next editor not to append a use.
 
 ⚠️ Do not "tidy" a single-file case into a split without adding the journal +
@@ -148,8 +148,8 @@ the file descriptively and update the journal `tag` to match.
 **Down migrations**: drizzle-kit neither generates nor runs them. Rollbacks live in
 `drizzle/down/<tag>.down.sql`, outside the migrator's path, and are applied by hand with
 `psql -f`. They must also be removed from `drizzle/meta/_journal.json`. See
-`drizzle/down/0017_card_lifecycle_archiving.down.sql` for the pattern (including how to
-document lossy rollbacks) and `drizzle/down/0022_card_snapshots.down.sql` for the most
+`drizzle/down/0017_holder_lifecycle_archiving.down.sql` for the pattern (including how to
+document lossy rollbacks) and `drizzle/down/0022_holder_snapshots.down.sql` for the most
 recent one.
 
 ### Verifying a migration before it reaches Neon
@@ -167,14 +167,14 @@ which flips `DB_DRIVER=local` so they never touch the shared Neon branch.
 
 ### Daily retention purge job
 
-Physically deletes archived cards / card types whose per-tenant retention has
+Physically deletes archived holders / holder types whose per-tenant retention has
 elapsed. One mechanism: a single endpoint invoked once a day (no in-process
 scheduler — Vercel is stateless between invocations). See ADR
 `2026-07-18-card-lifecycle-purge-job.md`.
 
 1. `purgeExpiredArchivedRecords()` (`src/lib/server/lifecycle/purge.ts`) runs two
-   deletes joined to `tenants`: expired archived card types first (cascading to
-   their cards), then remaining expired archived cards. Cutoff:
+   deletes joined to `tenants`: expired archived holder types first (cascading to
+   their holders), then remaining expired archived holders. Cutoff:
    `archived_at < (now() AT TIME ZONE 'UTC') - make_interval(days => archive_retention_days)`.
    Single CTE = one atomic statement on Neon HTTP. Idempotent; returns a
    per-tenant summary and logs it (the purge leaves no per-record audit).
@@ -231,7 +231,7 @@ that exact violation returns `false` and must be rethrown.
 ## Extension points
 
 - **New API Route for external devices** → `src/app/api/<route>/route.ts`. Use `routeHandler` wrapper. Currently relies on `x-tenant-id` header (`TODO: API_AUTH`) until API key system lands, and `getTenantFromHeader` throws in production, so the whole tree answers 404 there.
-- **New API Route for the browser** (rare — Server Actions are the default; justified when an `<img>`/`<a>` needs a real URL) → session guard, `export const dynamic = "force-dynamic"`, and `Cache-Control: private` + `Vary: Cookie` on anything session-dependent. Keep it OUT of `/api/cards/*`: that tree is header-authed, and mixing auth models in one tree invites cross-tenant mistakes. Pattern: `src/app/api/photos/cards/[code]/route.ts`.
+- **New API Route for the browser** (rare — Server Actions are the default; justified when an `<img>`/`<a>` needs a real URL) → session guard, `export const dynamic = "force-dynamic"`, and `Cache-Control: private` + `Vary: Cookie` on anything session-dependent. Keep it OUT of `/api/holders/*`: that tree is header-authed, and mixing auth models in one tree invites cross-tenant mistakes. Pattern: `src/app/api/photos/holders/[code]/route.ts`.
 - **New scheduled / cron endpoint** → `src/app/api/cron/<name>/route.ts`, `routeHandler` wrapper, `export const dynamic = "force-dynamic"`, no session. Authenticate by a shared secret (`Authorization: Bearer <SECRET>`, constant-time compare, fail closed if unset). Add a `vercel.json` `crons` entry for Vercel and document the equivalent host/container cron for Docker. Pattern: `src/app/api/cron/purge-archived/route.ts`.
 - **Swap DB driver** (e.g. for full transactions) → replaces `src/lib/db/index.ts` lazy proxy. Every multi-step write should be re-audited for true atomicity gains. Requires ADR.
 
@@ -242,11 +242,12 @@ that exact violation returns `false` and must be rethrown.
 
 ## Recent changes
 
+- 2027-01-01 — Migration `0023_card_to_holder.sql` renames the card tables and leaves an updatable view under each old name, so the previous version keeps running on the new schema. `next.config.ts` redirects the old routes. ADR `2027-01-01-card-to-holder-rename.md`.
 - 2027-01-01 — Continuous integration added (`.github/workflows/ci.yml`) and a `typecheck` script. `dal:check` warns in the pre-push hook and blocks in CI.
 - 2026-09-22 — **`src/proxy.ts` documented; the "no middleware" claim retired.** Next 16 renamed the convention (`middleware.ts` is the deprecated name), so the file that has been in the tree since the first commit is live middleware: it redirects a cookie-less `/dashboard/:path*` request to `/login`, reads no session and authorises nothing — confirmed against `pnpm dev`, where the same request with a bogus session cookie reaches the page and the `(dashboard)` layout redirects it instead. Runtime constraints and the external-device extension point corrected here; `CLAUDE.md`, `foundation/01`, `02` and `modules/auth-tenants.md` carry the same correction. ADR `2026-09-22-proxy-cookie-redirect.md`.
-- 2026-09-08 — **Photo caching decoupled from photo freshness.** `cardPhotoRoute` gained `updatedAt` → `?v=<epoch s>`, sourced from `cards.updated_at`; an edit is a new URL, so freshness no longer depends on how long anything is cached. That freed the route to sign for 7 days (the SigV4 ceiling, confirmed against the installed `@smithy/signature-v4`: 604800 accepted, 604801 rejected), cache its redirect for 6, and ask the store for `immutable` bytes via a new `responseCacheControl` on `ReadUrlOptions` — previously the object response carried **no** cache directive at all and fell back to undefined heuristic caching. The shared `DEFAULT_READ_TTL` / `DEFAULT_TTL_SECONDS` stay at 15 min on purpose: every other caller ships the signed URL as a bearer token. Fixed on the way: the route set its `Cache-Control` on downloads too while signing them with the 15-min default, which the new `max-age` would have turned into a live 403. Card-level token, not the photo field's own — the alternative duplicates `route.ts`'s "which photo field is primary" rule into two DAL files and fails silently when they drift. ADR `2026-09-08-photo-cache-version-token.md`.
-- 2026-09-08 — Photo key redaction unified: `stripCardPhotoKeys` is the single helper every action returning a card to a client applies, and `stripCardListPhotoKeys` is now a map over it. Closes a leak in `getCardByCodeAction`, which shipped the raw object key to the browser. ADR `2026-09-08-card-payload-photo-key-redaction.md`.
-- 2026-09-05 — AWS S3 added as a third storage driver. New `src/lib/storage/s3.ts` (`AwsS3Storage`), `endpoint` made optional on `S3StorageConfig` and omitted rather than passed as `undefined`, and `STORAGE_DRIVER=s3` wired into the factory with `S3_REGION` required and no default. Two latent bugs closed on the way: `S3_ENDPOINT` was unconditionally mandatory (AWS must not have one), and `S3_FORCE_PATH_STYLE` was documented in `.env.example` but never read — addressing style has always been a property of the driver, so the variable was deleted from the docs rather than honoured. `scripts/push-photos-to-r2.sh` → `push-photos-to-bucket.sh`, now resolving region/endpoint per driver instead of hardcoding `auto` + `--endpoint-url` (`pnpm push:photos` unchanged). New `infra/storage/s3-cors.json` + IAM policy in the README. A third bug surfaced during the first live test and is the reason the `s3` driver ignores `S3_ENDPOINT` entirely: reading it made an S3 config inherit `.env`'s MinIO host and sign a correct regional request against the local MinIO host. The driver production uses is recorded in `docs/ENVIRONMENTS.md` («Hechos de producción»); `2026-09-19-production-photo-storage-s3.md` corrects this entry's original claim that production stayed on R2. CloudFront deliberately deferred: the 302-to-signed-URL indirection in `/api/photos/cards/[code]` means adding a CDN later touches only how a URL is minted, with no data migration. ADR `2026-09-05-aws-s3-storage-driver.md`.
+- 2026-09-08 — **Photo caching decoupled from photo freshness.** `holderPhotoRoute` gained `updatedAt` → `?v=<epoch s>`, sourced from `holders.updated_at`; an edit is a new URL, so freshness no longer depends on how long anything is cached. That freed the route to sign for 7 days (the SigV4 ceiling, confirmed against the installed `@smithy/signature-v4`: 604800 accepted, 604801 rejected), cache its redirect for 6, and ask the store for `immutable` bytes via a new `responseCacheControl` on `ReadUrlOptions` — previously the object response carried **no** cache directive at all and fell back to undefined heuristic caching. The shared `DEFAULT_READ_TTL` / `DEFAULT_TTL_SECONDS` stay at 15 min on purpose: every other caller ships the signed URL as a bearer token. Fixed on the way: the route set its `Cache-Control` on downloads too while signing them with the 15-min default, which the new `max-age` would have turned into a live 403. Holder-level token, not the photo field's own — the alternative duplicates `route.ts`'s "which photo field is primary" rule into two DAL files and fails silently when they drift. ADR `2026-09-08-photo-cache-version-token.md`.
+- 2026-09-08 — Photo key redaction unified: `stripHolderPhotoKeys` is the single helper every action returning a holder to a client applies, and `stripHolderListPhotoKeys` is now a map over it. Closes a leak in `getHolderByCodeAction`, which shipped the raw object key to the browser. ADR `2026-09-08-card-payload-photo-key-redaction.md`.
+- 2026-09-05 — AWS S3 added as a third storage driver. New `src/lib/storage/s3.ts` (`AwsS3Storage`), `endpoint` made optional on `S3StorageConfig` and omitted rather than passed as `undefined`, and `STORAGE_DRIVER=s3` wired into the factory with `S3_REGION` required and no default. Two latent bugs closed on the way: `S3_ENDPOINT` was unconditionally mandatory (AWS must not have one), and `S3_FORCE_PATH_STYLE` was documented in `.env.example` but never read — addressing style has always been a property of the driver, so the variable was deleted from the docs rather than honoured. `scripts/push-photos-to-r2.sh` → `push-photos-to-bucket.sh`, now resolving region/endpoint per driver instead of hardcoding `auto` + `--endpoint-url` (`pnpm push:photos` unchanged). New `infra/storage/s3-cors.json` + IAM policy in the README. A third bug surfaced during the first live test and is the reason the `s3` driver ignores `S3_ENDPOINT` entirely: reading it made an S3 config inherit `.env`'s MinIO host and sign a correct regional request against the local MinIO host. The driver production uses is recorded in `docs/ENVIRONMENTS.md` («Hechos de producción»); `2026-09-19-production-photo-storage-s3.md` corrects this entry's original claim that production stayed on R2. CloudFront deliberately deferred: the 302-to-signed-URL indirection in `/api/photos/holders/[code]` means adding a CDN later touches only how a URL is minted, with no data migration. ADR `2026-09-05-aws-s3-storage-driver.md`.
 
 _Pruned to the 5-entry cap: the presence-control migrations (2026-08-24) are
 described in `2026-08-24-presence-control.md`, migration 0022 in
