@@ -1,0 +1,8 @@
+# This file marks marketing/ as its own pnpm root. Without it pnpm would walk up
+# to the repository root and install the SaaS application instead.
+packages:
+  - "."
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+  - esbuild
