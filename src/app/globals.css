@@ -16,6 +16,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* The commercial site is another application with its own stylesheet; without
+   this line its classes would be added to this one. */
+@source not "../../marketing";
+
 /* Class-strategy dark variant (Tailwind v4) — enables `dark:` utilities to
    target descendants of an element carrying the `.dark` class. */
 @custom-variant dark (&:where(.dark, .dark *));
