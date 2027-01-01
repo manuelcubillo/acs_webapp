@@ -106,10 +106,9 @@ independently — that has not changed. What did change (2026-08-26) is that
 `drizzle-kit migrate` works again on all of them: their `__drizzle_migrations`
 tables were empty while their schemas were at 0021, so the migrator replayed
 from 0000 and died on `CREATE TABLE "account"`. `pnpm db:journal:sync` reconciled
-`acs_dev` and `acs_test`. **Production's journal is still empty** — run
-`pnpm db:journal:sync:prod` before the first `db:migrate:prod`, or it will
-replay from 0000 there too. The psql-DDL workaround used for migrations 0018–0021
-is no longer needed.
+`acs_dev` and `acs_test`. Production's journal is complete too (see «Hechos de
+producción» in `docs/ENVIRONMENTS.md`), so `db:migrate:prod` applies only new
+files. The psql-DDL workaround used for migrations 0018–0021 is no longer needed.
 
 **Data migrations**: drizzle-kit only diffs structure. If a column changes type or a
 column's data must be transformed (e.g. `is_active` → `status`), its generated SQL will
