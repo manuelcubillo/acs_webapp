@@ -151,7 +151,7 @@ See ADR `2026-04-26-account-deletion-feedback-token.md`.
 
 ### Tenant scoping in the DAL
 
-Every exported DAL function that reads or writes `field_definitions`, `action_definitions`, `scan_validations`, `field_values`, `holder_type_summary_fields` or `holder_type_designs` takes `tenantId` and uses it in the statement: `eq(<table>.tenantId, tenantId)` where the table has the column, `holderTypeInTenant(<table>.holderTypeId, tenantId)` or `assertHolderTypeInTenant` where tenancy is transitive through `holder_type_id`. A foreign id behaves like a missing one. Server Actions pass the `tenantId` of their guard. `pnpm dal:check` flags a function that breaks the rule; the three functions it accepts without a predicate (`addFieldDefinition`, `reorderFieldDefinitions`, `getAutoExecuteActions`) are safe by caller and listed with their evidence in `scripts/dal-tenant-check.allow`.
+Every exported DAL function that reads or writes `field_definitions`, `action_definitions`, `scan_validations`, `field_values`, `holder_type_summary_fields` or `holder_type_designs` takes `tenantId` and uses it in the statement: `eq(<table>.tenantId, tenantId)` where the table has the column, `holderTypeInTenant(<table>.holderTypeId, tenantId)` or `assertHolderTypeInTenant` where tenancy is transitive through `holder_type_id`. A foreign id behaves like a missing one. Server Actions pass the `tenantId` of their guard. `pnpm dal:check` flags a function that breaks the rule; the two functions it accepts without a predicate (`addFieldDefinition`, `reorderFieldDefinitions`) are safe by caller and listed with their evidence in `scripts/dal-tenant-check.allow`.
 
 ## Extension points
 

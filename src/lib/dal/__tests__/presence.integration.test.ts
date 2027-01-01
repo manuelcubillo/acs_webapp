@@ -16,7 +16,7 @@ import { createHolderType } from "../holder-types";
 import { addFieldDefinition } from "../field-definitions";
 import { setHolderTypeSummaryFields } from "../dashboard-settings";
 import { createHolder } from "../holders";
-import { executeAction, getAutoExecuteActions, getActionsForHolderType } from "../actions";
+import { executeAction, getActionsForHolderType } from "../actions";
 import { getPresenceOccupants, tenantHasPresenceEnabled } from "../presence";
 import { getActionHistory, getHistoryFilterOptions, buildCsvFromEntries } from "../action-history";
 import { getActivityFeed } from "../activity-feed";
@@ -62,9 +62,15 @@ afterAll(async () => {
   }
 });
 
+/** The holder type's auto-actions, as the operational scan picks them. */
+async function autoActionsOf(holderTypeId: string, tenantId = tenant.id) {
+  const actions = await getActionsForHolderType(holderTypeId, tenantId);
+  return actions.filter((a) => a.isAutoExecute);
+}
+
 /** Fire the holder type's system toggle exactly as an operational scan would. */
 async function fireAutoActions(holderId: string) {
-  const autos = await getAutoExecuteActions(holderType.id);
+  const autos = await autoActionsOf(holderType.id);
   for (const a of autos) {
     await executeAction({
       holderId,
@@ -88,7 +94,7 @@ describe("presence", () => {
 
     expect(await tenantHasPresenceEnabled(tenant.id)).toBe(true);
 
-    const autos = await getAutoExecuteActions(holderType.id);
+    const autos = await autoActionsOf(holderType.id);
     expect(autos.map((a) => a.id)).toContain(presenceActionId);
     expect(autos.find((a) => a.id === presenceActionId)?.actionType).toBe("toggle");
     // Nobody is inside yet: the field has no value row at all.
@@ -249,7 +255,7 @@ describe("presence", () => {
     const ct2 = await createHolderType(t2.id, { name: `${PREFIX}CT2` });
     await enablePresenceControl(t2.id, ct2.id);
     const c2 = await createHolder(ct2.id, t2.id, "X001", {});
-    const [auto2] = await getAutoExecuteActions(ct2.id);
+    const [auto2] = await autoActionsOf(ct2.id, t2.id);
     await executeAction({
       holderId: c2.id,
       actionDefinitionId: auto2.id,

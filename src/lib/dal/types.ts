@@ -503,6 +503,12 @@ export interface ScanWithAutoActionsResult {
    * offered, even though the holder itself may be in perfect order.
    */
   credentialGate: import("@/lib/server/credentials/credential-gate").CredentialGateResult;
+  /**
+   * The holder type's operator-visible actions, i.e. the controls the panel
+   * renders. Travels with the scan so the client does not ask for it in a
+   * second request, which the next queued scan would have to wait for.
+   */
+  manualActions: ActionDefinitionWithField[];
 }
 
 /** Result returned by validateBeforeActionAction. */

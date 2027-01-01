@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { actionLogs, credentials, holders, user } from "@/lib/db/schema";
 import { NotFoundError } from "./errors";
 import { withFieldValues } from "./holders";
-import type { Credential, CredentialStatus, HolderWithFields } from "./types";
+import type { Credential, CredentialStatus, Holder, HolderWithFields } from "./types";
 
 /** A presented credential together with the holder it belongs to. */
 export interface HolderByCredential {
@@ -22,7 +22,10 @@ export interface HolderByCredential {
 }
 
 /**
- * Resolve the text a reader sent to its credential and holder.
+ * Resolve the text a reader sent to its credential and holder row, without the
+ * holder's field values. The scan uses this one so that it can load the values
+ * together with everything else it needs; other callers want
+ * `getHolderByCredential`.
  *
  * A blocked credential IS returned, and so is an archived holder: the caller has
  * to log the attempt and explain the denial, which "not found" would hide.
@@ -31,10 +34,10 @@ export interface HolderByCredential {
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @throws {NotFoundError} If the tenant has no such credential.
  */
-export async function getHolderByCredential(
+export async function resolveCredential(
   identifier: string,
   tenantId: string,
-): Promise<HolderByCredential> {
+): Promise<{ credential: Credential; holder: Holder }> {
   const [row] = await db
     .select({ credential: credentials, holder: holders })
     .from(credentials)
@@ -54,10 +57,22 @@ export async function getHolderByCredential(
     throw new NotFoundError("Titular", `código:"${identifier}"`);
   }
 
-  return {
-    credential: row.credential,
-    holder: await withFieldValues(row.holder, tenantId),
-  };
+  return row;
+}
+
+/**
+ * `resolveCredential` plus the holder's field values.
+ *
+ * @param identifier - Exactly what the reader sent.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @throws {NotFoundError} If the tenant has no such credential.
+ */
+export async function getHolderByCredential(
+  identifier: string,
+  tenantId: string,
+): Promise<HolderByCredential> {
+  const { credential, holder } = await resolveCredential(identifier, tenantId);
+  return { credential, holder: await withFieldValues(holder, tenantId) };
 }
 
 /**

@@ -42,9 +42,8 @@ export function excludeSystemFields<T extends { isSystem: boolean }>(
  *
  * Apply to the wizard's action step and any other action-configuration surface.
  *
- * Do NOT apply to `getAutoExecuteActions` or the scan pipeline — the system
- * toggle MUST run — nor to the operator's action controls, which gate on
- * `is_operator_visible` instead. A system action can be both invisible to
+ * Do NOT apply to the scan pipeline — the system toggle MUST run — nor to the
+ * operator's action controls, which gate on `is_operator_visible` instead. A system action can be both invisible to
  * configuration and visible as a control; that is exactly what presence is.
  */
 export function excludeSystemActions<T extends { isSystem: boolean }>(

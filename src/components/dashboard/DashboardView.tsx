@@ -38,7 +38,7 @@ import {
   getHolderByCodeAction,
   resumeAutoActionsAction,
 } from "@/lib/actions/holders";
-import { getActionsForHolderTypeAction, executeActionAction } from "@/lib/actions/actions";
+import { executeActionAction } from "@/lib/actions/actions";
 import { getActivityFeedAction } from "@/lib/actions/dashboard-settings";
 import {
   buildScanEntries,
@@ -199,6 +199,7 @@ export default function DashboardView({
     setFinalValidationResult(data.finalValidationResult);
     setLifecycleGate(data.lifecycleGate);
     setCredentialGate(data.credentialGate);
+    setManualActions(data.manualActions);
 
     if (data.pausedForConfirmation && data.pendingAutoActionIds) {
       setCompletedAutoActions(data.autoActions);
@@ -245,16 +246,6 @@ export default function DashboardView({
       }
 
       await handleScanResult(result.data);
-
-      const actionsResult = await getActionsForHolderTypeAction(result.data.holder.holderTypeId);
-      if (actionsResult.success) {
-        // `is_operator_visible`, not `!is_auto_execute`. The two were the same
-        // column's job until migration 0021 split them: a presence toggle both
-        // fires on scan AND must be correctable by hand. The migration
-        // backfilled `is_operator_visible = NOT is_auto_execute`, so every
-        // existing action keeps rendering exactly as it did.
-        setManualActions(actionsResult.data.filter((a) => a.isOperatorVisible));
-      }
     } finally {
       setIsScanning(false);
     }

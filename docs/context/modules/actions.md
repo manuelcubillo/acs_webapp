@@ -10,7 +10,7 @@ Does not own scan triggering (see `scanning`) or validation rules (see `validati
 
 ## Key files
 
-- `src/lib/dal/actions.ts` — `getActionsForHolderType`, `getAutoExecuteActions`, `executeAction`, `logScanEntry`, CRUD.
+- `src/lib/dal/actions.ts` — `getActionsForHolderType`, `executeAction`, `logScanEntry`, CRUD.
 - `src/lib/actions/holders.ts` — `executeScanWithAutoActionsAction`, `resumeAutoActionsAction`, `validateBeforeActionAction` (operational scan pipeline lives here, not in `actions.ts`).
 - `src/lib/actions/actions.ts` — `executeActionAction` Server Action (manual single-action execution).
 - `src/lib/db/schema/access-control.ts` — `action_definitions`, `action_logs` tables.
@@ -92,8 +92,8 @@ shape written here must be mirrored there. See `modules/presence.md` → "Emptyi
 
 ### `executeAction` (single action, user-triggered)
 
-1. Read current `field_value` for the target field.
-2. Resolve the tenant's strategy (`tenants.scan_strategy`) and delegate the value computation to it. `standard` → `computeNewValue(action_type, current, config.amount)`. A custom strategy may also write auxiliary fields and return extra log metadata.
+1. Load holder (tenant check), action definition, current `field_value` and `tenants.scan_strategy` in one statement.
+2. Resolve the tenant's strategy and delegate the value computation to it. `standard` → `computeNewValue(action_type, current, config.amount)`. A custom strategy may also write auxiliary fields and return extra log metadata.
 3. Write new value.
 4. `captureHolderSnapshot` — freeze the POST-action holder state, read **fresh from the database**.
 5. Insert row in `action_logs` with `log_type='action'`, before/after metadata, `executed_at`, `executed_by`, `card_snapshot_id` and `snapshot_created`.
@@ -116,16 +116,18 @@ Four things a reader trips over: both actions **target** `invitations` but three
 
 Full sequence (implemented in `src/lib/actions/holders.ts`, primary home in this module):
 
-1. Resolve the credential to its holder (`getHolderByCredential`, see `modules/scanning.md`). Run initial scan validations (`validateScan`).
-2. Log the scan entry (`logScanEntry` → `log_type='scan'`). `logScanEntry` captures the holder snapshot itself, so the row records the state the operator's scan **observed** — this is why it must stay before the auto-action loop, and why the capture is inside the function rather than at the call site.
+⚠️ Cost in production is the number of CONSECUTIVE database round trips, so independent statements are issued together. `src/lib/actions/__tests__/scan-round-trips.integration.test.ts` caps them.
+
+1. Resolve the credential to its holder (`resolveCredential`, see `modules/scanning.md`).
+2. In parallel: log the scan entry (`logScanEntry` → `log_type='scan'`) and load field values, scan validations, the type's actions and `dashboard_settings`. `logScanEntry` captures the holder snapshot itself, so the row records the state the operator's scan **observed** — this is why it must complete before the auto-action loop.
    A blocked credential, like an archived holder, stops here: no actions, no override.
-3. Fetch `dashboard_settings` to check `allow_override_on_error`.
+3. Run the initial scan validations (`validateScan`).
 4. If initial validations have **error-level failures**:
    - `allow_override_on_error=false` → return `hasBlockingErrors=true`, no modal. Auto-actions do not run.
    - `allow_override_on_error=true` → return `pausedForConfirmation=true` with `pendingAutoActionIds`. Client opens override modal.
-5. Fetch `is_auto_execute` actions (`getAutoExecuteActions`). Execute **sequentially**, stopping on first failure. After each action: re-fetch holder, re-run `validateScan`.
+5. Execute the `is_auto_execute` actions **sequentially**, stopping on first failure. After each action: `refreshHolder`, re-run `validateScan`.
    - Mid-loop error-level failure → same BLOCK / PAUSE logic as step 4 (with remaining action IDs).
-6. Return final holder state, per-action results, and final `ScanValidationResult`.
+6. Return final holder state, per-action results, final `ScanValidationResult`, and `manualActions` (the operator-visible actions), so the panel needs no second request.
 
 ### Override resume — `resumeAutoActionsAction(input)`
 
@@ -152,9 +154,9 @@ Called from `HolderActions` (holder detail page) and `DashboardView` (active hol
 
 ## Recent changes
 
+- 2027-01-01 — **Fewer consecutive queries per scan.** With one auto-action, 24 waits became 10: parallel loads, a single-statement `executeAction` read, no repeated re-reads. `getAutoExecuteActions` removed. No rule changed.
 - 2027-01-01 — Scan rows carry `action_logs.credential_id`; resuming re-checks that credential. ADR `2027-01-01-credentials.md`.
 - 2026-08-30 — **Invitation refund by visit duration.** The half-day slot is gone: `GUEST_EXIT` now refunds when the visit lasted **at most 5 hours** (`REFUND_WINDOW_HOURS`, inclusive, milliseconds) and entry and exit share a `Europe/Madrid` day. The counter model survives — `spent` = `full_spent` entries inside the window, `refunded` = `half_refunded` exits **since the oldest counted entry** (not since the same cutoff, or a stale refund would swallow a fresh entry's) — which is what keeps it order-independent for several guests on one holder. `resolveSlot` / `InvitationSlot` / `AFTERNOON_START_HOUR` / `LocalMoment` / `invitationSlot` deleted; `resolveLocalMoment` → `resolveLocalDate`; `SlotCounters` → `RefundCounters`; new `selectSettlements`, `earliestExecutedAt`, `buildRefundCounters`. `invitationMode` writes `duration`, keeping `slot` for pre-change and legacy-import rows. No schema change, no migration, no backfill, no context change; two production files (`resync.ts` follows the renames). 49 → 60 unit tests. ADR `2026-08-30-invitation-duration-refund.md`.
 - 2026-08-29 — **Invitation purchase mode (R4).** A per-holder boolean, `compra_invitaciones`, opts a holder out of half-day slot accounting: `GUEST_ENTRY` still spends an owned half-credit first but marks a full-invitation entry `purchase_spent`, and `GUEST_EXIT` refunds nothing and never reads the history. The entry arithmetic is unchanged — the whole delta is on exit. The new marker exists so R2's refundable count excludes those entries permanently, surviving a flag cleared mid-day; `decideExit` took `SlotCounters | null` (since renamed `RefundCounters`) rather than fabricated zero counters. New `invitationMode` diagnostic key. No schema change, no migration, no context change; one production file. 33 → 49 unit tests. ADR `2026-08-29-invitation-purchase-mode.md`.
 - 2026-08-28 — **Log ids and snapshot payloads in the return values (A2).** `executeActionAction` now returns `ActionExecutionResultWithSnapshots` — the same result plus `snapshots` — and `ScanWithAutoActionsResult` gained `scanSnapshotId` + `snapshots`. Per-action log ids needed nothing: `ActionExecutionResult.log` was already the full inserted row. This exists so the client feed builder projects the SAME frozen state the server will serve on the next Refrescar; without it a scan row built from the post-auto-action holder would show 9 where the server shows 10. Payloads are sanitised at the boundary (photo object keys never cross). Nothing in `executeAction` or `logScanEntry` changed. ADR `2026-08-28-card-snapshots-read-path.md`.
-- 2026-08-28 — **Holder snapshots reach the log writers.** `executeAction` gained a step between the value write and the log insert: `captureHolderSnapshot` freezes the post-action state (fresh read, never a patch of the pre-action payload), and the row is stamped with `holder_snapshot_id` + `snapshot_created`. `logScanEntry` does the same, capturing INSIDE the function so "every scan row carries a snapshot" is a property rather than a convention a caller can forget — and before auto-actions run, so the row reports what the scan observed. `log_type` gained `card_edit`, written by `updateHolder` and `updateHolderCode`, not by anything here. No metadata keys changed. ADR `2026-08-28-card-snapshots-write-path.md`.
 _Pruned to the 5-entry cap: the initial 2026-04-19 extraction note is dropped, the phase-2 lifecycle gate (2026-07-17) is described in `2026-07-17-card-lifecycle-scan-behaviour.md`, the 2026-08-24 `toggle` / `is_operator_visible` entry in `2026-08-24-presence-control.md`, and the 2026-08-25 `metadataExtra` / `metadata-keys.ts` entry in `2026-08-25-feed-grouping-and-scan-correlation.md` (the `metadataExtra` contract itself is documented above, under the `metadata` contract table)._

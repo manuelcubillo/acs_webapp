@@ -11,8 +11,8 @@
  *   read current field value → compute new value → write new value → write log
  *
  * Auto-execute actions (is_auto_execute = true) are run automatically on every
- * operational scan. Use getAutoExecuteActions to retrieve them, and call
- * executeAction for each inside executeScanWithAutoActions.
+ * operational scan: executeScanWithAutoActionsAction picks them out of
+ * getActionsForHolderType and calls executeAction for each.
  */
 
 import { eq, and, desc, count, asc } from "drizzle-orm";
@@ -351,52 +351,6 @@ export async function getActionsForHolderType(
 }
 
 /**
- * Get all active auto-execute action definitions for a holder type.
- * Used during operational scans to determine which actions to run automatically.
- *
- * @param holderTypeId - The holder type UUID.
- * @returns Active auto-execute action definitions ordered by position.
- */
-export async function getAutoExecuteActions(
-  holderTypeId: string,
-): Promise<ActionDefinitionWithField[]> {
-  return db
-    .select({
-      id: actionDefinitions.id,
-      holderTypeId: actionDefinitions.holderTypeId,
-      name: actionDefinitions.name,
-      actionType: actionDefinitions.actionType,
-      targetFieldDefinitionId: actionDefinitions.targetFieldDefinitionId,
-      config: actionDefinitions.config,
-      icon: actionDefinitions.icon,
-      color: actionDefinitions.color,
-      position: actionDefinitions.position,
-      isAutoExecute: actionDefinitions.isAutoExecute,
-      isOperatorVisible: actionDefinitions.isOperatorVisible,
-      isSystem: actionDefinitions.isSystem,
-      isActive: actionDefinitions.isActive,
-      createdAt: actionDefinitions.createdAt,
-      updatedAt: actionDefinitions.updatedAt,
-      targetFieldName: fieldDefinitions.name,
-      targetFieldLabel: fieldDefinitions.label,
-      targetFieldType: fieldDefinitions.fieldType,
-    })
-    .from(actionDefinitions)
-    .innerJoin(
-      fieldDefinitions,
-      eq(actionDefinitions.targetFieldDefinitionId, fieldDefinitions.id),
-    )
-    .where(
-      and(
-        eq(actionDefinitions.holderTypeId, holderTypeId),
-        eq(actionDefinitions.isActive, true),
-        eq(actionDefinitions.isAutoExecute, true),
-      ),
-    )
-    .orderBy(asc(actionDefinitions.position));
-}
-
-/**
  * Get the field definitions from a holder type that are compatible with a given action type.
  *
  * - increment / decrement   → fields of type 'number'
@@ -440,10 +394,11 @@ export async function getCompatibleFieldsForAction(
  * of this docblock claimed a surrounding transaction; there has never been one.
  *
  * Steps:
- *   1. Load the holder within the tenant, then the action definition + target
- *      field (type, name, label), restricted to the holder's own holder type —
- *      nothing is read from or written to the holder before both are found
- *   2. Read current field value for this holder
+ *   1. Load, in one statement, the holder within the tenant, the tenant's
+ *      strategy, the action definition + target field (restricted to the
+ *      holder's own holder type) and the current value of that field —
+ *      nothing is written before both holder and definition are found
+ *   2. Extract the current field value
  *   3. Resolve the tenant's action strategy and compute the new value
  *      (see src/lib/action-strategies) — a custom strategy may also write
  *      auxiliary fields of its own, equally unwrapped and unlogged
@@ -470,64 +425,62 @@ export async function executeAction(
   // field update, the field mutation stands but the audit entry is lost — an
   // acceptable trade-off for this driver.
 
-  // 1a. Load the holder, scoped to the tenant. First, so that another tenant's
-  //     holder id fails before any field value of it is read or written.
-  const [holderRow] = await db
-    .select()
-    .from(holders)
-    .where(and(eq(holders.id, input.holderId), eq(holders.tenantId, input.tenantId)))
-    .limit(1);
-
-  if (!holderRow) {
-    throw new NotFoundError("Holder", input.holderId);
-  }
-
-  // 1b. Load action definition joined with target field — only a definition
-  //     of the holder's own holder type. The tenant follows from the holder, so this
-  //     one predicate refuses another tenant's definition (and another holder
-  //     type's of the same tenant) exactly like an unknown or inactive id.
-  const [actionDef] = await db
+  // 1. Load everything the execution needs in ONE statement: on Neon each
+  //    statement is a network round trip, and a scan pays for them per action.
+  //
+  //    The holder, scoped to the tenant, anchors the query: another tenant's
+  //    holder id returns no row, so nothing of it is read or written. The
+  //    definition is joined through the holder's OWN holder type, which refuses
+  //    another tenant's definition (and another type's of the same tenant)
+  //    exactly like an unknown or inactive id.
+  //
+  //    Do not replace this with a holder threaded in by the caller, even though
+  //    every caller holds one: it is the tenant check.
+  const [row] = await db
     .select({
-      id: actionDefinitions.id,
-      actionType: actionDefinitions.actionType,
-      targetFieldDefinitionId: actionDefinitions.targetFieldDefinitionId,
-      config: actionDefinitions.config,
-      fieldName: fieldDefinitions.name,
-      fieldLabel: fieldDefinitions.label,
-      fieldType: fieldDefinitions.fieldType,
+      holder: holders,
+      scanStrategy: tenants.scanStrategy,
+      actionDef: actionDefinitions,
+      targetField: fieldDefinitions,
+      existingFv: fieldValues,
     })
-    .from(actionDefinitions)
-    .innerJoin(
-      fieldDefinitions,
-      eq(actionDefinitions.targetFieldDefinitionId, fieldDefinitions.id),
-    )
-    .where(
+    .from(holders)
+    .innerJoin(tenants, eq(tenants.id, holders.tenantId))
+    .leftJoin(
+      actionDefinitions,
       and(
         eq(actionDefinitions.id, input.actionDefinitionId),
         eq(actionDefinitions.isActive, true),
-        eq(actionDefinitions.holderTypeId, holderRow.holderTypeId),
+        eq(actionDefinitions.holderTypeId, holders.holderTypeId),
       ),
     )
+    .leftJoin(
+      fieldDefinitions,
+      eq(fieldDefinitions.id, actionDefinitions.targetFieldDefinitionId),
+    )
+    .leftJoin(
+      fieldValues,
+      and(
+        eq(fieldValues.holderId, holders.id),
+        eq(fieldValues.fieldDefinitionId, actionDefinitions.targetFieldDefinitionId),
+      ),
+    )
+    .where(and(eq(holders.id, input.holderId), eq(holders.tenantId, input.tenantId)))
     .limit(1);
 
-  if (!actionDef) {
+  if (!row) {
+    throw new NotFoundError("Holder", input.holderId);
+  }
+
+  const { holder: holderRow, actionDef, targetField, existingFv } = row;
+
+  if (!actionDef || !targetField) {
     throw new NotFoundError("ActionDefinition", input.actionDefinitionId);
   }
 
-  // 2. Read current field value
-  const [existingFv] = await db
-    .select()
-    .from(fieldValues)
-    .where(
-      and(
-        eq(fieldValues.holderId, input.holderId),
-        eq(fieldValues.fieldDefinitionId, actionDef.targetFieldDefinitionId),
-      ),
-    )
-    .limit(1);
-
+  // 2. Current value of the target field
   const previousValue = existingFv
-    ? extractValue(existingFv, actionDef.fieldType as FieldType)
+    ? extractValue(existingFv, targetField.fieldType)
     : null;
 
   // 3. Resolve the tenant's action strategy and compute the new value.
@@ -537,31 +490,19 @@ export async function executeAction(
   // standard increment/decrement/check/uncheck path byte-for-byte. The
   // "standard" strategy delegates to the relocated computeNewValue switch, so
   // the default path is unchanged. See src/lib/action-strategies.
-  //
-  // NOTE(perf): this adds an indexed PK lookup per execution — the tenant's
-  // scan_strategy; a future optimization can thread `scanStrategy` through
-  // ExecuteActionInput to drop it. The strategy context's holder is the row
-  // step 1a loaded; do not replace that load with a holder threaded in by the
-  // caller, even though every caller holds one: it is the tenant check.
-  const [tenantRow] = await db
-    .select({ scanStrategy: tenants.scanStrategy })
-    .from(tenants)
-    .where(eq(tenants.id, input.tenantId))
-    .limit(1);
-
   const strategyAction: StrategyAction = {
     id: actionDef.id,
-    actionType: actionDef.actionType as ActionType,
+    actionType: actionDef.actionType,
     config: (actionDef.config as Record<string, unknown> | null) ?? null,
     targetField: {
       id: actionDef.targetFieldDefinitionId,
-      name: actionDef.fieldName,
-      label: actionDef.fieldLabel,
-      fieldType: actionDef.fieldType as FieldType,
+      name: targetField.name,
+      label: targetField.label,
+      fieldType: targetField.fieldType,
     },
   };
 
-  const strategy = resolveActionStrategy(tenantRow?.scanStrategy);
+  const strategy = resolveActionStrategy(row.scanStrategy);
   const ctx = createActionStrategyContext({
     tenantId: input.tenantId,
     holder: holderRow,
@@ -574,7 +515,7 @@ export async function executeAction(
     await strategy.handleAction(ctx);
 
   // 4. Upsert field value
-  const typedPayload = mapValueToColumn(actionDef.fieldType as FieldType, newValue);
+  const typedPayload = mapValueToColumn(targetField.fieldType, newValue);
   await db
     .insert(fieldValues)
     .values({
@@ -604,7 +545,7 @@ export async function executeAction(
   // 6. Write audit log (log_type = "action")
   const baseMetadata: Record<string, unknown> = {
     action_type: actionDef.actionType,
-    target_field: actionDef.fieldName,
+    target_field: targetField.name,
     before_value: previousValue,
     after_value: newValue,
   };
@@ -648,8 +589,8 @@ export async function executeAction(
     log,
     previousValue,
     newValue,
-    targetFieldName: actionDef.fieldName,
-    targetFieldLabel: actionDef.fieldLabel,
+    targetFieldName: targetField.name,
+    targetFieldLabel: targetField.label,
   };
 }
 

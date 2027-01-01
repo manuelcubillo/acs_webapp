@@ -72,8 +72,8 @@ so the holder comes back inside exactly as it was.
 ### A scan flips presence
 
 No new code path. The toggle is an `is_auto_execute` action, so
-`executeScanWithAutoActionsAction` picks it up via `getAutoExecuteActions`
-(which is deliberately **not** system-filtered) and runs it through
+`executeScanWithAutoActionsAction` picks it up like any other
+(its action list is deliberately **not** system-filtered) and runs it through
 `executeAction` like any other. `computeNewValue("toggle", …)` returns
 `!(current ?? false)` — **NULL counts as false, so the first toggle yields
 true**, which matters because a holder has no `field_values` row for a field it was
