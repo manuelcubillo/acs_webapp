@@ -3,10 +3,8 @@
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
-import { BUTTON_BASE, BUTTON_VARIANTS } from "@/components/ui/ButtonLink";
 import { ROUTES } from "@/config/site";
 import { CTA, FORM } from "@/content/home";
-import { cn } from "@/lib/cn";
 import { submitLeadAction } from "@/lib/leads/action";
 import type { LeadField, LeadKind } from "@/lib/leads/schema";
 import { INITIAL_LEAD_STATE } from "@/lib/leads/state";
@@ -39,7 +37,7 @@ export function LeadForm({ kind, onRestart }: LeadFormProps) {
         <button
           type="button"
           onClick={onRestart}
-          className="mt-6 font-semibold text-water underline underline-offset-4 hover:text-water-deep"
+          className="mt-6 font-semibold text-cobalt underline underline-offset-4 hover:text-cobalt-deep"
         >
           {FORM.again}
         </button>
@@ -105,13 +103,13 @@ export function LeadForm({ kind, onRestart }: LeadFormProps) {
         <button
           type="submit"
           disabled={isPending}
-          className={cn(BUTTON_BASE, BUTTON_VARIANTS.primary, "w-full disabled:opacity-60 sm:w-auto")}
+          className={"inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-sun px-6 py-3 text-lg font-semibold transition-colors hover:bg-sun-light disabled:opacity-60 sm:w-auto"}
         >
           {isPending ? FORM.submitting : isDemo ? CTA.demo : CTA.contact}
         </button>
         <p className="mt-4 text-base text-ink-soft">
           {FORM.privacyBefore}{" "}
-          <Link href={ROUTES.privacy} className="text-water underline underline-offset-4">
+          <Link href={ROUTES.privacy} className="text-cobalt underline underline-offset-4">
             {FORM.privacyLink}
           </Link>
           .

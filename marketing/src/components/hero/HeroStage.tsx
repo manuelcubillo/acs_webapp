@@ -4,16 +4,16 @@ import { Pause, Play } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useCallback, useRef, useState } from "react";
-import { ScanPanel } from "@/components/hero/ScanPanel";
-import { useSceneTimeline } from "@/components/hero/useSceneTimeline";
+import { ScanPanel } from "./ScanPanel";
+import { useSceneTimeline } from "./useSceneTimeline";
 import { HERO } from "@/content/home";
 import { cn } from "@/lib/cn";
-import poster from "../images/portada.webp";
+import poster from "@/assets/3d/portada.webp";
 import { useCanRender3d } from "./useCanRender3d";
 
 /** Three.js is most of this page's JavaScript: it loads after everything else. */
 const HeroCanvas = dynamic(
-  () => import("../three/hero/HeroCanvas").then((module) => module.HeroCanvas),
+  () => import("@/three/hero/HeroCanvas").then((module) => module.HeroCanvas),
   { ssr: false },
 );
 
@@ -47,7 +47,7 @@ export function HeroStage() {
           <HeroCanvas frame={frame} isRunning={isRunning} onReady={markLoaded} />
         </div>
       )}
-      <div className="absolute bottom-[3%] left-5 w-72 max-sm:-bottom-32 sm:left-0 sm:w-80 lg:bottom-[20%] lg:-left-[43%]">
+      <div className="absolute bottom-[3%] left-5 w-72 max-sm:-bottom-32 sm:left-0 sm:w-80 xl:bottom-[20%] xl:-left-[43%]">
         <ScanPanel frame={frame} />
       </div>
       {isLive && canPlay && (

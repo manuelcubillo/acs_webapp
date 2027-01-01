@@ -1,17 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { Footer } from "@/components/layout/Footer";
+import { Header } from "@/components/layout/Header";
+import { gabarito, onest } from "@/config/fonts";
 import { isReadyToPublish, SITE, SITE_URL } from "@/config/site";
 import { META } from "@/content/home";
+import { cn } from "@/lib/cn";
 import "./globals.css";
-
-/** Self-hosted: no request to Google and no visitor address shared with it. */
-const archivo = localFont({
-  src: "../assets/fonts/archivo-latin.woff2",
-  variable: "--font-archivo",
-  weight: "100 900",
-  declarations: [{ prop: "font-stretch", value: "62% 125%" }],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL ?? "http://localhost:3100"),
@@ -29,12 +23,16 @@ export const metadata: Metadata = {
   robots: isReadyToPublish ? undefined : { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: "#12c4f2" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={archivo.variable} data-scroll-behavior="smooth">
-      <body className="font-sans">{children}</body>
+    <html lang="es" className={cn(gabarito.variable, onest.variable)} data-scroll-behavior="smooth">
+      <body className="font-sans">
+        <Header />
+        <main id="contenido">{children}</main>
+        <Footer />
+      </body>
     </html>
   );
 }

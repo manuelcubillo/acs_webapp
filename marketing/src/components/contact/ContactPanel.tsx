@@ -28,7 +28,7 @@ export function ContactPanel({ kind }: { kind: LeadKind }) {
             className={cn(
               "-mb-px border-b-4 pb-3 text-lg font-semibold",
               kind === tab.kind
-                ? "border-water text-ink"
+                ? "border-cobalt text-ink"
                 : "border-transparent text-ink-soft hover:text-ink",
             )}
           >

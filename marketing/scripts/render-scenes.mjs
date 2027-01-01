@@ -1,5 +1,5 @@
 /**
- * Renders the 3D scenes of the second proposal into src/proposal2/images.
+ * Renders the 3D scenes of the site into src/assets/3d.
  *
  *   1. pnpm dev
  *   2. node scripts/render-scenes.mjs            (every scene)
@@ -16,7 +16,7 @@ import path from "node:path";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const STUDIO = "http://localhost:3100/estudio-3d?escena=";
-const OUTPUT = path.join(import.meta.dirname, "..", "src", "proposal2", "images");
+const OUTPUT = path.join(import.meta.dirname, "..", "src", "assets", "3d");
 const ALL = [
   "portada", "presencia", "pase", "pases", "codigo-barras", "qr", "nfc", "correcto",
   "piscina", "garaje", "pista", "porteria", "salvavidas", "candado", "flamenco",

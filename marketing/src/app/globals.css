@@ -1,9 +1,9 @@
 /* ============================================================================
  * Design tokens of the commercial site
  *
- * Seen from above, like a site plan: deep water, pale tile and the yellow of a
- * parasol. Ink and pine come from the brochure. Components use these names
- * only, never a literal colour.
+ * Inflatable toys in the sun: every section takes one full colour, with navy
+ * text. Components use these names only, never a literal colour. The 3D figures
+ * repeat these values in src/three/palette.ts: change both.
  *
  * Granted and denied are reserved for the outcome of a scan, as in the product.
  * ========================================================================== */
@@ -14,48 +14,30 @@
   --color-*: initial;
   --color-white: #ffffff;
 
-  /* Text and surfaces */
-  --color-ink: #162931;
-  --color-ink-soft: #47595f;
-  --color-tile: #eaf3f3;
-  --color-tile-line: #c9dcdd;
-  --color-field-line: #6f868c;
+  /* Text and quiet surfaces */
+  --color-ink: #10124a;
+  --color-ink-soft: #474a7d;
+  --color-tile: #e9edff;
+  --color-tile-line: #cdd4fb;
+  --color-field-line: #7377a8;
 
-  /* Water */
-  --color-water: #0b6680;
-  --color-water-deep: #08495d;
-  --color-water-light: #9bd6dc;
-
-  /* Accent: main action only */
-  --color-parasol: #f7c948;
-  --color-parasol-strong: #eab526;
-
-  /* Garden, used inside the illustration */
-  --color-pine: #46976e;
-  --color-pine-deep: #2f7552;
-  --color-skin: #d9a07c;
-
-  /* Second proposal: full colours of its sections */
+  /* Full colours of the sections */
   --color-aqua: #12c4f2;
   --color-sun: #ffc400;
+  --color-sun-light: #ffd84d;
   --color-flamingo: #ff4a8d;
+  --color-cobalt: #2c34f5;
+  --color-cobalt-deep: #1a20b8;
 
   /* Scan outcomes */
-  --color-granted: #1c7a48;
-  --color-granted-soft: #e3f5ea;
-  --color-denied: #b3261e;
-  --color-denied-soft: #fdeceb;
+  --color-granted: #08723b;
+  --color-granted-soft: #d8fbe6;
+  --color-denied: #c00f27;
+  --color-denied-soft: #ffe3e6;
 
-  --font-sans: var(--font-archivo), "Avenir Next", "Segoe UI", sans-serif;
-
-  --animate-water: water 38s linear infinite;
-  --animate-water-slow: water 61s linear infinite reverse;
-}
-
-@keyframes water {
-  to {
-    background-position: 420px 420px;
-  }
+  --font-sans: var(--font-onest), "Segoe UI", sans-serif;
+  --radius-lg: 1rem;
+  --radius-xl: 1.75rem;
 }
 
 @layer base {
@@ -70,24 +52,26 @@
     line-height: 1.6;
   }
 
-  /* Headlines use the wide cut of Archivo, like painted pool signage. */
   h1,
-  h2 {
-    font-stretch: 118%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+  h2,
+  h3 {
+    font-family: var(--font-gabarito), var(--font-sans);
+    font-weight: 800;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
 
   h3 {
-    font-stretch: 108%;
-    font-weight: 650;
+    font-weight: 700;
     line-height: 1.3;
+    letter-spacing: -0.01em;
   }
 
+  /* Two rings, so that one of them shows on any section colour. */
   :focus-visible {
-    outline: 3px solid var(--color-parasol-strong);
+    outline: 3px solid var(--color-ink);
     outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--color-white);
   }
 
   button,
@@ -106,50 +90,6 @@
       animation: none !important;
       transition: none !important;
     }
-  }
-}
-
-/* ----------------------------------------------------------------------------
- * Second proposal (/propuesta-2): the same names with vivid values, so shared
- * components such as the form and the scan screen change with it. The 3D
- * figures repeat these colours in src/proposal2/three/palette.ts.
- * -------------------------------------------------------------------------- */
-[data-design="2"] {
-  --color-ink: #10124a;
-  --color-ink-soft: #474a7d;
-  --color-tile: #e9edff;
-  --color-tile-line: #cdd4fb;
-  --color-field-line: #7377a8;
-  --color-water: #2c34f5;
-  --color-water-deep: #1a20b8;
-  --color-parasol: #ffc400;
-  --color-parasol-strong: #ffd84d;
-  --color-granted: #08723b;
-  --color-granted-soft: #d8fbe6;
-  --color-denied: #c00f27;
-  --color-denied-soft: #ffe3e6;
-
-  --font-sans: var(--font-onest), "Segoe UI", sans-serif;
-  --radius-lg: 1rem;
-  --radius-xl: 1.75rem;
-
-  :focus-visible {
-    outline-color: var(--color-ink);
-    box-shadow: 0 0 0 3px var(--color-white);
-  }
-
-  h1,
-  h2,
-  h3 {
-    font-family: var(--font-gabarito), var(--font-sans);
-    font-stretch: normal;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-  }
-
-  h3 {
-    font-weight: 700;
-    letter-spacing: -0.01em;
   }
 }
 

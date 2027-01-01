@@ -2,8 +2,8 @@ import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { ANCHORS } from "@/config/site";
 import { FEATURES } from "@/content/home";
-import passes from "../images/pases.webp";
-import { Title } from "./Title";
+import passes from "@/assets/3d/pases.webp";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 const { title, items, illustration } = FEATURES.daily;
 
@@ -13,7 +13,7 @@ export function DailySection() {
     <section id={ANCHORS.features} className="overflow-hidden bg-flamingo py-20 lg:py-28">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-2">
-          <Title className="max-w-[10ch]">{title}</Title>
+          <SectionTitle className="max-w-[10ch]">{title}</SectionTitle>
           <Image
             src={passes}
             alt={illustration.description}

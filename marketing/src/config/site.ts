@@ -55,9 +55,6 @@ export const ROUTES = {
   cookies: "/cookies",
 } as const;
 
-/** Second design of the home page, until one of the two is chosen. */
-export const SECOND_PROPOSAL_ROUTE = "/propuesta-2";
-
 /**
  * Address of a section, valid from any page. Use it in a plain `<a>`, not in
  * `next/link`: client-side navigation does not fire `hashchange`, which is how

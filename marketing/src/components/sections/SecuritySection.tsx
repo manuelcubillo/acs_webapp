@@ -1,27 +1,24 @@
-import { Database, DatabaseBackup, KeyRound, LayoutGrid } from "lucide-react";
+import Image from "next/image";
 import { Container } from "@/components/ui/Container";
-import { SectionTitle } from "@/components/ui/SectionTitle";
 import { SECURITY } from "@/content/home";
-
-/** One icon per statement, in the order of SECURITY.items. */
-const ICONS = [LayoutGrid, KeyRound, Database, DatabaseBackup];
+import padlock from "@/assets/3d/candado.webp";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 export function SecuritySection() {
   return (
-    <section className="py-20 lg:pt-28 lg:pb-24">
-      <Container>
-        <SectionTitle>{SECURITY.title}</SectionTitle>
-        <ul className="mt-10 grid gap-x-16 gap-y-8 sm:grid-cols-2">
-          {SECURITY.items.map((text, index) => {
-            const Icon = ICONS[index];
-            return (
-              <li key={text} className="flex max-w-[34rem] gap-4 text-lg">
-                <Icon className="mt-0.5 size-7 shrink-0 text-water" strokeWidth={1.75} aria-hidden="true" />
+    <section className="bg-ink py-20 text-white lg:py-28">
+      <Container className="grid items-center gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
+        <Image src={padlock} alt="" sizes="24rem" className="h-auto w-44 lg:mx-auto lg:w-72" />
+        <div>
+          <SectionTitle>{SECURITY.title}</SectionTitle>
+          <ul className="mt-10 grid gap-x-12 gap-y-8 text-xl leading-snug sm:grid-cols-2">
+            {SECURITY.items.map((text) => (
+              <li key={text} className="border-t-4 border-sun pt-4">
                 {text}
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </div>
       </Container>
     </section>
   );

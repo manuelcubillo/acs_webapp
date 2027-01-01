@@ -1,6 +1,6 @@
 /**
  * Colours of the 3D figures. Materials cannot read CSS variables, so these
- * repeat the values of `[data-design="2"]` in globals.css: change both.
+ * repeat the values of the tokens in globals.css: change both.
  */
 export const PALETTE = {
   aqua: "#12c4f2",

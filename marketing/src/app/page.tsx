@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { ROUTES } from "@/config/site";
 import { ContactSection } from "@/components/contact/ContactSection";
-import { Hero } from "@/components/hero/Hero";
+import { ControlSection } from "@/components/sections/ControlSection";
+import { DailySection } from "@/components/sections/DailySection";
 import { FaqSection } from "@/components/sections/FaqSection";
-import { FeaturesSection } from "@/components/sections/FeaturesSection";
+import { Hero } from "@/components/hero/Hero";
 import { PoolSection } from "@/components/sections/PoolSection";
 import { SecuritySection } from "@/components/sections/SecuritySection";
 import { StepsSection } from "@/components/sections/StepsSection";
 import { SupportSection } from "@/components/sections/SupportSection";
-import { ROUTES } from "@/config/site";
 
 export const metadata: Metadata = { alternates: { canonical: ROUTES.home } };
 
@@ -18,7 +19,8 @@ export default function HomePage() {
       <Hero />
       <PoolSection />
       <StepsSection />
-      <FeaturesSection />
+      <DailySection />
+      <ControlSection />
       <SupportSection />
       <SecuritySection />
       <FaqSection />

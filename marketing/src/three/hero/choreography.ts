@@ -3,7 +3,7 @@ import type { Vec3 } from "../models/primitives";
 
 /**
  * Where each character of the 3D cover is at any moment. Same script as the
- * first proposal (`components/hero/timeline.ts`), different movements. Pure
+ * screen (`components/hero/timeline.ts`), different movements. Pure
  * functions: the scene only copies the result into its objects.
  */
 

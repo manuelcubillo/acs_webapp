@@ -21,24 +21,20 @@ Run them inside `marketing/`. They never touch a database.
 | Legal pages (drafts) | `src/content/legal.ts` |
 | Colours and type | `src/app/globals.css` |
 | Steps and timing of the animation | `src/components/hero/timeline.ts` |
-| Movement of the animation | `src/components/hero/PoolScene.module.css` |
 | Fields and limits of the forms | `src/lib/leads/schema.ts` |
-| Illustrations | `src/components/illustrations/` (drawn in code; the site uses no screenshots of the product, so it does not age when the product changes) |
 
-## Two proposals, one to be chosen
+## 3D figures
 
-The home page exists in two designs with the same texts: the first at `/`, the second at `/propuesta-2` (never indexed). They share `src/content`, `src/config`, the forms, the script of the animation and the legal pages. Everything that belongs only to the second is in `src/proposal2/`, `src/app/propuesta-2/` and the `[data-design="2"]` block of `globals.css`, so either one can be deleted.
-
-The second one uses 3D figures, modelled in code with Three.js:
+The figures are modelled in code with Three.js. Only the cover runs in 3D in the browser, and it loads after the rest of the page, over a still image that stays for reduced motion or browsers without WebGL. The other figures are images.
 
 | To change | Edit |
 | --- | --- |
-| Figures | `src/proposal2/three/models/` |
-| Colours of the figures | `src/proposal2/three/palette.ts`, together with `[data-design="2"]` |
-| Movement of the cover | `src/proposal2/three/hero/choreography.ts` |
-| Still images (`src/proposal2/images/`) | `src/proposal2/three/studio/stills.tsx`; then run `pnpm dev` and `node scripts/render-scenes.mjs` |
+| Figures | `src/three/models/` |
+| Colours of the figures | `src/three/palette.ts`, together with `src/app/globals.css` |
+| Movement of the cover | `src/three/hero/choreography.ts` |
+| Still images (`src/assets/3d/`) | `src/three/studio/stills.tsx`; then run `pnpm dev` and `node scripts/render-scenes.mjs` |
 
-Only the cover runs in 3D in the browser, and it loads after the rest of the page. The other figures are images. Passes show texts of `home.ts`, so render `pase` and `pases` again if those change.
+The passes show texts of `home.ts`: render `pase` and `pases` again if those change.
 
 ## Sharing image
 

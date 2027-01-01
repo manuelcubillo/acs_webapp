@@ -3,11 +3,11 @@ import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { FEATURES } from "@/content/home";
 import { cn } from "@/lib/cn";
-import garage from "../images/garaje.webp";
-import pool from "../images/piscina.webp";
-import court from "../images/pista.webp";
-import entrance from "../images/porteria.webp";
-import { Title } from "./Title";
+import garage from "@/assets/3d/garaje.webp";
+import pool from "@/assets/3d/piscina.webp";
+import court from "@/assets/3d/pista.webp";
+import entrance from "@/assets/3d/porteria.webp";
+import { SectionTitle } from "@/components/ui/SectionTitle";
 
 const { title, items, illustration } = FEATURES.control;
 
@@ -24,10 +24,10 @@ const MODELS: Record<Place, typeof pool> = {
 /** Who came in, where and with what result, in one register. */
 export function ControlSection() {
   return (
-    <section className="bg-water py-20 text-white lg:py-28">
+    <section className="bg-cobalt py-20 text-white lg:py-28">
       <Container>
         <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <Title>{title}</Title>
+          <SectionTitle>{title}</SectionTitle>
           <Register />
         </div>
         <dl className="mt-16 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:mt-20 lg:grid-cols-6">
