@@ -16,6 +16,7 @@ Fixed system columns plus dynamic fields via **FieldDefinition / FieldValue** (E
 | `field_definitions`, `action_definitions`, `scan_validations` | `fields`, `actions`, `validations` | No `tenant_id`: tenancy is transitive via `card_type_id` (`holderTypeId`, below). Soft delete via `is_active`. `is_system` rows are server-provisioned (#27). |
 | `holders` | `holders`, `lifecycle` | `code` unique per `(tenant_id, code)`; `status` + trash metadata incl. `archived_via_type_id`; `current_snapshot_id` (`SET NULL`). |
 | `field_values` | `fields` | Unique `(card_id, field_definition_id)`. `updated_at` is set by the `field_values_touch` trigger, never by code. |
+| `credentials` | `scanning`, `holders` | `identifier` unique per tenant whatever the `type`; composite FK to `holders` (CASCADE). The door looks here, never at `holders.code`. |
 | `holder_snapshots` | `holder-snapshots`, `history` | Immutable; deduplicated by `content_hash` against the CURRENT snapshot only; `holder_id` CASCADE. §5. |
 | `action_logs` | `actions`, `history` | `tenant_id` denormalized; `card_snapshot_id` (`SET NULL`) + `snapshot_created`; shared `metadata` keys only via `src/lib/dal/metadata-keys.ts`. |
 | `dashboard_settings`, `holder_type_summary_fields`, `holder_type_active_zone_fields` | `dashboard` | Feed strip and 3×3 `ActiveHolderZone` grid are configured separately on purpose (ADR `2026-08-04-active-card-summary-grid.md`); both join tables are hard-deleted and re-inserted on save. |
@@ -27,14 +28,14 @@ Enums: `field_type` `text | number | boolean | date | photo | select`; `action_t
 
 ## 2. Lifecycle
 
-`inactive` = off, kept forever. `archived` = trash; the daily purge job (`/api/cron/purge-archived`, `vercel.json`) hard-deletes after `tenants.archive_retention_days`. `expired` = holders only, nothing sets it, treated like `inactive`. Transitions only through `src/lib/server/lifecycle/` (one data-modifying CTE each; holders `requireAdmin`, holder types `requireMaster`). Archiving a type cascades to its live holders via `archived_via_type_id`; restoring the type revives exactly those; restoring a holder whose type is still archived is refused. Lists exclude the trash with the opt-in `notArchived` scope (`src/lib/dal/scopes.ts`), never applied to `getHolderByCode`, which the scan path, holder detail and external API share. Module `lifecycle`, ADR `2026-07-17-card-lifecycle-archiving.md`.
+`inactive` = off, kept forever. `archived` = trash; the daily purge job (`/api/cron/purge-archived`, `vercel.json`) hard-deletes after `tenants.archive_retention_days`. `expired` = holders only, nothing sets it, treated like `inactive`. Transitions only through `src/lib/server/lifecycle/` (one data-modifying CTE each; holders `requireAdmin`, holder types `requireMaster`). Archiving a type cascades to its live holders via `archived_via_type_id`; restoring the type revives exactly those; restoring a holder whose type is still archived is refused. Lists exclude the trash with the opt-in `notArchived` scope (`src/lib/dal/scopes.ts`), never applied to `getHolderByCode` (holder detail) or `getHolderByCredential` (scan path, external API). Module `lifecycle`, ADR `2026-07-17-card-lifecycle-archiving.md`.
 
 ## 3. Operational scan vs informational consultation
 
 Core invariant (ADR `2026-03-20-operational-vs-informational.md`): the entry path decides, never a toggle.
 
 - **Operational**: the dashboard only. `DashboardSearchBar` → `DashboardView` → `executeScanWithAutoActionsAction(code)` → `ActiveHolderZone`. Typed codes and HID keystrokes both land in its autofocused input; `useExternalScanner` is **not** mounted on this route, so that focus is the only thing making a reader work here (module `scanning`). Logs `log_type='scan'`, runs `is_auto_execute` actions sequentially, feeds the activity feed.
-- **Informational**: everything landing on `/holders/[code]`, including the `/holders/scan` camera/reader page, which only does `router.push`. Never logged, never runs auto-actions; scan validations shown read-only.
+- **Informational**: everything landing on `/holders/[code]`, including the `/holders/scan` camera/reader page, which resolves the credential and opens its holder. Never logged, never runs auto-actions; scan validations shown read-only.
 
 HID readers are detected by an inter-character delay under 50 ms (`THRESHOLD_MS`, `src/hooks/useExternalScanner.ts`), mounted on `/holders/scan` and the holder search only; camera scanning is `html5-qrcode`. Module `scanning`.
 

@@ -1,12 +1,14 @@
 # Module: scanning
 
-**Last feature**: the dashboard scan field keeps focus and QUEUES codes read while it is busy
+**Last feature**: a scan resolves a credential, and a blocked one is denied
 
 ## Responsibility
 
 Everything about getting a `code` from a physical device into the app: camera QR scanning, USB/Bluetooth HID reader detection, scan mode configuration, and the distinction between operational scans and informational consultations.
 
-Does not own action execution (see `actions`) or holder resolution (see `holders`).
+Also owns **credentials** at the door: what was read is looked up in `credentials`, never in `holders.code`.
+
+Does not own action execution (see `actions`).
 
 ## Key files
 
@@ -17,10 +19,15 @@ Does not own action execution (see `actions`) or holder resolution (see `holders
   **Owns the scan queue**: a code read while the dashboard is busy is pushed to `queueRef` instead of being dropped, and drained one at a time as each scan completes. `isBlocked` (from `DashboardView`) holds the drain while a confirmation modal, a resume, or a manual action is pending.
 - `src/lib/actions/holders.ts` — `executeScanWithAutoActionsAction` (log + auto-actions), `resumeAutoActionsAction` (override continuation). See `modules/actions.md` for full pipeline.
 
+### Credentials
+
+- `src/lib/dal/credentials.ts` — `getHolderByCredential` (the door lookup; returns blocked credentials and archived holders too), `getScanCredentialStatus` (re-check on resume), `getPrintableCredential` (newest active physical one).
+- `src/lib/server/credentials/credential-gate.ts` — `resolveCredentialGate`: `allowed` | `denied_blocked`. Pure.
+
 ### Informational scan page (/holders/scan)
 
 - `src/app/(dashboard)/holders/scan/page.tsx` — Reads tenant `scan_mode`. OPERATOR+. Entry navigates to `/holders/[code]` (informational — no log, no auto-actions).
-- `src/app/(dashboard)/holders/scan/ScanClient.tsx` — `QRScanner` + `useExternalScanner`. On scan: `router.push(/holders/${code})`.
+- `src/app/(dashboard)/holders/scan/ScanClient.tsx` — `QRScanner` + `useExternalScanner`. On scan: `resolveScanCodeAction`, then the holder page, or a denial in place when the credential is blocked.
 - `src/components/holders/scanner/QRScanner.tsx` — `html5-qrcode` wrapper. Loaded with `dynamic(..., { ssr: false })`.
 - `src/components/holders/scanner/ScannerOverlay.tsx` — Viewfinder UI.
 
@@ -38,7 +45,9 @@ Does not own action execution (see `actions`) or holder resolution (see `holders
 ## Data model (relevant subset)
 
 - `tenants.scan_mode` — `camera | external_reader | both`.
-- `action_logs` with `log_type='scan'` — only written on **operational** scans.
+- `action_logs` with `log_type='scan'` — only written on **operational** scans. `credential_id` names what was read (NULL before 2027-01-01); `metadata.credentialBlocked = true` when it was refused for being blocked.
+- `credentials(tenant_id, holder_id, type, identifier, status, blocked_at, blocked_by, block_reason)` — one or more per holder. `identifier` is unique per tenant **whatever the type**, because a USB reader does not say what it read. The composite FK `(holder_id, tenant_id)` makes a cross-tenant credential impossible; it cascades on the holder's hard delete. Only `physical_card` is offered today.
+- ⚠️ `holders.code` addresses the record and opens nothing. Looking it up at the door would let a replaced card keep working.
 
 ## Main flows
 
@@ -47,9 +56,9 @@ Does not own action execution (see `actions`) or holder resolution (see `holders
 Entry: `DashboardSearchBar` only — manual input or external reader keystrokes, both captured by its focused input. There is no `useExternalScanner` on this route.
 
 1. Code received → `DashboardView.onScan(code)` → `executeScanWithAutoActionsAction(code)`.
-2. Full pipeline in `src/lib/actions/holders.ts`: log scan entry (always, even for an archived holder), evaluate the **lifecycle gate** (phase 2, see `modules/lifecycle.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
-3. A code read while a scan is in flight is QUEUED, not dropped — see "Scan queue" below. Result (`ScanWithAutoActionsResult`, now carrying `lifecycleGate`) displayed in `ActiveHolderZone`: holder details, auto-action feedback, manual action buttons. Off-state → orange (`--state-override`) surface; archived → red denial, no actions.
-4. If `pausedForConfirmation=true` (blocking scan validations **or** an inactive/expired holder with override allowed), the override modal appears → operator confirms → `resumeAutoActionsAction`. Archived never opens the modal.
+2. Full pipeline in `src/lib/actions/holders.ts`: resolve the credential, log scan entry (always, even for a blocked credential or an archived holder), evaluate the credential gate and the **lifecycle gate** (phase 2, see `modules/lifecycle.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
+3. A code read while a scan is in flight is QUEUED, not dropped — see "Scan queue" below. Result (`ScanWithAutoActionsResult`, now carrying `lifecycleGate`) displayed in `ActiveHolderZone`: holder details, auto-action feedback, manual action buttons. Off-state → orange (`--state-override`) surface; blocked credential or archived → red denial, no actions.
+4. If `pausedForConfirmation=true` (blocking scan validations **or** an inactive/expired holder with override allowed), the override modal appears → operator confirms → `resumeAutoActionsAction`. A blocked credential or an archived holder never opens the modal, and `resumeAutoActionsAction` re-checks both: the credential is read from the scan's log row, not from the client.
 5. Entry visible in the activity feed.
 
 **The `/holders/scan` page is NOT the operational path.** See below.
@@ -86,7 +95,7 @@ burst mid-code and submits a truncated one.
 ### Informational scan page (/holders/scan)
 
 1. Operator opens `/holders/scan`. Camera or external reader captures a code.
-2. `ScanClient` calls `router.push(`/holders/${code}`)`.
+2. `ScanClient` resolves it with `resolveScanCodeAction` and opens `/holders/<holder code>`. A blocked credential shows a denial and a link instead. An unknown code still navigates, and the holder page sends it to the list.
 3. Holder detail page (`/holders/[code]`) loads — **always informational** (no log, no auto-actions).
 4. Scan validations shown (read-only advisory).
 5. Entry does **not** appear in the activity feed.
@@ -124,8 +133,8 @@ Keystrokes arriving faster than `THRESHOLD_MS` (50ms) between characters are cla
 
 ## Recent changes
 
+- 2027-01-01 — **Scans resolve credentials.** New `credentials` table, DAL and gate; dashboard, scan page and external API use them, and a blocked credential is logged and denied with no override. ADR `2027-01-01-credentials.md`.
 - 2026-08-30 — **Codes read during a scan are queued, not dropped.** The `isScanning` early-return in `handleSubmit` discarded them; at a door that is an unlogged entry. `DashboardSearchBar` now holds a FIFO `queueRef`, drains one code per return to idle, and shows the depth in the hint bar. The input lost its `readOnly` too — it was swallowing the very characters the queue needs. New `isBlocked` prop from `DashboardView` (`showAutoActionModal || isResumingAutoActions || showManualActionModal || isConfirmingManualAction || isExecutingActionId !== null`) holds the drain while those flows own `activeHolder`; without it a queued scan could land between an override modal opening and the operator confirming, and the resume would run the paused holder's actions against the new one. Verified live: three codes dispatched in one tick produced exactly three scan rows, 140 ms apart, in order. No ADR — extends the fix below.
 - 2026-08-30 — Fixed: the dashboard code field lost focus after every barcode read, so the next scan was silently dropped. Root cause: the input was `disabled={isScanning}`; a disabled control cannot hold focus, so the browser blurred it the moment `setIsScanning(true)` committed inside the keydown event. The existing `inputRef.current?.focus()` in `handleSubmit` never helped — it runs in the promise-resolution microtask, before React's normal-lane commit of `isScanning: false` re-enables the input. Now `readOnly` + `aria-busy` (focusable, still receives keydown, reader chars stay out of the value), the re-entrant submit blocked by the `isScanning` guard already in `handleSubmit`, and the refocus moved to a `useEffect` keyed on `isScanning`. Also corrected here: this module claimed `useExternalScanner` was mounted in `DashboardView`; it never was. No ADR — bug fix.
 - 2026-07-17 — Phase-2 scan behaviour by status: the operational scan now evaluates `resolveLifecycleGate` after logging. Archived → hard denial (no auto-actions, scan still logged); inactive/expired → override pause / block via a synthetic scan check. The `/holders/scan` informational path is unchanged (still no log, no actions). ADR `2026-07-17-card-lifecycle-scan-behaviour.md`.
-- 2026-04-19 — Initial extraction.
 - 2026-04-19 — Synchronized documentation against source code: completely corrected operational scan flow (dashboard, not /holders/scan); added DashboardView/DashboardSearchBar as primary operational surfaces; clarified /holders/scan as informational; added resumeAutoActionsAction cross-reference.

@@ -54,7 +54,7 @@ Primary lookup: `code + tenantId`. UUID is internal only.
 
 1. `/holders/new?holderTypeId=...` → server component fetches `getHolderTypeWithFullSchema`.
 2. `HolderForm` renders the code control (see "Code assignment") + `DynamicFieldInput` for each field definition.
-3. Submit → Server Action validates + creates `holder` + writes `field_values` + takes the holder's **V0 snapshot** (no log row — creation auditing is out of scope).
+3. Submit → Server Action validates + creates `holder` and its first credential in ONE statement (`insertHolderRow`; a holder with no credential is a card that does not open) + writes `field_values` + takes the holder's **V0 snapshot** (no log row — creation auditing is out of scope).
 4. `HolderNewClient` shows the success banner using the **created** holder's code and remounts the form.
 
 ### Code assignment (manual or automatic)
@@ -64,18 +64,18 @@ own path through every layer.
 
 - **Manual** — the code is used verbatim, any charset (it is usually printed on a
   pre-existing physical card). No format validation anywhere. `createHolder` pre-checks
-  availability and throws `DuplicateCodeError`.
+  availability (`isCodeTaken`: no holder and no credential may use it) and throws `DuplicateCodeError`.
 - **Automatic** (create form default) — the form submits `""`, `HolderNewClient` omits the
   `code` field, and `createHolder` allocates one: generate `MIN_LENGTH` random digits,
-  attempt the insert, and on a `(tenant_id, code)` unique violation generate another —
+  attempt the insert, and on a unique violation generate another —
   8 attempts per length, then one more digit, up to `MAX_LENGTH`.
 
 ⚠️ There is deliberately **no pre-check SELECT** on the generated path. Neon HTTP has no
-interactive transactions, so check-then-insert is racy; the `cards_tenant_code_unique`
-index is the arbiter. The collision is recognised by `isUniqueViolation(err,
-HOLDERS_TENANT_CODE_UNIQUE)` (see `modules/infrastructure.md`) — narrowed to that one
-constraint, so no other failure can be retried away as a collision. Only the holder row is
-inside the loop; `field_values` are written after a code is secured.
+interactive transactions, so check-then-insert is racy; the unique
+constraints are the arbiter. The collision is recognised by `isUniqueViolation` narrowed by
+name to two of them, `HOLDERS_TENANT_CODE_UNIQUE` and `CREDENTIALS_TENANT_IDENTIFIER_UNIQUE`,
+so no other failure can be retried away as a collision. Only the holder row and its credential
+are inside the loop; `field_values` are written after a code is secured.
 
 ⚠️ The code is a **string at every step**. A generated code may start with zeros
 (`"00042"`); parsing it as a number anywhere destroys it.
@@ -102,7 +102,7 @@ Every holder mutation freezes the resulting state; the write paths, the dedupe r
 
 ### Design preview (holder detail)
 
-If the holder's holder type has a linked `holder` design, the detail page shows a "Ver diseño" button (`CardDesignPreviewButton`). Clicking opens `CardDesignPreviewModal` which calls `renderDesignToDataURL()` (Canvas API) with the holder's live field values and offers a "Descargar PNG" download. No extra server fetch is needed; field values are serialised by the server component. The page also forwards the design's `outputWidthCm` / `outputHeightCm` (already on the DAL row) so the download honours the design's configured physical size — see `modules/card-designs.md`.
+If the holder's holder type has a linked `holder` design, the detail page shows a "Ver diseño" button (`CardDesignPreviewButton`). Clicking opens `CardDesignPreviewModal` which calls `renderDesignToDataURL()` (Canvas API) with the holder's live field values and the identifier of its printable credential (`getPrintableCredential`; with none active there is no button) and offers a "Descargar PNG" download. No extra server fetch is needed; field values are serialised by the server component. The page also forwards the design's `outputWidthCm` / `outputHeightCm` (already on the DAL row) so the download honours the design's configured physical size — see `modules/card-designs.md`.
 
 ### Holder detail (always informational)
 
@@ -223,15 +223,16 @@ Status transitions, the lifecycle scan gate and the trash view are in `modules/l
 
 ## Recent changes
 
+- 2027-01-01 — **A holder is born with a credential**, and `updateHolderCode` moves the credential that carried the old code. The code stays as the public number. ADR `2027-01-01-credentials.md`, door side in `modules/scanning.md`.
 - 2027-01-01 — **Cards became holders («titulares»).** Names only: tables, routes (`/cards` redirects to `/holders`), code and UI text. `card_id` / `card_type_id` stay as
   column names on the five tables that keep theirs. Migration `0023_card_to_holder.sql`, ADR `2027-01-01-card-to-holder-rename.md`.
 - 2026-09-08 — A `select` field can hold several options. `HolderForm` needed no change (`useHolderForm` values are `unknown`), but `SelectInput` gained a checkbox-popover variant, `SelectRenderer` renders one chip per selection, and the holder-list text filters now match inside `value_json`. ADR `2026-09-08-multi-select-storage.md`.
 - 2026-09-08 — **Photo keys stop leaking, and photo URLs gained a version.** `getHolderByCodeAction` — the manual-action refresh path — was shipping the raw storage object key to the browser: `stripHolderListPhotoKeys` only ever covered the three list producers, and the two scan paths signed via `signScanResultPhotos` while this one did neither. All three single-holder paths now share `stripHolderPhotoKeys`; `signScanResultPhotos` is gone, since ADR `2026-08-25` had already moved `ActiveHolderZone` off reading the value as a URL. `signHolderPhotos` survives only for the design-preview renderer and the external API. Knock-on caught in the same pass: `feed-entries.ts` tested `typeof f.value === "string"` for photo presence, which silently dropped every feed thumbnail once the value became a boolean — it now tests truthiness. Separately, `PhotoRenderer` / `DynamicFieldRenderer` take an `updatedAt` (the holder's) threaded from all three holder views, so a replaced photo busts the browser cache. ADRs `2026-09-08-card-payload-photo-key-redaction.md`, `2026-09-08-photo-cache-version-token.md`.
 - 2026-08-28 — **Holder snapshots, read path (A2).** `updateHolderCode` now versions the holder and writes its own `card_edit` row (the code is part of the payload, so a rename was previously folded into whatever event happened next). New pure `diff.ts` (13 unit tests) and `project.ts`, plus server-only `resolve.ts`; `project.ts` is split out of `resolve.ts` because the CLIENT feed builder must import the projection and `resolve.ts` touches the DB. Two shipped tests that asserted an English `NotFoundError` message against the Spanish one were corrected. `/history` and the feed now render frozen values — see those modules. 26 tests added; suite 641/641. ADR `2026-08-28-card-snapshots-read-path.md`.
 - 2026-08-28 — **Holder snapshots, write path (A1).** New `holder_snapshots` table plus `holders.current_snapshot_id`; `createHolder` takes a V0 at birth and `updateHolder` snapshots and — only when the content hash actually changed — writes the first `log_type = 'card_edit'` audit row this project has ever had (a manual edit previously left no trace of who changed what, or when). `updateHolder` gained a 4th `executedBy` param, threaded from `requireAdmin()`. New pure `payload.ts` (20 unit tests) + `ensure-snapshot.ts` (one data-modifying CTE) + `source.ts`, the one loader all write paths share — necessary because `HolderWithFields.fields` omits valueless fields and inactive definitions and carries no holder type name, so the payload contract cannot be met from memory. ADR `2026-08-28-card-snapshots-write-path.md`.
-- 2026-08-25 — The operational scan pipeline gained a correlation key. `executeScanWithAutoActionsAction` captures the id of the scan row it inserts (`logScanEntry` always returned it; the call simply discarded it), stamps it on every auto-action via `metadataExtra`, and returns it as `ScanWithAutoActionsResult.scanLogId`. `ResumeAutoActionsInput` gained an optional `scanLogId` and stamps the SAME id, so a scan that paused for an override stays one feed entry instead of splitting — the id round-trips through `DashboardView`'"'"'s paused state, because a pause waits on a human and no time window could stitch the rows back together. `HolderDetailClient` takes `presenceActionDefinitionId` and renders that one action as `PresenceControl`. ADR `2026-08-25-feed-grouping-and-scan-correlation.md`.
 
-_Pruned to the 5-entry cap: the holder-list URL-state entry (2026-08-02) lives on
+_Pruned to the 5-entry cap: the scan correlation key (2026-08-25) is described in
+`modules/actions.md`, the holder-list URL-state entry (2026-08-02) lives on
 in ADR `2026-08-02-card-list-url-state-and-return.md`, code autogeneration
 (2026-08-06) is described above under "Code allocation" and in
 `2026-08-06-autogenerated-card-codes.md`, and the holder-type multi-select move

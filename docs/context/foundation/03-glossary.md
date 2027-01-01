@@ -12,6 +12,8 @@
 
 **Holder** («titular» in the UI) — the registered person, dwelling or voucher; called "card" until 2027-01-01 (ADR `2027-01-01-card-to-holder-rename.md`). "Card" / «carnet» now means only the physical object (`card_designs`, the code to scan). An instance of a HolderType: client-facing `code` (unique per tenant), a `status`, one `FieldValue` per `FieldDefinition`.
 
+**Credential** — what a holder presents at the door: `identifier`, `type`, `active` | `blocked`. One or more per holder; `holders.code` opens nothing.
+
 **FieldDefinition** — a field on a HolderType: `name`, `label`, `field_type`, required flag, position, `validation_rules`. Never hard-deleted; `field_type` is frozen once values exist.
 
 **FieldValue** — one field of one holder, in the typed column for its type.

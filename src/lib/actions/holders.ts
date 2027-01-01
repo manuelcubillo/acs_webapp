@@ -18,12 +18,15 @@ import {
   requireOperator,
   requireAdmin,
   HolderArchivedError,
+  CredentialBlockedError,
   type ActionResult,
 } from "@/lib/api";
 import {
   createHolder,
   getHolderByCode,
   getHolderById,
+  getHolderByCredential,
+  getScanCredentialStatus,
   updateHolder,
   updateHolderCode,
   listHolders,
@@ -35,7 +38,10 @@ import {
   executeAction,
   getDashboardSettings,
 } from "@/lib/dal";
-import { SCAN_LOG_ID_METADATA_KEY } from "@/lib/dal/metadata-keys";
+import {
+  CREDENTIAL_BLOCKED_METADATA_KEY,
+  SCAN_LOG_ID_METADATA_KEY,
+} from "@/lib/dal/metadata-keys";
 import { loadClientSnapshots } from "@/lib/snapshots";
 import type {
   HolderWithFields,
@@ -52,11 +58,16 @@ import {
   buildLifecycleScanCheck,
 } from "@/lib/server/lifecycle";
 import {
+  resolveCredentialGate,
+  type CredentialGateResult,
+} from "@/lib/server/credentials/credential-gate";
+import {
   validateScan,
   hasErrorLevelFailures,
   getErrorLevelChecks,
   type ScanValidationResult,
 } from "@/lib/validation/scan-validator";
+import { CREDENTIAL_SCAN_MESSAGES } from "@/lib/validation/messages";
 import {
   stripHolderPhotoKeys,
   stripHolderListPhotoKeys,
@@ -68,6 +79,13 @@ import {
 export interface HolderScanResult {
   holder: HolderWithFields;
   scanResult: ScanValidationResult;
+}
+
+/** What a code read on the informational scan page leads to. */
+export interface ResolvedScanCode {
+  /** Public number of the holder the credential belongs to. */
+  holderCode: string;
+  credentialGate: CredentialGateResult;
 }
 
 /**
@@ -172,12 +190,31 @@ export async function getHolderByCodeAction(
 }
 
 /**
+ * Find which holder a code read on `/holders/scan` belongs to.
+ * INFORMATIONAL, like the page that calls it: no scan log, no auto-actions.
+ * @role operator | admin | master
+ */
+export async function resolveScanCodeAction(
+  identifier: string,
+): Promise<ActionResult<ResolvedScanCode>> {
+  return actionHandler(async () => {
+    const { tenantId } = await requireOperator();
+    const { credential, holder } = await getHolderByCredential(identifier, tenantId);
+    return {
+      holderCode: holder.code,
+      credentialGate: resolveCredentialGate(credential.status),
+    };
+  });
+}
+
+/**
  * Operational holder scan: logs a scan entry, runs auto-execute actions
  * sequentially (with re-validation between each), and returns full results.
  *
  * Flow:
- *   1. Fetch holder + run initial scan validations.
- *   2. Log scan entry (log_type = "scan").
+ *   1. Resolve the credential to its holder + run initial scan validations.
+ *   2. Log scan entry (log_type = "scan"), naming the credential. A blocked
+ *      credential, like an archived holder, ends here: denied, no override.
  *   3. Fetch dashboard settings to check allow_override_on_error.
  *   4. If initial validations have error-level failures:
  *        - allow_override_on_error=true  → PAUSE (pausedForConfirmation=true)
@@ -196,8 +233,11 @@ export async function executeScanWithAutoActionsAction(
   const result = await actionHandler(async () => {
     const { userId, tenantId } = await requireOperator();
 
-    // 1. Load holder (throws NotFoundError if not found)
-    const holder = await getHolderByCode(code, tenantId);
+    // 1. Resolve what was read (throws NotFoundError if not found). Only
+    //    credentials open: `holders.code` is never consulted here.
+    const { credential, holder } = await getHolderByCredential(code, tenantId);
+    const credentialGate = resolveCredentialGate(credential.status);
+    const isCredentialBlocked = credentialGate.outcome === "denied_blocked";
 
     // 2. Run initial scan validations (pure — never throws)
     const svRules = await getScanValidationsByHolderType(holder.holderTypeId, tenantId);
@@ -213,8 +253,13 @@ export async function executeScanWithAutoActionsAction(
     const scanLog = await logScanEntry({
       holderId: holder.id,
       tenantId,
+      credentialId: credential.id,
       executedBy: userId,
-      metadata: { method: "operational_scan", cardCode: code },
+      metadata: {
+        method: "operational_scan",
+        cardCode: code,
+        ...(isCredentialBlocked ? { [CREDENTIAL_BLOCKED_METADATA_KEY]: true } : {}),
+      },
     });
     const scanLogId = scanLog.id;
     /** The state the operator's scan OBSERVED — frozen before any action ran. */
@@ -243,9 +288,10 @@ export async function executeScanWithAutoActionsAction(
     //    during the auto-action loop, so it is never re-evaluated per action.
     const lifecycleGate = resolveLifecycleGate(holder.status, allowOverride);
 
-    // 5a. Archived → hard denial: no auto-actions, no override, no modal, even
-    //     when allow_override_on_error is true. The scan is already logged.
-    if (lifecycleGate.outcome === "denied_archived") {
+    // 5a. Blocked credential or archived holder → hard denial: no auto-actions,
+    //     no override, no modal, even when allow_override_on_error is true. The
+    //     scan is already logged.
+    if (isCredentialBlocked || lifecycleGate.outcome === "denied_archived") {
       return {
         holder,
         scanResult: baseScanResult,
@@ -259,6 +305,7 @@ export async function executeScanWithAutoActionsAction(
         pendingAutoActionNames: null,
         pauseValidationErrors: null,
         lifecycleGate,
+        credentialGate,
         scanLogId,
 
         scanSnapshotId,
@@ -298,6 +345,7 @@ export async function executeScanWithAutoActionsAction(
           pendingAutoActionNames: autoActionDefs.map((a) => a.name),
           pauseValidationErrors: getErrorLevelChecks(initialScanResult),
           lifecycleGate,
+          credentialGate,
           scanLogId,
 
           scanSnapshotId,
@@ -319,6 +367,7 @@ export async function executeScanWithAutoActionsAction(
         pendingAutoActionNames: null,
         pauseValidationErrors: null,
         lifecycleGate,
+        credentialGate,
         scanLogId,
 
         scanSnapshotId,
@@ -354,7 +403,7 @@ export async function executeScanWithAutoActionsAction(
         });
 
         // Re-fetch holder to get updated field values, then re-validate
-        const updatedHolder = await getHolderByCode(code, tenantId);
+        const updatedHolder = await getHolderById(holder.id, tenantId);
         const revalidation = validateScan(updatedHolder.fields, svRules);
         currentValidationResult = revalidation;
 
@@ -365,7 +414,7 @@ export async function executeScanWithAutoActionsAction(
           if (allowOverride) {
             // PAUSE — return remaining actions for client modal
             const remainingDefs = autoActionDefs.slice(i + 1);
-            const finalHolder = await getHolderByCode(code, tenantId);
+            const finalHolder = await getHolderById(holder.id, tenantId);
             return {
               holder: finalHolder,
               scanResult: initialScanResult,
@@ -379,6 +428,7 @@ export async function executeScanWithAutoActionsAction(
               pendingAutoActionNames: remainingDefs.map((a) => a.name),
               pauseValidationErrors: getErrorLevelChecks(revalidation),
               lifecycleGate,
+              credentialGate,
               scanLogId,
 
               scanSnapshotId,
@@ -402,7 +452,7 @@ export async function executeScanWithAutoActionsAction(
     }
 
     // 8. Fetch final holder state (after all executed actions)
-    const finalHolder = await getHolderByCode(code, tenantId);
+    const finalHolder = await getHolderById(holder.id, tenantId);
 
     return {
       holder: finalHolder,
@@ -417,6 +467,7 @@ export async function executeScanWithAutoActionsAction(
       pendingAutoActionNames: null,
       pauseValidationErrors: null,
       lifecycleGate,
+      credentialGate,
       scanLogId,
 
       scanSnapshotId,
@@ -446,7 +497,7 @@ export async function resumeAutoActionsAction(
   const result = await actionHandler(async () => {
     const { userId, tenantId } = await requireOperator();
 
-    // 1. Fetch holder by code
+    // 1. Fetch holder by its public code — the scan already resolved it.
     const holder = await getHolderByCode(input.holderCode, tenantId);
 
     // 2. Re-check settings — setting may have changed while modal was open
@@ -459,6 +510,19 @@ export async function resumeAutoActionsAction(
     const lifecycleGate = resolveLifecycleGate(holder.status, allowOverride);
     if (lifecycleGate.outcome === "denied_archived") {
       throw new HolderArchivedError(lifecycleGate.reason ?? "El titular está archivado");
+    }
+
+    // 2c. Same for the credential: it may have been blocked while the modal was
+    //     open. It is read from the scan's own log row, not from the client.
+    const credentialGate = resolveCredentialGate(
+      input.scanLogId
+        ? await getScanCredentialStatus(input.scanLogId, holder.id, tenantId)
+        : null,
+    );
+    if (credentialGate.outcome === "denied_blocked") {
+      throw new CredentialBlockedError(
+        credentialGate.reason ?? CREDENTIAL_SCAN_MESSAGES.blocked,
+      );
     }
 
     // 3. Run current validations for final state tracking
@@ -537,6 +601,7 @@ export async function resumeAutoActionsAction(
               pendingAutoActionNames: remainingNames,
               pauseValidationErrors: getErrorLevelChecks(revalidation),
               lifecycleGate,
+              credentialGate,
               scanLogId: input.scanLogId ?? null,
 
               // No scan row is written here, so there is no scan snapshot to
@@ -585,6 +650,7 @@ export async function resumeAutoActionsAction(
       pendingAutoActionNames: null,
       pauseValidationErrors: null,
       lifecycleGate,
+      credentialGate,
       scanLogId: input.scanLogId ?? null,
 
       // No scan row is written here, so there is no scan snapshot to

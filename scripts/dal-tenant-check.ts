@@ -60,6 +60,7 @@ const INDIRECT_TENANT_TABLES = new Set([
  */
 const DENORMALISED_TENANT_TABLES = new Set([
   "actionLogs",
+  "credentials",
   "holderSnapshots",
   "holderTypeActiveZoneFields",
 ]);

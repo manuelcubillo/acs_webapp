@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { requireOperator, getCurrentUserProfile, AuthenticationError, AuthorizationError } from "@/lib/api";
 import {
   getHolderByCode,
+  getPrintableCredential,
   getActionsForHolderType,
   getPresenceActionIdsByHolderType,
   getDashboardSettings,
@@ -103,7 +104,7 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
 
   // Fetch actions, scan validations, dashboard settings, linked designs, and
   // the current user's topbar profile in parallel
-  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds] = await Promise.all([
+  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds, printableCredential] = await Promise.all([
     getActionsForHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getScanValidationsByHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getDashboardSettings(tenantId).catch(() => null),
@@ -112,6 +113,8 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
     getPresenceActionIdsByHolderType(tenantId).catch(
       (): Record<string, string> => ({}),
     ),
+    // No `.catch`: a card printed with a guessed code is worse than an error.
+    getPrintableCredential(raw.id, tenantId),
   ]);
 
   // The one action that renders as "Entrada / Salida" rather than a generic
@@ -201,13 +204,15 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
           </Link>
 
           <div className="flex items-center gap-2">
-            {previewLayout && (
+            {/* The card carries the credential, not the holder's number. With no
+                active one there is nothing to print that would open. */}
+            {previewLayout && printableCredential && (
               <CardDesignPreviewButton
                 layout={previewLayout}
                 fieldValues={fieldValues}
                 photoValues={photoValues}
                 staticImageUrls={staticImageUrls}
-                cardCode={clientHolder.code}
+                cardCode={printableCredential.identifier}
                 designName={previewDesign!.name}
                 outputWidthCm={previewDesign!.outputWidthCm}
                 outputHeightCm={previewDesign!.outputHeightCm}

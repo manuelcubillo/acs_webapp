@@ -26,14 +26,17 @@
  *   400 { success: false, error: "Invalid request body" }
  *   401 { success: false, error: "Missing x-tenant-id header" }
  *   403 { success: false, error: "El titular está archivado", code: "HOLDER_ARCHIVED" }
+ *   403 { success: false, error: "Este carnet está bloqueado", code: "CREDENTIAL_BLOCKED" }
  *   404 { success: false, error: "Holder ... not found" | "ActionDefinition ... not found" }
  *   422 { success: false, error: "El titular está inactivo", code: "HOLDER_INACTIVE" }
  */
 
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { getHolderByCode, executeAction } from "@/lib/dal";
+import { getHolderByCredential, executeAction } from "@/lib/dal";
 import { resolveLifecycleGate } from "@/lib/server/lifecycle";
+import { resolveCredentialGate } from "@/lib/server/credentials/credential-gate";
+import { CredentialBlockedError } from "@/lib/api/errors";
 import { getTenantFromHeader } from "@/lib/api/auth";
 import { routeHandler, apiSuccess, apiError } from "@/lib/api/response";
 
@@ -67,8 +70,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       body = parsed.data;
     }
 
-    // Resolve holder by code + tenant (verifies holder exists and belongs to tenant).
-    const holder = await getHolderByCode(code, tenantId);
+    // Resolve the credential that was read (verifies it belongs to the tenant).
+    const { credential, holder } = await getHolderByCredential(code, tenantId);
+
+    // A blocked credential is refused whatever state its holder is in.
+    const credentialGate = resolveCredentialGate(credential.status);
+    if (credentialGate.outcome === "denied_blocked") {
+      throw new CredentialBlockedError(credentialGate.reason ?? "");
+    }
 
     // Lifecycle gate. No interactive override on the device channel, so resolve
     // with override disabled: archived → hard denial, inactive/expired → block.

@@ -12,6 +12,7 @@ import type {
   holderTypes,
   fieldDefinitions,
   holders,
+  credentials,
   fieldValues,
   actionDefinitions,
   actionLogs,
@@ -37,6 +38,9 @@ export type Tenant = InferSelectModel<typeof tenants>;
 export type HolderType = InferSelectModel<typeof holderTypes>;
 export type FieldDefinition = InferSelectModel<typeof fieldDefinitions>;
 export type Holder = InferSelectModel<typeof holders>;
+/** What a holder presents at the door — see the `credentials` table. */
+export type Credential = InferSelectModel<typeof credentials>;
+export type CredentialStatus = Credential["status"];
 export type FieldValue = InferSelectModel<typeof fieldValues>;
 export type ActionDefinition = InferSelectModel<typeof actionDefinitions>;
 export type ActionLog = InferSelectModel<typeof actionLogs>;
@@ -378,6 +382,8 @@ export interface ExecuteActionInput {
 /** Input for inserting a pure scan entry (log_type = "scan"). */
 export interface LogScanEntryInput {
   holderId: string;
+  /** The credential presented. Always set by the operational scan. */
+  credentialId?: string;
   tenantId: string;
   /** Auth user ID. */
   executedBy?: string;
@@ -491,6 +497,12 @@ export interface ScanWithAutoActionsResult {
    * reused for the off-states, so consumers only special-case `denied_archived`.
    */
   lifecycleGate: import("@/lib/server/lifecycle/scan-gate").LifecycleGateResult;
+  /**
+   * Verdict on the credential presented. `denied_blocked` is a hard denial that
+   * wins over everything else in this result: no action ran and none may be
+   * offered, even though the holder itself may be in perfect order.
+   */
+  credentialGate: import("@/lib/server/credentials/credential-gate").CredentialGateResult;
 }
 
 /** Result returned by validateBeforeActionAction. */

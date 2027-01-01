@@ -255,6 +255,19 @@ async function seed() {
 
   console.log(`✓ Holders: ${holdersData.length}`);
 
+  // One physical card each. `onConflictDoNothing` because, until the clean-up of
+  // migration 0024, a trigger already creates it.
+  await db
+    .insert(schema.credentials)
+    .values(
+      holdersData.map((h) => ({
+        tenantId: h.tenantId,
+        holderId: h.id,
+        identifier: h.code,
+      })),
+    )
+    .onConflictDoNothing();
+
   // ─── Field Values ─────────────────────────────────────────────────────────
 
   const [res1, res2, res3, vis1, vis2, trb1, trb2] = holdersData;

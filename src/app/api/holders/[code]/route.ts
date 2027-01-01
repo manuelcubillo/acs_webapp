@@ -2,7 +2,7 @@
  * External REST API — GET /api/holders/[code]
  *
  * Public-facing endpoint for devices (scanners, kiosks) to fetch a holder
- * by its tenant-scoped code.
+ * by what it read: `[code]` is a credential identifier, not the holder's number.
  *
  * Authentication:
  *   The tenant is identified by the `x-tenant-id` request header.
@@ -12,6 +12,7 @@
  *   200 { success: true,  data: HolderWithFields }
  *   401 { success: false, error: "Missing x-tenant-id header" }
  *   403 { success: false, error: "El titular está archivado", code: "HOLDER_ARCHIVED" }
+ *   403 { success: false, error: "Este carnet está bloqueado", code: "CREDENTIAL_BLOCKED" }
  *   404 { success: false, error: "Holder not found" }
  *
  * An archived holder is denied by STATE (403), not reported as missing (404):
@@ -20,11 +21,13 @@
  */
 
 import type { NextRequest } from "next/server";
-import { getHolderByCode } from "@/lib/dal";
+import { getHolderByCredential } from "@/lib/dal";
 import { signHolderPhotos } from "@/lib/dal/photo-urls";
 import { isArchived } from "@/lib/server/lifecycle";
+import { resolveCredentialGate } from "@/lib/server/credentials/credential-gate";
 import { LIFECYCLE_SCAN_MESSAGES } from "@/lib/validation/messages";
 import { getTenantFromHeader } from "@/lib/api/auth";
+import { CredentialBlockedError } from "@/lib/api/errors";
 import { routeHandler, apiSuccess, apiError } from "@/lib/api/response";
 
 interface RouteParams {
@@ -36,7 +39,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const tenantId = getTenantFromHeader(request);
     const { code } = await params;
 
-    const raw = await getHolderByCode(code, tenantId);
+    const { credential, holder: raw } = await getHolderByCredential(code, tenantId);
+
+    const credentialGate = resolveCredentialGate(credential.status);
+    if (credentialGate.outcome === "denied_blocked") {
+      throw new CredentialBlockedError(credentialGate.reason ?? "");
+    }
 
     // Archived holders are denied by state, not returned as normal resources.
     if (isArchived(raw.status)) {
