@@ -68,10 +68,10 @@ The shape, in one paragraph: `.env` and `.env.development` are committed and hol
 | ------------------------------ | ------------ | ------------------------------------------- |
 | next                           | 16.1.6       | Framework                                   |
 | react / react-dom              | 19.2.3       | UI                                          |
-| better-auth                    | 1.5.0        | Auth                                        |
-| drizzle-orm                    | 0.45.1       | ORM                                         |
+| better-auth                    | 1.7.32       | Auth                                        |
+| drizzle-orm                    | 0.45.4       | ORM                                         |
 | @neondatabase/serverless       | 1.0.2        | Neon HTTP driver                            |
-| zod                            | 4.3.6        | Server Action input validation              |
+| zod                            | 4.6.7        | Server Action input validation              |
 | html5-qrcode                   | 2.3.8        | Camera QR scanning                          |
 | @dnd-kit/core + /sortable + /utilities | 6.3.1 / 10.0.0 / 3.2.2 | Field reordering                    |
 | konva                          | 10.2.5       | Canvas editor (card-designs)                |

@@ -45,7 +45,12 @@ import type {
 
 const ValidationRuleSchema = z.object({
   rule: z.string(),
-  value: z.unknown(),
+  /**
+   * Optional on purpose: clearing a rule's input stores it with no `value` key
+   * (JSON drops `undefined`), and the editor sends stored rules back as they
+   * are. A bare `z.unknown()` rejects a missing key since zod 4.4+.
+   */
+  value: z.unknown().optional(),
   message: z.string().optional(),
 });
 
