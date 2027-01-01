@@ -35,6 +35,11 @@
   --color-pine-deep: #2f7552;
   --color-skin: #d9a07c;
 
+  /* Second proposal: full colours of its sections */
+  --color-aqua: #12c4f2;
+  --color-sun: #ffc400;
+  --color-flamingo: #ff4a8d;
+
   /* Scan outcomes */
   --color-granted: #1c7a48;
   --color-granted-soft: #e3f5ea;
@@ -101,6 +106,50 @@
       animation: none !important;
       transition: none !important;
     }
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * Second proposal (/propuesta-2): the same names with vivid values, so shared
+ * components such as the form and the scan screen change with it. The 3D
+ * figures repeat these colours in src/proposal2/three/palette.ts.
+ * -------------------------------------------------------------------------- */
+[data-design="2"] {
+  --color-ink: #10124a;
+  --color-ink-soft: #474a7d;
+  --color-tile: #e9edff;
+  --color-tile-line: #cdd4fb;
+  --color-field-line: #7377a8;
+  --color-water: #2c34f5;
+  --color-water-deep: #1a20b8;
+  --color-parasol: #ffc400;
+  --color-parasol-strong: #ffd84d;
+  --color-granted: #08723b;
+  --color-granted-soft: #d8fbe6;
+  --color-denied: #c00f27;
+  --color-denied-soft: #ffe3e6;
+
+  --font-sans: var(--font-onest), "Segoe UI", sans-serif;
+  --radius-lg: 1rem;
+  --radius-xl: 1.75rem;
+
+  :focus-visible {
+    outline-color: var(--color-ink);
+    box-shadow: 0 0 0 3px var(--color-white);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-gabarito), var(--font-sans);
+    font-stretch: normal;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+
+  h3 {
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 }
 

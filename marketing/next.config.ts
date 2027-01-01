@@ -12,6 +12,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // `next dev` would otherwise write an AGENTS.md; the repository has its own.
+  agentRules: false,
   // The repository root has its own lockfile; pin the root so Next does not
   // mistake the SaaS application for this project's workspace.
   turbopack: { root: path.resolve(__dirname) },

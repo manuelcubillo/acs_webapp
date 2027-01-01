@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { Footer } from "@/components/layout/Footer";
-import { Header } from "@/components/layout/Header";
 import { isReadyToPublish, SITE, SITE_URL } from "@/config/site";
 import { META } from "@/content/home";
 import "./globals.css";
@@ -36,11 +34,7 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es" className={archivo.variable} data-scroll-behavior="smooth">
-      <body className="font-sans">
-        <Header />
-        <main id="contenido">{children}</main>
-        <Footer />
-      </body>
+      <body className="font-sans">{children}</body>
     </html>
   );
 }

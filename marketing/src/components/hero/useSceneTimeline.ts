@@ -20,6 +20,8 @@ function subscribeToReducedMotion(onChange: () => void): () => void {
 export interface SceneTimeline {
   frame: SceneFrame;
   isPlaying: boolean;
+  /** True while time advances: playing, on screen and with motion allowed. */
+  isRunning: boolean;
   /** False when the visitor asked for reduced motion: there is nothing to pause. */
   canPlay: boolean;
   toggle: () => void;
@@ -27,9 +29,10 @@ export interface SceneTimeline {
 
 /**
  * Advances the hero scene. It stops while the scene is off screen, when the
- * visitor pauses it, and always under reduced motion.
+ * visitor pauses it, and always under reduced motion. `isReady` holds it on the
+ * still frame until whatever draws it has loaded.
  */
-export function useSceneTimeline(scene: RefObject<HTMLElement | null>): SceneTimeline {
+export function useSceneTimeline(scene: RefObject<HTMLElement | null>, isReady = true): SceneTimeline {
   const reducedMotion = useSyncExternalStore(
     subscribeToReducedMotion,
     () => window.matchMedia(REDUCED_MOTION).matches,
@@ -48,7 +51,7 @@ export function useSceneTimeline(scene: RefObject<HTMLElement | null>): SceneTim
     return () => observer.disconnect();
   }, [scene]);
 
-  const isRunning = isVisible && !isPaused && !reducedMotion;
+  const isRunning = isReady && isVisible && !isPaused && !reducedMotion;
 
   useEffect(() => {
     if (!isRunning) return;
@@ -62,6 +65,7 @@ export function useSceneTimeline(scene: RefObject<HTMLElement | null>): SceneTim
   return {
     frame: getFrame(reducedMotion ? STILL_POSITION : position),
     isPlaying: !isPaused,
+    isRunning,
     canPlay: !reducedMotion,
     toggle: () => setIsPaused((paused) => !paused),
   };
