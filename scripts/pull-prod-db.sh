@@ -21,7 +21,9 @@ ENV_FILE=".env.prod"
 LOCAL_PG_CONTAINER="${LOCAL_PG_CONTAINER:-acs-postgres}"
 LOCAL_PG_USER="${LOCAL_PG_USER:-acs_user}"
 LOCAL_PG_DB="${LOCAL_PG_DB:-acs_dev}"
-PG_CLIENT_IMAGE="${PG_CLIENT_IMAGE:-postgres:17-alpine}"
+# Same major version as production: a newer client emits settings the local
+# server does not know.
+PG_CLIENT_IMAGE="${PG_CLIENT_IMAGE:-postgres:15-alpine}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Error: $ENV_FILE not found." >&2
@@ -69,7 +71,10 @@ RESTORE_LOG="$(mktemp -t prod_restore.XXXXXX.log)"
 trap 'rm -f "$DUMP_FILE" "$RESTORE_LOG"' EXIT
 
 echo "Dumping production database..."
-docker run --rm "$PG_CLIENT_IMAGE" pg_dump "$DATABASE_URL_UNPOOLED" \
+# `--pull always`: the client must be at least as recent as the server within its
+# major version. A pg_dump older than 15.20 copies an internal column option
+# (pg_attver) into the dump, and older servers then reject whole tables.
+docker run --rm --pull always "$PG_CLIENT_IMAGE" pg_dump "$DATABASE_URL_UNPOOLED" \
   --no-owner --no-privileges --clean --if-exists \
   > "$DUMP_FILE"
 
@@ -77,12 +82,9 @@ echo "Restoring into local '$LOCAL_PG_DB'..."
 docker exec -i "$LOCAL_PG_CONTAINER" psql -U "$LOCAL_PG_USER" -d "$LOCAL_PG_DB" \
   < "$DUMP_FILE" > "$RESTORE_LOG" 2>&1 || true
 
-# "transaction_timeout" errors are benign: they come from dumping with a
-# newer pg_dump client (PG17) against Neon's PG15 server, which emits a
-# SET the local PG15 target doesn't recognize. Anything else is a real problem.
-if grep -i "ERROR" "$RESTORE_LOG" | grep -vi "transaction_timeout" | grep -q .; then
-  echo "Restore finished with unexpected errors:" >&2
-  grep -i "ERROR" "$RESTORE_LOG" | grep -vi "transaction_timeout" >&2
+if grep -i "ERROR" "$RESTORE_LOG" | grep -q .; then
+  echo "Restore finished with errors:" >&2
+  grep -i "ERROR" "$RESTORE_LOG" >&2
   exit 1
 fi
 
