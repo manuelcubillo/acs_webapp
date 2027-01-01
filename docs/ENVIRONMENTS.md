@@ -252,6 +252,96 @@ carga `.env.development` en `next dev` — nunca en un build de producción.
 
 ---
 
+## Copias de seguridad y restauración
+
+Estado comprobado el 2027-01-01. Si cambia el plan de Neon o la configuración
+del bucket, actualiza esta tabla.
+
+| Qué | Protección actual | Hasta dónde se puede volver |
+|---|---|---|
+| Base de datos (Neon, plan gratuito) | Historial continuo | **24 horas** |
+| Snapshots de Neon | 1 manual, con datos del 2026-09-16. **Sin copias programadas** | Esa fecha |
+| Volcado `pg_dump` | Manual, en el Mac de Manu. Último: 2027-01-01 | Fecha del volcado |
+| Fotos (S3) | **Sin confirmar**: las claves de la app no pueden leer si hay versionado. Copia manual del 2027-01-01 | Fecha de la copia |
+
+Un error que se descubra pasadas 24 horas solo se recupera desde el snapshot o
+desde el último volcado manual. La ventana de 24 horas es la que devolvió la API
+de Neon; su [documentación](https://neon.com/docs/introduction/plans) anuncia
+6 horas para el plan gratuito, así que hay que volver a comprobarla antes de
+confiar en ella.
+
+### Restaurar la base de datos a un momento de las últimas 24 horas
+
+**1. Elige el momento** en UTC (`AAAA-MM-DDTHH:MM:SSZ`), justo antes del error.
+
+**2. Recupéralo en una rama aparte.** Producción no se toca. `--parent` con una
+fecha parte de la rama por defecto, que es producción y se llama `main`.
+
+```bash
+npx neonctl@latest projects list          # anota el id del proyecto
+npx neonctl@latest branches create --project-id <PROYECTO> \
+  --name recuperacion --parent <FECHA_UTC> \
+  --expires-at <FECHA_UTC_DE_CADUCIDAD> --no-secrets
+```
+
+**3. Comprueba los datos** en esa rama: recuentos de `tenants`, `cards` y
+`user`, y los registros afectados. Neon puede situar la rama unos segundos antes
+de la hora pedida (20 en el ensayo).
+
+**4. Recupera lo necesario.**
+
+- **Solo faltan algunos registros:** cópialos de la rama a producción. Es lo
+  preferible, porque conserva todo lo registrado después del error.
+- **Hay que volver atrás entero** ⚠️: el comando siguiente sustituye producción
+  **al instante y sin pedir confirmación**. Los escaneos, carnets y cambios
+  posteriores a la fecha dejan de estar en producción. `--preserve-under-name`
+  guarda el estado anterior en otra rama; no lo omitas nunca.
+
+  ```bash
+  npx neonctl@latest branches restore main ^self@<FECHA_UTC> \
+    --project-id <PROYECTO> --preserve-under-name main_antes_de_restaurar
+  ```
+
+  La cadena de conexión no cambia, así que no hay que tocar Vercel. Si la
+  aplicación desplegada espera un esquema más nuevo que el restaurado, aplica
+  después las migraciones que falten.
+
+**5. Borra la rama de recuperación** cuando termines:
+`npx neonctl@latest branches delete recuperacion --project-id <PROYECTO>`.
+
+### Restaurar desde un volcado
+
+La carpeta del backup tiene `acs.dump`, `photos/`, `SHA256SUMS` y un `README.md`.
+Comprueba primero las sumas y restaura siempre en una base nueva:
+
+```bash
+docker run -d --name acs-restore --network none \
+  -e POSTGRES_PASSWORD=<DESECHABLE> postgres:15-alpine
+docker exec acs-restore createdb -U postgres acs_check
+docker exec -i acs-restore pg_restore -U postgres -d acs_check \
+  --no-owner --no-acl --exit-on-error < acs.dump
+docker rm -fv acs-restore                 # al terminar
+```
+
+El volcado contiene datos personales: guárdalo cifrado y nunca en git.
+
+### Fotos
+
+Restaurar la base de datos **no** recupera fotos: Neon guarda sus claves, no los
+ficheros. Una foto borrada de S3 solo vuelve desde `photos/`, o desde una versión
+anterior si el bucket tiene el versionado activado.
+
+### Último ensayo
+
+| Fecha | Prueba | Resultado |
+|---|---|---|
+| 2027-01-01 | Producción de las 02:45 UTC recuperada en una rama de Neon | 3,2 s hasta la primera consulta. 22 de 22 tablas con el mismo contenido que el volcado (53.789 filas, 2.753 carnets) |
+
+El paso `branches restore` sobre producción **no se ha ensayado**. Repite la
+prueba en una rama cada tres meses y al cambiar de plan, y anótala aquí.
+
+---
+
 ## Crear la rama de Neon
 
 Una rama de Neon es un clon copy-on-write de producción: mismos datos, coste
@@ -265,7 +355,7 @@ npx neonctl@latest connection-string test --pooled
 ```
 
 O desde https://console.neon.tech → Branches → *Create branch* → nombre `test`,
-padre `production`, *Current point in time*.
+padre `main` (producción), *Current point in time*.
 
 Pega la cadena **pooled** en `DATABASE_URL` dentro de `.env.neon-branch` y ya
 funciona `pnpm dev:branch`. Pega también la **directa** (el host sin `-pooler`)
