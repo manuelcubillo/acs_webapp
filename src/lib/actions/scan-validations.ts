@@ -70,8 +70,8 @@ export async function getScanValidationsByCardTypeAction(
   cardTypeId: string,
 ): Promise<ActionResult<ScanValidationWithField[]>> {
   return actionHandler(async () => {
-    await requireOperator();
-    return getScanValidationsByCardType(cardTypeId);
+    const { tenantId } = await requireOperator();
+    return getScanValidationsByCardType(cardTypeId, tenantId);
   });
 }
 
@@ -86,9 +86,9 @@ export async function createScanValidationAction(
   input: unknown,
 ): Promise<ActionResult<ScanValidationWithField>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const data = CreateScanValidationSchema.parse(input);
-    return createScanValidation(cardTypeId, {
+    return createScanValidation(cardTypeId, tenantId, {
       fieldDefinitionId: data.fieldDefinitionId,
       rule: data.rule,
       value: data.value,
@@ -108,9 +108,9 @@ export async function updateScanValidationAction(
   input: unknown,
 ): Promise<ActionResult<ScanValidationWithField>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const data = UpdateScanValidationSchema.parse(input);
-    return updateScanValidation(id, data);
+    return updateScanValidation(id, tenantId, data);
   });
 }
 
@@ -122,8 +122,8 @@ export async function deactivateScanValidationAction(
   id: string,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
-    await requireMaster();
-    await deactivateScanValidation(id);
+    const { tenantId } = await requireMaster();
+    await deactivateScanValidation(id, tenantId);
   });
 }
 
@@ -136,8 +136,8 @@ export async function reorderScanValidationsAction(
   input: unknown,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
-    await requireMaster();
+    const { tenantId } = await requireMaster();
     const { orderedIds } = ReorderScanValidationsSchema.parse(input);
-    await reorderScanValidations(cardTypeId, orderedIds);
+    await reorderScanValidations(cardTypeId, tenantId, orderedIds);
   });
 }

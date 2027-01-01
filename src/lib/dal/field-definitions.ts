@@ -14,6 +14,7 @@ import {
   ValidationError,
   ForbiddenOperationError,
 } from "./errors";
+import { cardTypeInTenant } from "./tenant-scope";
 import type {
   FieldDefinition,
   CreateFieldDefinitionInput,
@@ -27,15 +28,27 @@ import type {
  * values exist.
  *
  * @param fieldDefinitionId - The field definition UUID.
+ * @param tenantId          - Tenant UUID from the authenticated session.
  * @returns true if at least one field_values row references this definition.
+ *   Another tenant's definition counts as having none.
  */
 export async function hasExistingValues(
   fieldDefinitionId: string,
+  tenantId: string,
 ): Promise<boolean> {
   const [result] = await db
     .select({ total: count() })
     .from(fieldValues)
-    .where(eq(fieldValues.fieldDefinitionId, fieldDefinitionId))
+    .innerJoin(
+      fieldDefinitions,
+      eq(fieldDefinitions.id, fieldValues.fieldDefinitionId),
+    )
+    .where(
+      and(
+        eq(fieldValues.fieldDefinitionId, fieldDefinitionId),
+        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+      ),
+    )
     .limit(1);
 
   return (result?.total ?? 0) > 0;
@@ -45,10 +58,13 @@ export async function hasExistingValues(
  * Get all active field definitions for a card type, ordered by position.
  *
  * @param cardTypeId - The card type UUID.
- * @returns Array of active field definitions sorted by position ascending.
+ * @param tenantId   - Tenant UUID from the authenticated session.
+ * @returns Array of active field definitions sorted by position ascending;
+ *   empty when the card type belongs to another tenant.
  */
 export async function getFieldDefinitionsByCardType(
   cardTypeId: string,
+  tenantId: string,
 ): Promise<FieldDefinition[]> {
   return db
     .select()
@@ -57,6 +73,7 @@ export async function getFieldDefinitionsByCardType(
       and(
         eq(fieldDefinitions.cardTypeId, cardTypeId),
         eq(fieldDefinitions.isActive, true),
+        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
       ),
     )
     .orderBy(asc(fieldDefinitions.position));
@@ -79,8 +96,17 @@ export async function addFieldDefinition(
   let { position } = data;
 
   if (position === undefined) {
-    // Auto-calculate as max(position) + 1 among active fields.
-    const existing = await getFieldDefinitionsByCardType(cardTypeId);
+    // Auto-calculate as max(position) + 1 among active fields. Read directly:
+    // this function has no tenantId, and its callers vouch for `cardTypeId`.
+    const existing = await db
+      .select({ position: fieldDefinitions.position })
+      .from(fieldDefinitions)
+      .where(
+        and(
+          eq(fieldDefinitions.cardTypeId, cardTypeId),
+          eq(fieldDefinitions.isActive, true),
+        ),
+      );
     position =
       existing.length > 0
         ? Math.max(...existing.map((fd) => fd.position)) + 1
@@ -111,30 +137,48 @@ export async function addFieldDefinition(
  * definition already has stored field values, the operation is rejected
  * with a {@link ForbiddenOperationError}.
  *
- * @param id   - The field definition UUID.
- * @param data - Partial update payload.
+ * System rows (`is_system`) are refused: only server-side feature code
+ * provisions and retires them (constraint #27), and it does not come here.
+ *
+ * @param id       - The field definition UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ * @param data     - Partial update payload.
  * @returns The updated field definition row.
- * @throws {NotFoundError} If the definition doesn't exist.
- * @throws {ForbiddenOperationError} If attempting to change fieldType with existing values.
+ * @throws {NotFoundError} If the definition doesn't exist within the tenant.
+ * @throws {ForbiddenOperationError} If the definition is a system row, or if
+ *   attempting to change fieldType with existing values.
  */
 export async function updateFieldDefinition(
   id: string,
+  tenantId: string,
   data: UpdateFieldDefinitionInput,
 ): Promise<FieldDefinition> {
+  const inTenant = and(
+    eq(fieldDefinitions.id, id),
+    cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+  );
+
   // Fetch current state.
   const [current] = await db
     .select()
     .from(fieldDefinitions)
-    .where(eq(fieldDefinitions.id, id))
+    .where(inTenant)
     .limit(1);
 
   if (!current) {
     throw new NotFoundError("FieldDefinition", id);
   }
 
+  if (current.isSystem) {
+    throw new ForbiddenOperationError(
+      `Field definition "${current.name}" (${id}) is a system field and ` +
+        `cannot be edited.`,
+    );
+  }
+
   // Enforce type immutability when values exist.
   if (data.fieldType && data.fieldType !== current.fieldType) {
-    const hasValues = await hasExistingValues(id);
+    const hasValues = await hasExistingValues(id, tenantId);
     if (hasValues) {
       throw new ForbiddenOperationError(
         `Cannot change field_type of definition "${current.name}" (${id}) ` +
@@ -159,7 +203,7 @@ export async function updateFieldDefinition(
   const [updated] = await db
     .update(fieldDefinitions)
     .set(set)
-    .where(eq(fieldDefinitions.id, id))
+    .where(inTenant)
     .returning();
 
   return updated;
@@ -168,14 +212,17 @@ export async function updateFieldDefinition(
 /**
  * Soft-delete a field definition by setting `is_active = false`.
  *
- * @param id - The field definition UUID.
+ * @param id       - The field definition UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
  * @returns The deactivated field definition row.
- * @throws {NotFoundError} If the definition doesn't exist.
+ * @throws {NotFoundError} If the definition doesn't exist within the tenant.
+ * @throws {ForbiddenOperationError} If the definition is a system row.
  */
 export async function deactivateFieldDefinition(
   id: string,
+  tenantId: string,
 ): Promise<FieldDefinition> {
-  return updateFieldDefinition(id, { isActive: false });
+  return updateFieldDefinition(id, tenantId, { isActive: false });
 }
 
 /**

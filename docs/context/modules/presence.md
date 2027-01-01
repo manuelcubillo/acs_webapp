@@ -1,6 +1,6 @@
 # Module: presence
 
-**Last updated**: 2026-09-08 · **Last feature**: occupant photos carry a card-level `?v=` token, so a toggle never busts their cache
+**Last feature**: occupant photos carry a card-level `?v=` token, so a toggle never busts their cache
 
 ## Responsibility
 
@@ -208,16 +208,6 @@ bounded by the domain, so there is no server-side pagination.
   `executeAction`'s log shape by hand. ADR `2026-08-27-presence-bulk-close.md`.
 - Feeds: `dashboard` (a toggle appears in the activity feed like any action), `history` (same rows, same filters).
 - Provisioned by: `card-types` (the wizard checkbox → `setPresenceControlAction`).
-
-## Open TODOs
-
-- [ ] Presence drifts when a passage happens without a scan (tailgating, doors held open). The mitigation is the scheduled auto-close in the follow-up task, not something this phase solves.
-- [ ] A bulk close emits one **ungrouped** feed entry per occupant. With
-      `feedRawBudget(n) = min(n*3, 100)` and the display limit counting groups, a close
-      of 30 clears everything else off the dashboard feed. Correlating them under a
-      `bulkCloseId` (the mechanism `metadata.scanLogId` already uses) is the fix if it
-      becomes a problem; deliberately not built.
-- [ ] `getPresenceOccupants` orders by `inside_since` ascending (longest inside first) and the page renders that order within each card-type group. No control exposes a different sort; add one only if operators ask.
 
 ## Recent changes
 

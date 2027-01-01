@@ -1,0 +1,115 @@
+WARN C2 docs/context/modules/actions.md:19 DashboardView not found in src/components/dashboard/ActiveCardZone.tsx
+WARN C2 docs/context/modules/actions.md:19 is_operator_visible not found in src/components/dashboard/ActiveCardZone.tsx
+WARN C2 docs/context/modules/actions.md:20 action_type not found in src/lib/action-strategies/compute-new-value.ts
+WARN C2 docs/context/modules/auth-tenants.md:13 getCurrentTenant not found in src/lib/api/auth.ts
+WARN C2 docs/context/modules/card-designs.md:21 nextDynamic not found in src/app/(dashboard)/card-designs/[id]/edit/page.tsx
+WARN C2 docs/context/modules/card-designs.md:33 getAbsolutePosition not found in src/components/card-designs/editor/TextEditOverlay.tsx
+WARN C2 docs/context/modules/card-designs.md:36 buildMockPreviewData not found in src/components/card-designs/CardDesignPreviewModal.tsx
+WARN C2 docs/context/modules/cards.md:14 sessionStorage not found in src/lib/cards/scroll-restore.ts
+WARN C2 docs/context/modules/cards.md:25 excludeSystemFields not found in src/components/cards/CardForm.tsx
+WARN C2 docs/context/modules/cards.md:34 useCardColumns not found in src/components/cards/CardTableView.tsx
+WARN C2 docs/context/modules/cards.md:34 CardColumnSelector not found in src/components/cards/CardTableView.tsx
+WARN C2 docs/context/modules/cards.md:37 value_json not found in src/components/shared/FieldFilterBuilder.tsx
+WARN C2 docs/context/modules/cards.md:37 value_text not found in src/components/shared/FieldFilterBuilder.tsx
+WARN C2 docs/context/modules/cards.md:39 useCardColumns not found in src/components/cards/CardColumnSelector.tsx
+WARN C2 docs/context/modules/dashboard.md:22 getTenantById not found in src/app/(dashboard)/dashboard/page.tsx
+WARN C2 docs/context/modules/dashboard.md:23 getActivityFeed not found in src/app/(dashboard)/dashboard/actions.ts
+WARN C2 docs/context/modules/dashboard.md:26 DashboardView not found in src/components/dashboard/DashboardSearchBar.tsx
+WARN C2 docs/context/modules/dashboard.md:29 ActiveCardZone not found in src/components/shared/PhotoRenderer.tsx
+WARN C2 docs/context/modules/dashboard.md:29 DynamicFieldRenderer not found in src/components/shared/PhotoRenderer.tsx
+WARN C2 docs/context/modules/dashboard.md:31 getFeedSummaryFieldConfig not found in src/components/dashboard/ActivityFeedEntryRow.tsx
+WARN C2 docs/context/modules/fields.md:13 getCommonFieldDefinitions not found in src/lib/dal/field-definitions.ts
+WARN C2 docs/context/modules/fields.md:27 PhotoRenderer not found in src/components/cards/renderers
+WARN C2 docs/context/modules/fields.md:27 fieldDefinitionId not found in src/components/cards/renderers
+WARN C2 docs/context/modules/history.md:16 HistoryTableRow not found in src/lib/cards/return-origin.ts
+WARN C2 docs/context/modules/infrastructure.md:40 PhotoRenderer not found in src/lib/storage/photo-routes.ts
+WARN C2 docs/context/modules/infrastructure.md:44 CRON_SECRET not found in vercel.json
+WARN C2 docs/context/modules/scanning.md:15 useExternalScanner not found in src/components/dashboard/DashboardView.tsx
+WARN C2 docs/context/modules/scanning.md:16 DashboardView not found in src/components/dashboard/DashboardSearchBar.tsx
+WARN C2 docs/context/modules/scanning.md:22 scan_mode not found in src/app/(dashboard)/cards/scan/page.tsx
+WARN C2 docs/context/modules/scanning.md:30 DashboardView not found in src/hooks/useExternalScanner.ts
+WARN C2 docs/context/modules/scanning.md:30 ScanClient not found in src/hooks/useExternalScanner.ts
+WARN C2 docs/context/modules/validations.md:18 ScanValidationResult not found in src/lib/validation/types.ts
+WARN C2 docs/context/modules/validations.md:29 validateScan not found in src/lib/dal/scan-validations.ts
+FAIL C5 docs/context/INDEX.md:14 routes to an ADR
+FAIL C5 docs/context/INDEX.md:20 routes to an ADR
+FAIL C5 docs/context/INDEX.md:21 routes to an ADR
+FAIL C5 docs/context/INDEX.md:22 routes to an ADR
+FAIL C5 docs/context/INDEX.md:23 routes to an ADR
+FAIL C5 docs/context/INDEX.md:24 routes to an ADR
+FAIL C5 docs/context/INDEX.md:25 routes to an ADR
+FAIL C5 docs/context/INDEX.md:27 routes to an ADR
+FAIL C5 docs/context/INDEX.md:30 routes to an ADR
+FAIL C5 docs/context/INDEX.md:31 routes to an ADR
+FAIL C5 docs/context/INDEX.md:33 routes to an ADR
+FAIL C5 docs/context/INDEX.md:34 routes to an ADR
+FAIL C5 docs/context/INDEX.md:35 routes to an ADR
+FAIL C5 docs/context/INDEX.md:39 routes to an ADR
+FAIL C5 docs/context/INDEX.md:41 routes to an ADR
+FAIL C5 docs/context/INDEX.md:42 routes to an ADR
+FAIL C7 docs/context/modules/actions.md:152 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/actions.md:154 open item in a module (belongs in OPEN.md): - [ ] Atomicity — revisit when/if a transaction-capable driver replaces Neon HTTP, or add a compensating-write strategy.
+FAIL C7 docs/context/modules/actions.md:155 open item in a module (belongs in OPEN.md): - [ ] **R3 — insufficient-balance validation for the invitation tenant.** Scan-time `warning` + a real block at `GUEST_ENTRY` riding `allow_override_on_error`, `GUEST_EXIT` never gated. Must gate purchase-mode (R4) cards too — neither model has a floor. Not implementable inside the strategy: the seam sits below where scan results are assembled, and `ActionStrategyContext` carries neither `operatorOverride` nor `allowOverrideOnError`. The gate belongs inside `executeAction`, not per-caller (the external route bypasses caller-level gates). Must **not** use `scan_validations` — that model is a conjunction, the real condition is a sum. See ADR `2026-08-27-invitation-accounting.md`.
+FAIL C7 docs/context/modules/actions.md:156 open item in a module (belongs in OPEN.md): - [ ] **Invitation audit trail is incomplete** — `half_spent` / `half_refunded` / `none` log `before_value === after_value`; the real mutation is an unlogged `setFieldValue`. See the same TODO in `history` / `dashboard`.
+FAIL C7 docs/context/modules/actions.md:157 open item in a module (belongs in OPEN.md): - [ ] **Possible unlogged writes on the invitation tenant** — the pre-2026-08-27 stub was live code (a name-matched `accesos` branch with a floating `.then()`), not the safe no-op ADR `2026-07-09` claimed.
+FAIL C7 docs/context/modules/actions.md:159 open item in a module (belongs in OPEN.md): ## Future considerations
+FAIL C7 docs/context/modules/auth-tenants.md:162 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/auth-tenants.md:164 open item in a module (belongs in OPEN.md): - [ ] `TODO: API_AUTH` (`src/lib/api/auth.ts` ~line 170) — `getTenantFromHeader` uses raw `x-tenant-id` with no authentication. Replace with API key lookup where each key carries a pre-configured role.
+FAIL C7 docs/context/modules/auth-tenants.md:166 open item in a module (belongs in OPEN.md): ## Future considerations
+FAIL C7 docs/context/modules/card-designs.md:173 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/card-designs.md:175 open item in a module (belongs in OPEN.md): - [ ] `TODO: pkpass` — Apple Wallet `.pkpass` generation (see ADR `2026-04-26-card-design-konva.md` deferred section).
+FAIL C7 docs/context/modules/card-types.md:85 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/card-types.md:87 open item in a module (belongs in OPEN.md): - [ ] None specific to this module as of last extraction. Inspect source for newer `TODO:` tags.
+FAIL C7 docs/context/modules/cards.md:305 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/cards.md:307 open item in a module (belongs in OPEN.md): - [ ] None specific (no tagged `TODO:` comments in source as of sync date).
+FAIL C7 docs/context/modules/dashboard.md:160 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/dashboard.md:162 open item in a module (belongs in OPEN.md): - [ ] **Invitation tenant: entries/exits can render as no-ops.** For `scan_strategy = 'invitation'`, `GUEST_ENTRY` paid with a half-credit and `GUEST_EXIT` (refunding or not) log `before_value === after_value` on `invitations`; the real `HALF_INVITATION` change goes through the unlogged `setFieldValue`. Only `metadata.invitationSettlement` records what happened, and no surface reads it. Fix belongs here, not in the strategy. ADRs `2026-08-27-invitation-accounting.md`, `2026-08-30-invitation-duration-refund.md` (the 2026-08-30 rule change removed `invitationSlot`; it neither helps nor worsens this gap).
+FAIL C7 docs/context/modules/fields.md:156 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/fields.md:158 open item in a module (belongs in OPEN.md): - [ ] None (no tagged `TODO:` comments in source for fields as of sync date).
+FAIL C7 docs/context/modules/fields.md:160 open item in a module (belongs in OPEN.md): ## Future considerations
+FAIL C7 docs/context/modules/history.md:158 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/history.md:160 open item in a module (belongs in OPEN.md): - [ ] **Invitation tenant: entries/exits can render as no-ops.** For `scan_strategy = 'invitation'`, `GUEST_ENTRY` paid with a half-credit and `GUEST_EXIT` (refunding or not) log `before_value === after_value` on `invitations`; the real `HALF_INVITATION` change goes through the unlogged `setFieldValue`. Only `metadata.invitationSettlement` records what happened, and no surface reads it. Fix belongs here, not in the strategy. ADRs `2026-08-27-invitation-accounting.md`, `2026-08-30-invitation-duration-refund.md` (the 2026-08-30 rule change removed `invitationSlot`; it neither helps nor worsens this gap).
+FAIL C7 docs/context/modules/infrastructure.md:252 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/infrastructure.md:254 open item in a module (belongs in OPEN.md): - [ ] `CRON_SECRET` is absent from the Vercel project → the daily purge has never run in production. Adding it makes the first run physically delete every archived record past its tenant retention.
+FAIL C7 docs/context/modules/infrastructure.md:255 open item in a module (belongs in OPEN.md): - [ ] Production's `__drizzle_migrations` is still empty. Run `pnpm db:journal:sync:prod` before the next `db:migrate:prod`.
+FAIL C7 docs/context/modules/infrastructure.md:256 open item in a module (belongs in OPEN.md): - [ ] Migration `0022_card_snapshots.sql` is applied locally (dev + test) but **not to Neon**. It is additive and needs no backfill; it must go out with the code, since `createCard` / `updateCard` / `executeAction` / `logScanEntry` all write the new columns.
+FAIL C7 docs/context/modules/infrastructure.md:257 open item in a module (belongs in OPEN.md): - [ ] `S3_BUCKET` is blank in `.env.prod` (Vercel marks it Sensitive and will not read it back), so `pnpm dev:prod` shows no photos until it is filled in from the Cloudflare panel.
+FAIL C7 docs/context/modules/infrastructure.md:258 open item in a module (belongs in OPEN.md): - [ ] `TODO: API_AUTH` — external API authentication (`src/lib/api/auth.ts`).
+FAIL C7 docs/context/modules/infrastructure.md:259 open item in a module (belongs in OPEN.md): - [ ] Atomicity for `executeAction` (documented in `modules/actions.md`).
+FAIL C7 docs/context/modules/infrastructure.md:260 open item in a module (belongs in OPEN.md): - [ ] RSC payload carries a serialized node-postgres `Result` (`command`/`rowCount`/`_parsers`/`RowCtor`, rows included), which leaks a photo object key that `stripCardListPhotoKeys` cannot reach — it redacts mapped card data, not driver objects. Observed on `/cards` in dev on 2026-08-02, with the Next dev overlay active; **not verified against a production build**, so whether it is dev-only instrumentation is still open. Predates the 2026-08-02 photo work.
+FAIL C7 docs/context/modules/infrastructure.md:262 open item in a module (belongs in OPEN.md): ## Future considerations
+FAIL C7 docs/context/modules/presence.md:212 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/presence.md:214 open item in a module (belongs in OPEN.md): - [ ] Presence drifts when a passage happens without a scan (tailgating, doors held open). The mitigation is the scheduled auto-close in the follow-up task, not something this phase solves.
+FAIL C7 docs/context/modules/presence.md:215 open item in a module (belongs in OPEN.md): - [ ] A bulk close emits one **ungrouped** feed entry per occupant. With
+FAIL C7 docs/context/modules/presence.md:220 open item in a module (belongs in OPEN.md): - [ ] `getPresenceOccupants` orders by `inside_since` ascending (longest inside first) and the page renders that order within each card-type group. No control exposes a different sort; add one only if operators ask.
+FAIL C7 docs/context/modules/scanning.md:125 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/scanning.md:127 open item in a module (belongs in OPEN.md): - [ ] None specific (no tagged `TODO:` comments in source as of sync date).
+FAIL C7 docs/context/modules/validations.md:132 open item in a module (belongs in OPEN.md): ## Open TODOs
+FAIL C7 docs/context/modules/validations.md:134 open item in a module (belongs in OPEN.md): - [ ] None specific as of last extraction.
+WARN C10 docs/context/modules/infrastructure.md:270 runtime value (belongs in docs/ENVIRONMENTS.md): STORAGE_DRIVER=s3, eu-south-2
+WARN C12 docs/context/modules/actions.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/auth-tenants.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/card-designs.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/card-types.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/cards.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/dashboard.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/fields.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/history.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/infrastructure.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/presence.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/scanning.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/modules/validations.md:3 **Last updated** header: the date comes from git (--since)
+WARN C12 docs/context/foundation/00-overview.md no **Last verified** stamp in the first 5 lines
+WARN C12 docs/context/foundation/01-architecture.md no **Last verified** stamp in the first 5 lines
+WARN C12 docs/context/foundation/02-conventions.md no **Last verified** stamp in the first 5 lines
+WARN C12 docs/context/foundation/03-glossary.md no **Last verified** stamp in the first 5 lines
+WARN C12 docs/context/foundation/04-constraints.md no **Last verified** stamp in the first 5 lines
+WARN C13 CLAUDE.md:31 path not found: src/middleware.ts
+WARN C13 CLAUDE.md:67 path not found: src/middleware.ts
+WARN C13 docs/context/foundation/01-architecture.md:117 path not found: src/middleware.ts
+WARN C13 docs/context/foundation/02-conventions.md:131 path not found: src/middleware.ts
+WARN C13 docs/context/modules/infrastructure.md:71 path not found: src/middleware.ts
+WARN C13 docs/context/modules/infrastructure.md:270 path not found: scripts/push-photos-to-r2.sh
+WARN C13 docs/context/modules/infrastructure.md:272 path not found: scripts/pull-neon-db.sh
+docs-check: 55 fail, 58 warn
+exit=1

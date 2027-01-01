@@ -1,7 +1,7 @@
 ## ADR: Tenant bootstrap is best-effort sequential, not transactional
 
 **Date**: 2026-04-25
-**Status**: accepted
+**Status**: accepted (the `auth.api.updateUser` step is superseded by `2026-09-22-tenant-claim-is-server-only.md`; the sequencing and the compensating delete stand)
 **Modules affected**: auth-tenants, infrastructure
 
 ## Context

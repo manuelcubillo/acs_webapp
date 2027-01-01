@@ -21,7 +21,7 @@
  * leaves whitespace.
  */
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 import DefaultValueInput, { hasDefaultValue } from "./DefaultValueInput";
 import FieldTypeSelector from "./FieldTypeSelector";
@@ -99,23 +99,6 @@ export default function FieldEditor({ draft, onSave, onClose }: FieldEditorProps
         }
       : EMPTY_DRAFT,
   );
-
-  // Reset when draft changes
-  useEffect(() => {
-    setForm(
-      draft
-        ? {
-            id: draft.id,
-            name: draft.name,
-            label: draft.label,
-            fieldType: draft.fieldType,
-            isRequired: draft.isRequired,
-            defaultValue: draft.defaultValue,
-            validationRules: draft.validationRules,
-          }
-        : EMPTY_DRAFT,
-    );
-  }, [draft]);
 
   const rules: ValidationRule[] = form.validationRules?.rules ?? [];
 

@@ -1,0 +1,5 @@
+# Runtime values (bucket names, hosts) that may appear only in docs/ENVIRONMENTS.md.
+# One fixed string per line. W-35 appends the production values.
+acs-img
+aws-s3-acs-473090859996-eu-south-2-an
+ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech

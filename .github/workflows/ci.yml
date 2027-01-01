@@ -1,0 +1,131 @@
+# Continuous integration.
+#
+# Runs on every pull request and on every push to `main` (a merge deploys to
+# production through Vercel). It never reaches a remote database and needs no
+# repository secret: integration tests get a throwaway Postgres that dies with
+# the job.
+#
+# `main` is protected by ONE required check, "CI gate". To add a check, add a
+# step or a job and list new jobs in the gate's `needs`; the protection rule
+# does not change.
+#
+# Third-party actions are pinned to a commit SHA: a tag can be moved.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request makes the running check obsolete. Runs
+# on `main` always finish, so every deployed commit has a result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Everything that only reads the source tree. Each step runs even if an
+  # earlier one failed, so a single run reports every problem.
+  static:
+    name: Types, lint and checkers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Reads the pnpm version from `packageManager` in package.json.
+      - &setup-pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Keep in step with `engines.node` in package.json and with Vercel.
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - &install
+        name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+      # `--strict` turns the checker's warnings into a failure. Functions that
+      # are safe by caller are listed in scripts/dal-tenant-check.allow.
+      - name: Tenant isolation (DAL)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm dal:check --strict
+      - name: Context documentation
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm docs:check
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - name: Unit tests
+        run: pnpm test:unit
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same major version as production and docker-compose.yml.
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: acs_user
+          POSTGRES_PASSWORD: acs_password
+          POSTGRES_DB: acs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U acs_user -d acs_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # Throwaway service container above. src/test/setup-integration.ts refuses
+      # to run when this is missing, remote, or the development database.
+      TEST_DATABASE_URL: postgresql://acs_user:acs_password@localhost:5432/acs_test
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      # Replays every migration from zero, so a broken one fails here.
+      - name: Apply migrations
+        run: pnpm db:migrate:test
+      - name: Integration tests
+        run: pnpm test:integration
+
+  # The only check `main` requires. `always()` is essential: without it a failed
+  # job would leave the gate skipped, and GitHub counts skipped as passing.
+  gate:
+    name: CI gate
+    if: ${{ always() }}
+    needs: [static, unit, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJson(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null

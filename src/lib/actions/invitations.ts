@@ -237,19 +237,16 @@ export async function acceptInvitationAction(
       );
     }
 
-    // Create the user via Better Auth.
-    // tenantId is set to null here and updated after addMember succeeds.
-    // The cast is necessary because Better Auth's generated types treat
-    // additionalFields as required even when nullable + defaultValue is set.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const signUpBody = {
-      name: data.name,
-      email: invitation.email,
-      username: data.username,
-      password: data.password,
-      tenantId: null,
-    } as any;
-    const signUpResult = await auth.api.signUpEmail({ body: signUpBody });
+    // Create the user via Better Auth. tenantId is server-only (`input: false`),
+    // so it starts at its null default and is written after addMember succeeds.
+    const signUpResult = await auth.api.signUpEmail({
+      body: {
+        name: data.name,
+        email: invitation.email,
+        username: data.username,
+        password: data.password,
+      },
+    });
 
     if (!signUpResult?.user) {
       throw new ValidationError(

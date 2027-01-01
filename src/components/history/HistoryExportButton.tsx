@@ -42,7 +42,7 @@ export default function HistoryExportButton({ filters }: HistoryExportButtonProp
         return;
       }
 
-      const { csv, totalExported, capped } = result.data;
+      const { csv, capped } = result.data;
 
       // Create a Blob and trigger download
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });

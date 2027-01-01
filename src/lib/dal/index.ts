@@ -26,3 +26,4 @@ export * from "./action-history";
 export * from "./common-fields";
 export * from "./presence";
 export * from "./card-designs";
+export * from "./tenant-scope";

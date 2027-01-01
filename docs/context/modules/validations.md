@@ -1,6 +1,6 @@
 # Module: validations
 
-**Last updated**: 2026-09-08 · **Last feature**: multi-select implemented; the configurator trimmed and translated
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: multi-select implemented; the configurator trimmed and translated
 
 ## Responsibility
 
@@ -15,18 +15,20 @@ Critical invariant: scan validations **inform**, never **block** actions.
 
 ## Key files
 
-- `src/lib/validation/types.ts` — Rule definitions, result types, `ScanValidationResult`.
+- `src/lib/validation/types.ts` — Form-engine types: `ValidationRule`, `RuleDefinition`, `ValidationResult`, `ValidatorFn`.
 - `src/lib/validation/scan-rules.ts` — Catalogue of the SCAN validation rules: identifier → label, field type, `value` shape. Single source for the wizard step, the read-only summaries and the DAL guard.
 - `src/lib/validation/rules.ts` — Enum + metadata for all supported FORM validation rules. Also owns the select accessors (`SELECT_OPTIONS_RULE` / `getSelectOptions`, `ALLOW_MULTIPLE_RULE` / `getAllowMultiple`), the configuration/validation split (`FIELD_CONFIGURATION_RULES`, `getValidationRulesForFieldType`, `countValidationRules`) and the pure rule-array helpers the configurator UIs share (`upsertRule` / `removeRule`).
 - `src/lib/validation/validators.ts` — Per-field-type validator functions.
 - `src/lib/validation/engine.ts` — Form validation orchestration.
-- `src/lib/validation/scan-validator.ts` — Scan-time evaluation.
+- `src/lib/validation/scan-validator.ts` — Scan-time evaluation: `validateScan`, `ScanValidationResult`, `ScanValidationCheck`, `hasErrorLevelFailures`.
 - `src/lib/validation/messages.ts` — Message templates (i18n-ready).
 - `src/lib/validation/index.ts` — Barrel export.
 - `src/lib/validation/__tests__/multi-select.test.ts` — The whole multi-select path: storage shape, arity, snapshot freezing + diff. Nothing there is covered by a type, and every original failure mode was silent.
 - `src/lib/validation/__tests__/field-configuration-rules.test.ts` — Pins both halves of the configuration/validation split: every configuration rule stays declared in `RULES_BY_FIELD_TYPE` and registered in `VALIDATOR_REGISTRY` (so it is still enforced), and none of them ever reaches the configurator.
 - `src/lib/validation/__tests__/scan-validator.test.ts` — Pins the empty-value contract (skip on optional, fail on required, `false`/`0` still evaluated) and the inclusive date boundaries.
-- `src/lib/dal/scan-validations.ts` — `getScanValidationsByCardType`, `validateScan`.
+- `src/lib/validation/__tests__/engine.test.ts` — Form engine: every validator, `validateField`, `validateCard`, `resolveMessage`.
+- `src/lib/validation/__tests__/select-options.test.ts` — `getSelectOptions` and the single-sourced select-options rule name.
+- `src/lib/dal/scan-validations.ts` — Scan-validation CRUD, `getScanValidationsByCardType`, and the rule ↔ field-type guard `RULE_FIELD_TYPE_MAP` / `assertRuleCompatible`.
 - `src/components/card-types/steps/ScanValidationsStep.tsx` — Wizard step for scan validation rules.
 - `src/components/cards/ScanAlerts.tsx` — Renders `ScanValidationResult`.
 
@@ -114,7 +116,7 @@ anterior o igual a», «es posterior o igual a») carry the meaning. ADR
 2. Per rule: if the field is optional and its value is empty the rule is skipped (`passed: true`, `skipped: true`); otherwise the evaluator runs.
 3. Returns `ScanValidationResult { passed, results[] }` with per-rule `passed`, `severity`, `message`.
 4. `ScanAlerts` renders the failing rules (errors first, then warnings). Every UI surface filters on `!passed`, so a skipped check renders nothing.
-5. After a successful action, client re-evaluates because values may have changed — handled in `CardActions` / `ActiveCardZone` callbacks.
+5. After a successful action on the card detail page, `CardDetailClient.refreshCard` calls `getCardByCodeAction`, which re-runs `validateScan` server-side and returns the new result.
 
 ## Extension points
 
@@ -128,10 +130,6 @@ anterior o igual a», «es posterior o igual a») carry the meaning. ADR
 
 - Consumed by: `cards` (via `useCardForm` and `ScanAlerts`), `card-types` (wizard UIs for both engines), `scanning` (triggers scan validation re-eval after actions).
 - Reads: `field_definitions.validation_rules`, `scan_validations`.
-
-## Open TODOs
-
-- [ ] None specific as of last extraction.
 
 ## Recent changes
 

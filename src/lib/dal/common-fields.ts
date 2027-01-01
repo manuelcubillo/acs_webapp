@@ -13,6 +13,7 @@
 import { eq, and, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { fieldDefinitions } from "@/lib/db/schema";
+import { cardTypeInTenant } from "./tenant-scope";
 import type { CommonFieldDefinition } from "./types";
 
 /**
@@ -28,10 +29,14 @@ import type { CommonFieldDefinition } from "./types";
  * in the same order as cardTypeIds. The first ID matches cardTypeIds[0], etc.
  *
  * @param cardTypeIds - One or more card type UUIDs.
- * @returns Common field definitions with per-card-type IDs.
+ * @param tenantId    - Tenant UUID from the authenticated session.
+ * @returns Common field definitions with per-card-type IDs. A card type of
+ *   another tenant contributes no field, exactly like a non-existent one, so
+ *   the intersection it takes part in comes back empty.
  */
 export async function getCommonFieldDefinitions(
   cardTypeIds: string[],
+  tenantId: string,
 ): Promise<CommonFieldDefinition[]> {
   if (cardTypeIds.length === 0) return [];
 
@@ -51,6 +56,7 @@ export async function getCommonFieldDefinitions(
       and(
         inArray(fieldDefinitions.cardTypeId, cardTypeIds),
         eq(fieldDefinitions.isActive, true),
+        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
       ),
     )
     .orderBy(fieldDefinitions.position);

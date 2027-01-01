@@ -1,6 +1,6 @@
 # Module: scanning
 
-**Last updated**: 2026-08-30 · **Last feature**: the dashboard scan field keeps focus and QUEUES codes read while it is busy
+**Last feature**: the dashboard scan field keeps focus and QUEUES codes read while it is busy
 
 ## Responsibility
 
@@ -13,7 +13,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 ### Operational scan surfaces (dashboard)
 
 - `src/components/dashboard/DashboardView.tsx` — **Primary operational scan surface.** On code received from `DashboardSearchBar`, calls `executeScanWithAutoActionsAction(code)`. Displays result in `ActiveCardZone`. ⚠️ It does **not** mount `useExternalScanner` — the dashboard has no global HID listener.
-- `src/components/dashboard/DashboardSearchBar.tsx` — Manual code input + external reader. Calls `onScan(code)` → `DashboardView`. **Its focus IS the dashboard's reader support**: an HID reader types wherever focus is, and nothing else on this route listens. So the field is never `disabled` and never `readOnly` — it stays writable and focused throughout — and one `useEffect` keyed on `isScanning || isBlocked` both refocuses (after React commits, which is why it cannot live in `handleSubmit`'s continuation) and drains the scan queue.
+- `src/components/dashboard/DashboardSearchBar.tsx` — Manual code input + external reader. Calls `onScan(code)`. **Its focus IS the dashboard's reader support**: an HID reader types wherever focus is, and nothing else on this route listens. So the field is never `disabled` and never `readOnly` — it stays writable and focused throughout — and one `useEffect` keyed on `isScanning || isBlocked` both refocuses (after React commits, which is why it cannot live in `handleSubmit`'s continuation) and drains the scan queue.
   **Owns the scan queue**: a code read while the dashboard is busy is pushed to `queueRef` instead of being dropped, and drained one at a time as each scan completes. `isBlocked` (from `DashboardView`) holds the drain while a confirmation modal, a resume, or a manual action is pending.
 - `src/lib/actions/cards.ts` — `executeScanWithAutoActionsAction` (log + auto-actions), `resumeAutoActionsAction` (override continuation). See `modules/actions.md` for full pipeline.
 
@@ -27,7 +27,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 ### Hooks
 
 - `src/hooks/useQRScanner.ts` — html5-qrcode lifecycle: dynamic import, `facingMode: "environment"`, `fps: 10`, `qrbox: 250×250`.
-- `src/hooks/useExternalScanner.ts` — HID barcode reader via `keydown` timing. `THRESHOLD_MS = 50ms` between chars (scanner); `MIN_LENGTH = 4`. Enter flushes buffer. Human input resets buffer. Used by both `DashboardView` (operational) and `ScanClient` (informational).
+- `src/hooks/useExternalScanner.ts` — HID barcode reader via `keydown` timing. `THRESHOLD_MS = 50ms` between chars (scanner); `MIN_LENGTH = 4`. Enter flushes buffer. Human input resets buffer.
 - `src/hooks/useScanMode.ts` — Derives `showCamera` / `showExternalReader` from `ScanMode`.
 
 ### Settings
@@ -47,7 +47,7 @@ Does not own action execution (see `actions`) or card resolution (see `cards`).
 Entry: `DashboardSearchBar` only — manual input or external reader keystrokes, both captured by its focused input. There is no `useExternalScanner` on this route.
 
 1. Code received → `DashboardView.onScan(code)` → `executeScanWithAutoActionsAction(code)`.
-2. Full pipeline in `src/lib/actions/cards.ts`: log scan entry (always, even for an archived card), evaluate the **lifecycle gate** (phase 2, see `modules/cards.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
+2. Full pipeline in `src/lib/actions/cards.ts`: log scan entry (always, even for an archived card), evaluate the **lifecycle gate** (phase 2, see `modules/lifecycle.md`) and scan validations, run auto-actions sequentially, re-validate after each (see `modules/actions.md`).
 3. A code read while a scan is in flight is QUEUED, not dropped — see "Scan queue" below. Result (`ScanWithAutoActionsResult`, now carrying `lifecycleGate`) displayed in `ActiveCardZone`: card details, auto-action feedback, manual action buttons. Off-state → orange (`--state-override`) surface; archived → red denial, no actions.
 4. If `pausedForConfirmation=true` (blocking scan validations **or** an inactive/expired card with override allowed), the override modal appears → operator confirms → `resumeAutoActionsAction`. Archived never opens the modal.
 5. Entry visible in the activity feed.
@@ -121,10 +121,6 @@ Keystrokes arriving faster than `THRESHOLD_MS` (50ms) between characters are cla
 - Reads: `cards` (resolve code → card), `auth-tenants` (scan mode setting).
 - Writes to: `action_logs` — only on the operational path, via `logScanEntry` inside `executeScanWithAutoActionsAction`.
 - Feeds: `dashboard` (activity feed) — operational scans only.
-
-## Open TODOs
-
-- [ ] None specific (no tagged `TODO:` comments in source as of sync date).
 
 ## Recent changes
 

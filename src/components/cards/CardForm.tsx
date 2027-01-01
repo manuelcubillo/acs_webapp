@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useCardForm } from "@/hooks/useCardForm";
-import { MIN_LENGTH } from "@/lib/card-codes/constants";
 import type { FieldDefinitionShape } from "@/lib/validation/types";
 
 const TEXT = {

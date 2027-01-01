@@ -10,7 +10,7 @@ What problem prompted this decision? What was tried or considered? Keep to 3–8
 
 ## Decision
 
-What was decided. 1–3 clear sentences.
+What was decided. 1–3 clear sentences, at most 1024 bytes. Written last, after the commit subject; re-read every "does not / stays / not a" clause against the tree before committing.
 
 ## Consequences
 

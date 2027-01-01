@@ -17,17 +17,11 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
-import { eq, and, like } from "drizzle-orm";
+import { like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import {
-  tenants,
-  cardTypes,
-  fieldDefinitions,
-  cards,
-  fieldValues,
-} from "@/lib/db/schema";
+import { tenants } from "@/lib/db/schema";
 
-import { createTenant, deleteTenant } from "../tenants";
+import { createTenant } from "../tenants";
 import {
   createCardType,
   getCardTypeById,
@@ -122,7 +116,7 @@ describe("Rule: field_type immutability with existing values", () => {
     });
 
     // Should succeed — no values stored yet.
-    const updated = await updateFieldDefinition(fd.id, {
+    const updated = await updateFieldDefinition(fd.id, tenantA.id, {
       fieldType: "number",
     });
     expect(updated.fieldType).toBe("number");
@@ -136,17 +130,17 @@ describe("Rule: field_type immutability with existing values", () => {
 
     // Now try to change fdRequired's type — should fail.
     await expect(
-      updateFieldDefinition(fdRequired.id, { fieldType: "number" }),
+      updateFieldDefinition(fdRequired.id, tenantA.id, { fieldType: "number" }),
     ).rejects.toThrow(ForbiddenOperationError);
 
     await expect(
-      updateFieldDefinition(fdRequired.id, { fieldType: "number" }),
+      updateFieldDefinition(fdRequired.id, tenantA.id, { fieldType: "number" }),
     ).rejects.toThrow(/Cannot change field_type/);
   });
 
   it("allows updating other properties even when values exist", async () => {
     // Changing label (not fieldType) should always work.
-    const updated = await updateFieldDefinition(fdRequired.id, {
+    const updated = await updateFieldDefinition(fdRequired.id, tenantA.id, {
       label: "Nombre completo",
     });
     expect(updated.label).toBe("Nombre completo");
