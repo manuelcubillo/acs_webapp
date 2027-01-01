@@ -16,50 +16,36 @@ volcados no se guardan nunca como *artifacts*. No cubre las fotos.
 
 ## Puesta en marcha
 
-Hasta el paso 6 las ejecuciones nocturnas se omiten.
+Hasta el paso 4 las ejecuciones nocturnas se omiten.
 
-**1. Clave de cifrado.** En tu ordenador:
-
-```bash
-brew install age
-age-keygen -o acs-backup-key.txt
-```
-
-Guarda el contenido completo en tu gestor de contraseñas y borra el fichero. La
-línea `public key: age1…` es la que usa GitHub. **Sin la clave privada las copias
-no se pueden abrir**, y nadie más la tiene.
-
-**2. Usuario de solo lectura.** Genera una contraseña con
-`openssl rand -hex 24`, ponla en `create-backup-role.sql` sin guardar el cambio en
-git, y ejecuta el SQL en el *SQL Editor* de Neon, sobre la rama de producción y
-con el usuario propietario de las tablas.
-
-**3. Bucket y permisos.** En AWS, *CloudFormation* → *Create stack* → *Upload a
-template file* → `backup-bucket.yaml`. Si la cuenta ya tiene
-`token.actions.githubusercontent.com` en *IAM* → *Identity providers*, pon
-`CreateGitHubOidcProvider` en `false`. Al terminar, *Outputs* muestra `BucketName`
-y `RoleArn`. El rol solo puede escribir: no puede leer, listar ni borrar copias.
-
-**4. Entorno en GitHub.** *Settings* → *Environments* → *New environment*:
-`production-backup`. En *Deployment branches and tags*, permite solo `main`.
-Después añade los secretos; cada orden pide el valor sin mostrarlo:
+**1. Ejecuta el script** en tu terminal, desde la raíz del repositorio y con
+Docker abierto:
 
 ```bash
-gh secret set BACKUP_DATABASE_URL  --env production-backup
-gh secret set BACKUP_AGE_RECIPIENT --env production-backup
-gh secret set BACKUP_S3_BUCKET     --env production-backup
-gh secret set BACKUP_AWS_ROLE_ARN  --env production-backup
-gh secret set BACKUP_AWS_REGION    --env production-backup
+brew install gh age
+gh auth login              # solo la primera vez
+./infra/backup/setup.sh
 ```
 
-`BACKUP_DATABASE_URL` es la conexión **directa** (el host sin `-pooler`) con
-el usuario `backup_reader` y la contraseña del paso 2.
+Enseña lo que va a crear y espera a que escribas `yes`. Crea la clave de cifrado,
+el usuario `backup_reader` en producción, el bucket con un rol de AWS que solo
+puede escribir, y el entorno `production-backup` de GitHub con sus secretos.
+Ninguna clave se muestra en pantalla. Se puede repetir: conserva la clave de
+cifrado y el bucket, y renueva la contraseña de `backup_reader`.
 
-**5. Prueba.** Con el workflow ya en `main`: *Actions* → *Nightly backup* → *Run
+Necesita `.env.prod` y un perfil de AWS que pueda
+crear buckets y roles. Las claves de fotos de `.env.prod` no sirven. Para elegir
+perfil: `AWS_PROFILE=<perfil> ./infra/backup/setup.sh`.
+
+**2. Guarda la clave de cifrado.** Copia el contenido completo de
+`~/acs-backup-key.txt` en tu gestor de contraseñas y borra el fichero. **Sin ella
+las copias no se pueden abrir.**
+
+**3. Prueba.** Con el workflow ya en `main`: *Actions* → *Nightly backup* → *Run
 workflow*. Cuando termine en verde, descarga la copia y ábrela como se explica
 abajo. Hasta entonces no des la copia por buena.
 
-**6. Activación.**
+**4. Activación.**
 
 ```bash
 gh variable set BACKUP_ENABLED --body true

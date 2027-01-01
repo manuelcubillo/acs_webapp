@@ -1,8 +1,13 @@
--- Read-only role for the nightly backup. Run once on production, in the Neon
--- SQL Editor, as the role that owns the tables.
--- Replace <PASSWORD> first: letters and digits only, so it needs no escaping in
--- a connection URL. Never commit the real value.
-CREATE ROLE backup_reader LOGIN PASSWORD '<PASSWORD>';
+-- Read-only role for the nightly backup. Idempotent: running it again only
+-- changes the password.
+--
+-- Run by infra/backup/setup.sh through psql, as the role that owns the tables.
+-- The script supplies the psql variable `password`; no real value belongs here.
+SELECT 'CREATE ROLE backup_reader LOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'backup_reader')
+\gexec
+
+ALTER ROLE backup_reader PASSWORD :'password';
 ALTER ROLE backup_reader SET default_transaction_read_only = on;
 
 GRANT USAGE ON SCHEMA public, drizzle TO backup_reader;
