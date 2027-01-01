@@ -19,8 +19,10 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type {
   CardPhotoStorage,
+  DeleteManyResult,
   HeadResult,
   ReadUrlOptions,
+  StoredObject,
   UploadUrlRequest,
   UploadUrlResult,
 } from "./types";
@@ -46,6 +48,9 @@ export interface S3StorageConfig {
 
 const DEFAULT_UPLOAD_TTL = 60;
 const DEFAULT_READ_TTL = 900;
+
+/** Most keys one `DeleteObjects` request accepts (S3 API limit). */
+const DELETE_BATCH_SIZE = 1000;
 
 export class S3CompatibleStorage implements CardPhotoStorage {
   protected readonly client: S3Client;
@@ -122,6 +127,52 @@ export class S3CompatibleStorage implements CardPhotoStorage {
     await this.client.send(
       new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
     );
+  }
+
+  async list(): Promise<StoredObject[]> {
+    const objects: StoredObject[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const { Key, Size, LastModified } of page.Contents ?? []) {
+        if (!Key) continue;
+        objects.push({
+          key: Key,
+          size: Size ?? 0,
+          // A missing date becomes an invalid one, never an old one: callers
+          // compare ages before deleting.
+          lastModified: LastModified ?? new Date(NaN),
+        });
+      }
+      continuationToken = page.IsTruncated
+        ? page.NextContinuationToken
+        : undefined;
+    } while (continuationToken);
+    return objects;
+  }
+
+  async deleteMany(keys: string[]): Promise<DeleteManyResult> {
+    const failedKeys: string[] = [];
+    for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
+      const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
+      // `DeleteObjects` answers 200 even when single keys fail; those come back
+      // in `Errors`. `Quiet` leaves the successful ones out of the response.
+      const out = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
+      for (const error of out.Errors ?? []) {
+        if (error.Key) failedKeys.push(error.Key);
+      }
+    }
+    return { failedKeys };
   }
 
   async deletePrefix(prefix: string): Promise<void> {

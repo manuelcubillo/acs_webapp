@@ -15,7 +15,7 @@ Router for tasks. Read `foundation/` once per session, then only the modules the
 | Field type, field definition, renderer, input | `fields`, `validations` |
 | Field validation rule, validation engine | `validations`, `fields` |
 | Card CRUD, card list, card search, card profile | `cards`, `fields` |
-| Photo, upload, storage, webcam, crop, photo route, photo download | `photos`, `infrastructure`, `fields` |
+| Photo, upload, storage, webcam, crop, photo route, photo download, unused photo cleanup | `photos`, `infrastructure`, `fields` |
 | Archive, trash, restore, lifecycle, retention, purge | `lifecycle`, `cards`, `card-types` |
 | Retention settings UI, edit `archive_retention_days` | `auth-tenants`, `lifecycle` |
 | Purge job, cron endpoint, scheduled job, Vercel Cron, deploy cron | `infrastructure`, `lifecycle` |
