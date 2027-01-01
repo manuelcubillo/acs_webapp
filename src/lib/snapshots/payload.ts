@@ -1,11 +1,11 @@
 /**
- * Card snapshot payload — construction and canonical hashing.
+ * Holder snapshot payload — construction and canonical hashing.
  *
- * A snapshot payload is the frozen, self-contained description of one card's
+ * A snapshot payload is the frozen, self-contained description of one holder's
  * complete field state at one moment. It is what makes `/history` and the
  * activity feed stop mutating retroactively: a log row points at the snapshot
  * that was in force when it was written, so renaming a field, editing a value
- * or renaming the card type never rewrites what an old row says happened.
+ * or renaming the holder type never rewrites what an old row says happened.
  *
  * ## Purity
  *
@@ -43,7 +43,7 @@ import type { FieldType } from "@/lib/dal/types";
  * written under v1 will still be read after the shape changes, and a reader
  * that cannot tell which shape it is holding has to guess.
  */
-export const CARD_SNAPSHOT_PAYLOAD_VERSION = 1;
+export const HOLDER_SNAPSHOT_PAYLOAD_VERSION = 1;
 
 /**
  * A value as frozen into a snapshot.
@@ -53,10 +53,10 @@ export const CARD_SNAPSHOT_PAYLOAD_VERSION = 1;
  * represented degrades to a string (see `serializeValue`), so the payload stays
  * comparable and hashable.
  */
-export type CardSnapshotValue = string | number | boolean | string[] | null;
+export type HolderSnapshotValue = string | number | boolean | string[] | null;
 
-/** One field definition and the value the card held for it. */
-export interface CardSnapshotField {
+/** One field definition and the value the holder held for it. */
+export interface HolderSnapshotField {
   fieldDefinitionId: string;
   /** `field_definitions.name` (internal identifier) AT THIS MOMENT. */
   name: string;
@@ -64,21 +64,24 @@ export interface CardSnapshotField {
   label: string;
   type: FieldType;
   isSystem: boolean;
-  /** Null when the card has no value row for this field. */
-  value: CardSnapshotValue;
+  /** Null when the holder has no value row for this field. */
+  value: HolderSnapshotValue;
 }
 
-/** The frozen state of one card. */
-export interface CardSnapshotPayload {
+/** The frozen state of one holder. */
+export interface HolderSnapshotPayload {
   v: number;
   code: string;
+  // These two keys keep the name they had before cards became holders. They are
+  // stored in every existing row and are part of the content hash: renaming them
+  // would give each holder a new version although nothing about it changed.
   cardTypeId: string;
   cardTypeName: string;
-  fields: CardSnapshotField[];
+  fields: HolderSnapshotField[];
 }
 
-/** One field definition plus the card's raw value for it, as read from the DB. */
-export interface CardSnapshotFieldInput {
+/** One field definition plus the holder's raw value for it, as read from the DB. */
+export interface HolderSnapshotFieldInput {
   fieldDefinitionId: string;
   name: string;
   label: string;
@@ -86,22 +89,22 @@ export interface CardSnapshotFieldInput {
   isSystem: boolean;
   /**
    * The raw value, pre-serialisation: whatever `extractValue` returned, or
-   * null/undefined when the card has no `field_values` row for this field.
+   * null/undefined when the holder has no `field_values` row for this field.
    */
   value: unknown;
 }
 
-/** Everything needed to freeze a card's state. */
-export interface CardSnapshotSource {
+/** Everything needed to freeze a holder's state. */
+export interface HolderSnapshotSource {
   code: string;
   cardTypeId: string;
   cardTypeName: string;
   /**
-   * EVERY field definition attached to the card type — system ones and
+   * EVERY field definition attached to the holder type — system ones and
    * soft-deleted (`is_active = false`) ones included. Order is irrelevant; the
    * builder sorts.
    */
-  fields: CardSnapshotFieldInput[];
+  fields: HolderSnapshotFieldInput[];
 }
 
 // ─── Value serialisation ─────────────────────────────────────────────────────
@@ -124,7 +127,7 @@ export interface CardSnapshotSource {
  * dropped: a value the payload cannot represent must still change the hash when
  * it changes, or an edit would silently look like a no-op.
  */
-function serializeValue(type: FieldType, value: unknown): CardSnapshotValue {
+function serializeValue(type: FieldType, value: unknown): HolderSnapshotValue {
   if (value === null || value === undefined) return null;
 
   switch (type) {
@@ -176,7 +179,7 @@ function serializeValue(type: FieldType, value: unknown): CardSnapshotValue {
  * Deliberately NOT `localeCompare`: its result depends on the runtime's locale
  * and ICU build, which would make the hash environment-dependent.
  */
-function byFieldDefinitionId(a: CardSnapshotField, b: CardSnapshotField): number {
+function byFieldDefinitionId(a: HolderSnapshotField, b: HolderSnapshotField): number {
   if (a.fieldDefinitionId < b.fieldDefinitionId) return -1;
   if (a.fieldDefinitionId > b.fieldDefinitionId) return 1;
   return 0;
@@ -185,19 +188,19 @@ function byFieldDefinitionId(a: CardSnapshotField, b: CardSnapshotField): number
 // ─── Construction ────────────────────────────────────────────────────────────
 
 /**
- * Build the canonical payload for a card's current field state.
+ * Build the canonical payload for a holder's current field state.
  *
- * @param source - The card's identity plus every field definition of its card
- *                 type, each with the card's raw value (or null / undefined
+ * @param source - The holder's identity plus every field definition of its holder
+ *                 type, each with the holder's raw value (or null / undefined
  *                 when it has no value row).
  * @returns The payload, fields sorted and keys in canonical order.
  */
-export function buildCardSnapshotPayload(
-  source: CardSnapshotSource,
-): CardSnapshotPayload {
+export function buildHolderSnapshotPayload(
+  source: HolderSnapshotSource,
+): HolderSnapshotPayload {
   const fields = source.fields
     .map(
-      (f): CardSnapshotField => ({
+      (f): HolderSnapshotField => ({
         fieldDefinitionId: f.fieldDefinitionId,
         name: f.name,
         label: f.label,
@@ -209,7 +212,7 @@ export function buildCardSnapshotPayload(
     .sort(byFieldDefinitionId);
 
   return {
-    v: CARD_SNAPSHOT_PAYLOAD_VERSION,
+    v: HOLDER_SNAPSHOT_PAYLOAD_VERSION,
     code: source.code,
     cardTypeId: source.cardTypeId,
     cardTypeName: source.cardTypeName,
@@ -226,7 +229,7 @@ export function buildCardSnapshotPayload(
  * object happens to carry — which is what lets a payload read back out of jsonb
  * hash identically to the one that was written.
  */
-function canonicalizePayload(payload: CardSnapshotPayload): CardSnapshotPayload {
+function canonicalizePayload(payload: HolderSnapshotPayload): HolderSnapshotPayload {
   return {
     v: payload.v,
     code: payload.code,
@@ -248,7 +251,7 @@ function canonicalizePayload(payload: CardSnapshotPayload): CardSnapshotPayload 
 /**
  * The exact bytes the hash is taken over. Exported for tests and debugging.
  */
-export function canonicalPayloadJson(payload: CardSnapshotPayload): string {
+export function canonicalPayloadJson(payload: HolderSnapshotPayload): string {
   return JSON.stringify(canonicalizePayload(payload));
 }
 
@@ -258,15 +261,15 @@ export function canonicalPayloadJson(payload: CardSnapshotPayload): string {
  * Node's `crypto`, deliberately — not pgcrypto, which would mean adding a
  * database extension to compute something the application already holds.
  */
-export function hashCardSnapshotPayload(payload: CardSnapshotPayload): string {
+export function hashHolderSnapshotPayload(payload: HolderSnapshotPayload): string {
   return createHash("sha256").update(canonicalPayloadJson(payload)).digest("hex");
 }
 
 /** Build a payload and its hash in one step — what every writer wants. */
-export function buildCardSnapshot(source: CardSnapshotSource): {
-  payload: CardSnapshotPayload;
+export function buildHolderSnapshot(source: HolderSnapshotSource): {
+  payload: HolderSnapshotPayload;
   contentHash: string;
 } {
-  const payload = buildCardSnapshotPayload(source);
-  return { payload, contentHash: hashCardSnapshotPayload(payload) };
+  const payload = buildHolderSnapshotPayload(source);
+  return { payload, contentHash: hashHolderSnapshotPayload(payload) };
 }

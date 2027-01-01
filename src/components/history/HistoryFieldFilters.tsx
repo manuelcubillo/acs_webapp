@@ -3,10 +3,10 @@
 /**
  * HistoryFieldFilters
  *
- * Loads common field definitions for the given card types and renders the
+ * Loads common field definitions for the given holder types and renders the
  * shared FieldFilterBuilder. The caller passes the *effective* types — the
  * selection, or every active type when nothing is selected — so the builder is
- * available without picking a type first, as on the card list.
+ * available without picking a type first, as on the holder list.
  */
 
 import { useEffect, useState } from "react";
@@ -15,18 +15,18 @@ import type { CommonFieldDefinition, FieldFilter } from "@/lib/dal";
 import FieldFilterBuilder from "@/components/shared/FieldFilterBuilder";
 
 interface HistoryFieldFiltersProps {
-  cardTypeIds: string[];
+  holderTypeIds: string[];
   value: FieldFilter[];
   onChange: (filters: FieldFilter[]) => void;
 }
 
 export default function HistoryFieldFilters({
-  cardTypeIds,
+  holderTypeIds,
   value,
   onChange,
 }: HistoryFieldFiltersProps) {
   // Stable key — avoids refetching when the array ref changes but content is the same.
-  const selectionKey = cardTypeIds.join(",");
+  const selectionKey = holderTypeIds.join(",");
   // Definitions are stored with the selection they were loaded for, so loading
   // and emptiness are derived instead of being set inside the effect.
   const [loaded, setLoaded] = useState<{
@@ -37,7 +37,7 @@ export default function HistoryFieldFilters({
   const loading = selectionKey !== "" && current === null;
   const fieldDefs = current?.defs ?? [];
 
-  // Reload field definitions whenever the card type selection changes
+  // Reload field definitions whenever the holder type selection changes
   useEffect(() => {
     if (selectionKey === "") return;
 

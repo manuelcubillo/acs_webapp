@@ -55,8 +55,8 @@ const TEXT = {
   BRAND_FALLBACK:  "ACS",
   BRAND_SUBTITLE:  "Control de Acceso",
   NAV_DASHBOARD:   "Vista Principal",
-  NAV_CARD_TYPES:  "Tipos de Tarjeta",
-  NAV_CARDS:       "Carnets",
+  NAV_HOLDER_TYPES:  "Tipos de titular",
+  NAV_HOLDERS:       "Titulares",
   NAV_HISTORY:     "Historial",
   NAV_PRESENCE:    "Recinto",
   NAV_ARCHIVED:    "Archivados",
@@ -82,10 +82,10 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard",    label: TEXT.NAV_DASHBOARD,  icon: LayoutGrid },
   { href: "/presence",     label: TEXT.NAV_PRESENCE,   icon: DoorOpen,    minRole: "operator", requiresPresence: true },
-  { href: "/cards",        label: TEXT.NAV_CARDS,      icon: IdCard,      minRole: "operator" },
+  { href: "/holders",        label: TEXT.NAV_HOLDERS,      icon: IdCard,      minRole: "operator" },
   { href: "/history",      label: TEXT.NAV_HISTORY,    icon: History,     minRole: "operator" },
   { href: "/archived",     label: TEXT.NAV_ARCHIVED,   icon: Trash2,      minRole: "admin" },
-  { href: "/card-types",   label: TEXT.NAV_CARD_TYPES, icon: CreditCard, minRole: "operator" },
+  { href: "/holder-types",   label: TEXT.NAV_HOLDER_TYPES, icon: CreditCard, minRole: "operator" },
   { href: "/card-designs", label: TEXT.NAV_DESIGNS,    icon: Palette,     minRole: "master" },
 ];
 

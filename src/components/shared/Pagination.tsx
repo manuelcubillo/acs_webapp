@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Shared Pagination — offset-based, used by /cards, /history, /members.
+ * Shared Pagination — offset-based, used by /holders, /history, /members.
  *
  * Behavior preserved: COUNT_CAP handling (">10.000"), scroll-to-top on page
  * change, page-range with ellipses around the current page.
@@ -19,7 +19,7 @@ const TEXT = {
   ARIA_PREV:     "Página anterior",
   ARIA_NEXT:     "Página siguiente",
   ARIA_LAST:     "Última página",
-  DEFAULT_LABEL: "carnets",
+  DEFAULT_LABEL: "titulares",
   ELLIPSIS:      "…",
   CAPPED_LABEL:  ">10.000",
 } as const;
@@ -32,7 +32,7 @@ interface PaginationProps {
   pageSize: number;
   onPageChange: (page: number) => void;
   isLoading?: boolean;
-  /** Label for the item count (default: "carnets"). */
+  /** Label for the item count (default: "titulares"). */
   itemLabel?: string;
 }
 

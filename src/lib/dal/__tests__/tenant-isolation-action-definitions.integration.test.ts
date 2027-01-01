@@ -2,12 +2,12 @@
  * Integration tests for tenant isolation on action definitions and the action log.
  *
  * `action_definitions` reach their tenant only through
- * `card_type_id → card_types.tenant_id`, so a missing join lets a master of
+ * `holder_type_id → holder_types.tenant_id`, so a missing join lets a master of
  * tenant A read or change tenant B's actions with nothing failing. A foreign
  * auto-action is the worst case: created with `isAutoExecute: true` on B's
- * card type, it would run on every operational scan of that type. Retiring
+ * holder type, it would run on every operational scan of that type. Retiring
  * B's system presence toggle is the other one. `action_logs` carries its own
- * `tenant_id`, and a card UUID alone must not open another tenant's log.
+ * `tenant_id`, and a holder UUID alone must not open another tenant's log.
  * These tests are the evidence that the predicates are there.
  *
  * For each function: a denial case (tenant A passes one of B's ids → the same
@@ -15,13 +15,13 @@
  * control (the owner tenant succeeds).
  *
  * Covered:
- *  a. createActionDefinition refuses another tenant's card type and writes no action.
+ *  a. createActionDefinition refuses another tenant's holder type and writes no action.
  *  b. updateActionDefinition refuses another tenant's action, system or not;
  *     the owner's own system action is refused with ForbiddenOperationError.
  *  c. deactivateActionDefinition, same cases as b.
- *  d. getActionsForCardType returns [] for another tenant's type.
+ *  d. getActionsForHolderType returns [] for another tenant's type.
  *  e. getCompatibleFieldsForAction returns [] for another tenant's type.
- *  f. getActionLogs returns an empty page for another tenant's card.
+ *  f. getActionLogs returns an empty page for another tenant's holder.
  *  g. Positive controls for a–f with the owner tenant.
  *
  * WARNING: creates and deletes real data, prefixed `__test_tenantad_`.
@@ -36,13 +36,13 @@ import { tenants, actionDefinitions } from "@/lib/db/schema";
 import { enablePresenceControl } from "@/lib/server/presence/provisioning";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
-import { createCard } from "../cards";
+import { createHolderType } from "../holder-types";
+import { createHolder } from "../holders";
 import {
   createActionDefinition,
   updateActionDefinition,
   deactivateActionDefinition,
-  getActionsForCardType,
+  getActionsForHolderType,
   getCompatibleFieldsForAction,
   getActionLogs,
   executeAction,
@@ -55,8 +55,8 @@ import {
 } from "../errors";
 import type {
   Tenant,
-  CardTypeWithFields,
-  CardWithFields,
+  HolderTypeWithFields,
+  HolderWithFields,
   FieldDefinition,
   ActionDefinitionWithField,
 } from "../types";
@@ -67,8 +67,8 @@ const TEST_PREFIX = "__test_tenantad_";
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-let typeA: CardTypeWithFields;
-let typeB: CardTypeWithFields;
+let typeA: HolderTypeWithFields;
+let typeB: HolderTypeWithFields;
 /** Tenant B's number field, the target of every non-system action of B. */
 let saldoB: FieldDefinition;
 /** Tenant B's action at position 0 (update and read cases). */
@@ -77,15 +77,15 @@ let actionB1: ActionDefinitionWithField;
 let actionB2: ActionDefinitionWithField;
 /** Tenant B's system presence toggle, provisioned by feature code. */
 let systemActionIdB: string;
-/** Tenant B's card, with log rows written by B. */
-let cardB: CardWithFields;
+/** Tenant B's holder, with log rows written by B. */
+let holderB: HolderWithFields;
 
-/** Read every action of a card type directly, active or not, bypassing the DAL under test. */
-async function readActions(cardTypeId: string) {
+/** Read every action of a holder type directly, active or not, bypassing the DAL under test. */
+async function readActions(holderTypeId: string) {
   return db
     .select()
     .from(actionDefinitions)
-    .where(eq(actionDefinitions.cardTypeId, cardTypeId))
+    .where(eq(actionDefinitions.holderTypeId, holderTypeId))
     .orderBy(asc(actionDefinitions.createdAt), asc(actionDefinitions.id));
 }
 
@@ -103,15 +103,15 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "puntos", label: "Puntos", fieldType: "number", position: 0 },
     ],
   });
 
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "saldo", label: "Saldo", fieldType: "number", position: 0 },
       { name: "nota", label: "Nota", fieldType: "text", position: 1 },
@@ -136,13 +136,13 @@ beforeAll(async () => {
   const presence = await enablePresenceControl(tenantB.id, typeB.id);
   systemActionIdB = presence.actionDefinitionId;
 
-  // Tenant B's card with a scan row and an action row in its log.
-  cardB = await createCard(typeB.id, tenantB.id, `${TEST_PREFIX}B001`, {
+  // Tenant B's holder with a scan row and an action row in its log.
+  holderB = await createHolder(typeB.id, tenantB.id, `${TEST_PREFIX}B001`, {
     [saldoB.id]: 10,
   });
-  await logScanEntry({ cardId: cardB.id, tenantId: tenantB.id });
+  await logScanEntry({ holderId: holderB.id, tenantId: tenantB.id });
   await executeAction({
-    cardId: cardB.id,
+    holderId: holderB.id,
     actionDefinitionId: actionB1.id,
     tenantId: tenantB.id,
   });
@@ -156,7 +156,7 @@ afterAll(async () => {
 // ─── a. createActionDefinition ──────────────────────────────────────────────
 
 describe("createActionDefinition", () => {
-  it("refuses another tenant's card type like an unknown one and leaves B's action list unchanged", async () => {
+  it("refuses another tenant's holder type like an unknown one and leaves B's action list unchanged", async () => {
     const before = await readActions(typeB.id);
 
     // The unknown-id outcome this denial must match.
@@ -183,7 +183,7 @@ describe("createActionDefinition", () => {
     expect(await readActions(typeB.id)).toEqual(before);
   });
 
-  it("keeps the target-field check: A's own card type with B's field is refused", async () => {
+  it("keeps the target-field check: A's own holder type with B's field is refused", async () => {
     const beforeA = await readActions(typeA.id);
     const beforeB = await readActions(typeB.id);
 
@@ -199,14 +199,14 @@ describe("createActionDefinition", () => {
     expect(await readActions(typeB.id)).toEqual(beforeB);
   });
 
-  it("creates the action for the card type's owner tenant", async () => {
+  it("creates the action for the holder type's owner tenant", async () => {
     const created = await createActionDefinition(typeB.id, tenantB.id, {
       name: "Bonificar",
       actionType: "increment",
       targetFieldDefinitionId: saldoB.id,
       config: { amount: 2 },
     });
-    expect(created.cardTypeId).toBe(typeB.id);
+    expect(created.holderTypeId).toBe(typeB.id);
     expect(created.targetFieldName).toBe("saldo");
     expect((await readAction(created.id)).name).toBe("Bonificar");
   });
@@ -327,21 +327,21 @@ describe("deactivateActionDefinition", () => {
   });
 });
 
-// ─── d. getActionsForCardType ───────────────────────────────────────────────
+// ─── d. getActionsForHolderType ───────────────────────────────────────────────
 
-describe("getActionsForCardType", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+describe("getActionsForHolderType", () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     await expect(
-      getActionsForCardType(randomUUID(), tenantA.id),
+      getActionsForHolderType(randomUUID(), tenantA.id),
     ).resolves.toEqual([]);
 
     await expect(
-      getActionsForCardType(typeB.id, tenantA.id),
+      getActionsForHolderType(typeB.id, tenantA.id),
     ).resolves.toEqual([]);
   });
 
-  it("returns the card type's active actions in order for its owner tenant", async () => {
-    const actions = await getActionsForCardType(typeB.id, tenantB.id);
+  it("returns the holder type's active actions in order for its owner tenant", async () => {
+    const actions = await getActionsForHolderType(typeB.id, tenantB.id);
     const expected = (await readActions(typeB.id))
       .filter((a) => a.isActive)
       .sort((x, y) => x.position - y.position)
@@ -359,7 +359,7 @@ describe("getActionsForCardType", () => {
 // ─── e. getCompatibleFieldsForAction ────────────────────────────────────────
 
 describe("getCompatibleFieldsForAction", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     await expect(
       getCompatibleFieldsForAction(randomUUID(), tenantA.id, "increment"),
     ).resolves.toEqual([]);
@@ -369,7 +369,7 @@ describe("getCompatibleFieldsForAction", () => {
     ).resolves.toEqual([]);
   });
 
-  it("returns the card type's compatible fields for its owner tenant", async () => {
+  it("returns the holder type's compatible fields for its owner tenant", async () => {
     const fields = await getCompatibleFieldsForAction(
       typeB.id,
       tenantB.id,
@@ -382,15 +382,15 @@ describe("getCompatibleFieldsForAction", () => {
 // ─── f. getActionLogs ───────────────────────────────────────────────────────
 
 describe("getActionLogs", () => {
-  it("returns an empty page for another tenant's card, as for an unknown one", async () => {
+  it("returns an empty page for another tenant's holder, as for an unknown one", async () => {
     const unknown = await getActionLogs(randomUUID(), tenantA.id);
     expect(unknown).toEqual({ data: [], total: 0, limit: 50, offset: 0 });
 
-    await expect(getActionLogs(cardB.id, tenantA.id)).resolves.toEqual(unknown);
+    await expect(getActionLogs(holderB.id, tenantA.id)).resolves.toEqual(unknown);
   });
 
-  it("returns the card's log for its owner tenant", async () => {
-    const page = await getActionLogs(cardB.id, tenantB.id);
+  it("returns the holder's log for its owner tenant", async () => {
+    const page = await getActionLogs(holderB.id, tenantB.id);
 
     expect(page.total).toBe(2);
     expect(page.data).toHaveLength(2);

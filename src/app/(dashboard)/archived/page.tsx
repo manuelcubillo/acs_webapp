@@ -1,7 +1,7 @@
 /**
- * /archived — Trash (archived card types & cards)
+ * /archived — Trash (archived holder types & holders)
  *
- * Lists archived card types and cards with restore + permanent-delete.
+ * Lists archived holder types and holders with restore + permanent-delete.
  * Accessible to: admin | master. Operators are redirected out (the nav item is
  * hidden for them and this guard blocks direct URL access). Permanent delete and
  * "empty trash" are master-only, gated in the client from `role`.
@@ -14,7 +14,7 @@ import {
   AuthenticationError,
   AuthorizationError,
 } from "@/lib/api";
-import { listArchivedCards, listArchivedCardTypes } from "@/lib/dal";
+import { listArchivedHolders, listArchivedHolderTypes } from "@/lib/dal";
 import {
   getEffectiveRetentionDays,
   computePurgeDueAt,
@@ -41,22 +41,22 @@ export default async function ArchivedPage() {
   const { tenantId, role } = context;
 
   // ── Data ────────────────────────────────────────────────────────────────────
-  const [archivedCardTypes, archivedCards, retentionDays, userProfile] =
+  const [archivedHolderTypes, archivedHolders, retentionDays, userProfile] =
     await Promise.all([
-      listArchivedCardTypes(tenantId).catch(() => []),
-      listArchivedCards(tenantId).catch(() => []),
+      listArchivedHolderTypes(tenantId).catch(() => []),
+      listArchivedHolders(tenantId).catch(() => []),
       getEffectiveRetentionDays(tenantId).catch(() => 30),
       getCurrentUserProfile(),
     ]);
 
   // Compute the purge countdown on the server, from a single retention lookup.
   const now = new Date();
-  const cards = archivedCards.map((c) => ({
+  const holders = archivedHolders.map((c) => ({
     ...c,
     purgeDueAt: computePurgeDueAt(c.archivedAt, retentionDays),
     daysLeft: daysUntilPurge(c.archivedAt, retentionDays, now),
   }));
-  const cardTypes = archivedCardTypes.map((t) => ({
+  const holderTypes = archivedHolderTypes.map((t) => ({
     ...t,
     purgeDueAt: computePurgeDueAt(t.archivedAt, retentionDays),
     daysLeft: daysUntilPurge(t.archivedAt, retentionDays, now),
@@ -70,8 +70,8 @@ export default async function ArchivedPage() {
       userAvatarUrl={userProfile.avatarUrl}
     >
       <ArchivedClient
-        archivedCardTypes={cardTypes}
-        archivedCards={cards}
+        archivedHolderTypes={holderTypes}
+        archivedHolders={holders}
         role={role}
         retentionDays={retentionDays}
       />

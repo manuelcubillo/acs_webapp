@@ -2,7 +2,7 @@
  * The demo tenant's user accounts.
  *
  * Two accounts, one per role a client wants to see: a `master` that can define
- * card types and settings, and an `operator` that can only scan, read and press
+ * holder types and settings, and an `operator` that can only scan, read and press
  * action buttons. Sitting in front of the app as each of them is how the role
  * system demonstrates itself.
  *

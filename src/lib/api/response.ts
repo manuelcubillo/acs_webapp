@@ -33,10 +33,10 @@ import {
  *
  * Usage:
  * ```ts
- * export async function myAction(input: unknown): Promise<ActionResult<Card>> {
+ * export async function myAction(input: unknown): Promise<ActionResult<Holder>> {
  *   return actionHandler(async () => {
  *     const data = MySchema.parse(input);
- *     return createCard(data);
+ *     return createHolder(data);
  *   });
  * }
  * ```
@@ -120,8 +120,8 @@ export function apiError(
  * ```ts
  * export async function GET(request: NextRequest, { params }: ...) {
  *   return routeHandler(async () => {
- *     const card = await getCardByCode(params.code, tenantId);
- *     return apiSuccess(card);
+ *     const holder = await getHolderByCode(params.code, tenantId);
+ *     return apiSuccess(holder);
  *   });
  * }
  * ```

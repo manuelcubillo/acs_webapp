@@ -12,10 +12,10 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import {
   createCardDesignAction,
-  linkDesignToCardTypeAction,
+  linkDesignToHolderTypeAction,
 } from "@/lib/actions/card-designs";
-import { listCardTypesAction } from "@/lib/actions/card-types";
-import type { CardType } from "@/lib/dal";
+import { listHolderTypesAction } from "@/lib/actions/holder-types";
+import type { HolderType } from "@/lib/dal";
 import {
   Dialog,
   DialogContent,
@@ -48,11 +48,11 @@ const LABELS = {
   dimensionsLabel: "Dimensiones",
   widthPlaceholder: "Ancho",
   heightPlaceholder: "Alto",
-  cardTypeLabel: "Tipo de tarjeta",
-  cardTypePlaceholder: "Selecciona un tipo de tarjeta…",
-  cardTypeLoading: "Cargando tipos…",
-  cardTypeNone: "No hay tipos de tarjeta. Crea uno antes de añadir un diseño.",
-  cardTypeRequired: "Debes seleccionar un tipo de tarjeta.",
+  holderTypeLabel: "Tipo de titular",
+  holderTypePlaceholder: "Selecciona un tipo de titular…",
+  holderTypeLoading: "Cargando tipos…",
+  holderTypeNone: "No hay tipos de titular. Crea uno antes de añadir un diseño.",
+  holderTypeRequired: "Debes seleccionar un tipo de titular.",
   submit: "Crear y editar",
   submitting: "Creando…",
   cancel: "Cancelar",
@@ -80,9 +80,9 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
   const [width, setWidth] = useState(String(DEFAULTS.card.widthUnits));
   const [height, setHeight] = useState(String(DEFAULTS.card.heightUnits));
   const [unit, setUnit] = useState<"mm" | "px">(DEFAULTS.card.unit);
-  const [cardTypeId, setCardTypeId] = useState("");
-  const [cardTypes, setCardTypes] = useState<CardType[]>([]);
-  const [cardTypesLoading, setCardTypesLoading] = useState(false);
+  const [holderTypeId, setHolderTypeId] = useState("");
+  const [holderTypes, setHolderTypes] = useState<HolderType[]>([]);
+  const [holderTypesLoading, setHolderTypesLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -90,14 +90,14 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    setCardTypesLoading(true);
-    listCardTypesAction()
+    setHolderTypesLoading(true);
+    listHolderTypesAction()
       .then((result) => {
         if (cancelled) return;
-        if (result.success) setCardTypes(result.data);
+        if (result.success) setHolderTypes(result.data);
       })
       .finally(() => {
-        if (!cancelled) setCardTypesLoading(false);
+        if (!cancelled) setHolderTypesLoading(false);
       });
     return () => {
       cancelled = true;
@@ -119,7 +119,7 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
     setWidth(String(DEFAULTS.card.widthUnits));
     setHeight(String(DEFAULTS.card.heightUnits));
     setUnit(DEFAULTS.card.unit);
-    setCardTypeId("");
+    setHolderTypeId("");
     setError("");
     onClose();
   }
@@ -128,8 +128,8 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
     e.preventDefault();
     setError("");
 
-    if (!cardTypeId) {
-      setError(LABELS.cardTypeRequired);
+    if (!holderTypeId) {
+      setError(LABELS.holderTypeRequired);
       return;
     }
 
@@ -157,9 +157,9 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
       // Link the design to the chosen card type. We don't fail the whole flow
       // if linking fails (e.g. the card type already has a design of this
       // kind) — the design exists and the user can resolve the link in the editor.
-      const linkResult = await linkDesignToCardTypeAction(
+      const linkResult = await linkDesignToHolderTypeAction(
         result.data.id,
-        cardTypeId,
+        holderTypeId,
       );
       if (!linkResult.success) {
         setError(linkResult.error ?? LABELS.linkWarning);
@@ -240,23 +240,23 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
 
           {/* Card type */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="nd-cardtype">{LABELS.cardTypeLabel}</Label>
-            {cardTypesLoading ? (
+            <Label htmlFor="nd-holdertype">{LABELS.holderTypeLabel}</Label>
+            {holderTypesLoading ? (
               <div className="flex items-center gap-2 rounded-[10px] border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
-                {LABELS.cardTypeLoading}
+                {LABELS.holderTypeLoading}
               </div>
-            ) : cardTypes.length === 0 ? (
+            ) : holderTypes.length === 0 ? (
               <p className="rounded-[10px] border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
-                {LABELS.cardTypeNone}
+                {LABELS.holderTypeNone}
               </p>
             ) : (
-              <Select value={cardTypeId} onValueChange={setCardTypeId} required>
-                <SelectTrigger id="nd-cardtype" className="w-full">
-                  <SelectValue placeholder={LABELS.cardTypePlaceholder} />
+              <Select value={holderTypeId} onValueChange={setHolderTypeId} required>
+                <SelectTrigger id="nd-holdertype" className="w-full">
+                  <SelectValue placeholder={LABELS.holderTypePlaceholder} />
                 </SelectTrigger>
                 <SelectContent>
-                  {cardTypes.map((ct) => (
+                  {holderTypes.map((ct) => (
                     <SelectItem key={ct.id} value={ct.id}>{ct.name}</SelectItem>
                   ))}
                 </SelectContent>
@@ -311,7 +311,7 @@ export default function NewDesignModal({ isOpen, onClose }: Props) {
             <Button
               type="submit"
               disabled={
-                loading || !name.trim() || !cardTypeId || cardTypesLoading || cardTypes.length === 0
+                loading || !name.trim() || !holderTypeId || holderTypesLoading || holderTypes.length === 0
               }
             >
               {loading ? (

@@ -13,14 +13,14 @@ import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   cardDesigns,
-  cards,
+  holders,
   fieldDefinitions,
   tenants,
   user,
 } from "@/lib/db/schema";
 import { createTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
-import { createCard, updateCard } from "@/lib/dal/cards";
+import { createHolderType } from "@/lib/dal/holder-types";
+import { createHolder, updateHolder } from "@/lib/dal/holders";
 import {
   resetPhotoStorage,
   setPhotoStorage,
@@ -39,7 +39,7 @@ let bucket: Map<string, Date>;
 /** Keys the fake store refuses to delete. */
 let undeletable: Set<string>;
 let tenantId: string;
-let cardTypeId: string;
+let holderTypeId: string;
 let photoFieldId: string;
 
 /** Put an object in the bucket and return its key. */
@@ -62,8 +62,8 @@ beforeEach(async () => {
   } as unknown as CardPhotoStorage);
 
   tenantId = (await createTenant({ name: `${PREFIX}tenant` })).id;
-  cardTypeId = (
-    await createCardType(tenantId, {
+  holderTypeId = (
+    await createHolderType(tenantId, {
       name: `${PREFIX}type`,
       fieldDefinitions: [{ name: "photo", label: "Photo", fieldType: "photo" }],
     })
@@ -71,7 +71,7 @@ beforeEach(async () => {
   [{ id: photoFieldId }] = await db
     .select({ id: fieldDefinitions.id })
     .from(fieldDefinitions)
-    .where(eq(fieldDefinitions.cardTypeId, cardTypeId));
+    .where(eq(fieldDefinitions.holderTypeId, holderTypeId));
 });
 
 afterEach(async () => {
@@ -82,15 +82,15 @@ afterEach(async () => {
   await db.delete(user).where(like(user.id, `${PREFIX}%`));
 });
 
-/** Create a card holding the given photo. */
-function cardWithPhoto(code: string, key: string) {
-  return createCard(cardTypeId, tenantId, `${PREFIX}${code}`, {
+/** Create a holder holding the given photo. */
+function holderWithPhoto(code: string, key: string) {
+  return createHolder(holderTypeId, tenantId, `${PREFIX}${code}`, {
     [photoFieldId]: key,
   });
 }
 
 describe("sweepUnusedPhotos", () => {
-  it("keeps the photos of cards, avatars, logos and designs, in any state", async () => {
+  it("keeps the photos of holders, avatars, logos and designs, in any state", async () => {
     const keys = {
       active: put("active"),
       archived: put("archived"),
@@ -100,26 +100,26 @@ describe("sweepUnusedPhotos", () => {
       design: put("design", "card-designs"),
       legacyDesign: put("legacy-design", "card-designs"),
     };
-    await cardWithPhoto("active", keys.active);
-    const archived = await cardWithPhoto("archived", keys.archived);
+    await holderWithPhoto("active", keys.active);
+    const archived = await holderWithPhoto("archived", keys.archived);
     await db
-      .update(cards)
+      .update(holders)
       .set({
         status: "archived",
         archivedAt: new Date(),
         statusBeforeArchive: "active",
       })
-      .where(eq(cards.id, archived.id));
-    // A second card type whose photo field has been switched off.
-    const other = await createCardType(tenantId, {
+      .where(eq(holders.id, archived.id));
+    // A second holder type whose photo field has been switched off.
+    const other = await createHolderType(tenantId, {
       name: `${PREFIX}type2`,
       fieldDefinitions: [{ name: "photo", label: "Photo", fieldType: "photo" }],
     });
     const [field] = await db
       .select({ id: fieldDefinitions.id })
       .from(fieldDefinitions)
-      .where(eq(fieldDefinitions.cardTypeId, other.id));
-    await createCard(other.id, tenantId, `${PREFIX}disabled`, {
+      .where(eq(fieldDefinitions.holderTypeId, other.id));
+    await createHolder(other.id, tenantId, `${PREFIX}disabled`, {
       [field.id]: keys.disabledField,
     });
     await db
@@ -163,29 +163,29 @@ describe("sweepUnusedPhotos", () => {
     expect([...bucket.keys()].sort()).toEqual(Object.values(keys).sort());
   });
 
-  it("deletes a replaced photo although the card's history still names it", async () => {
+  it("deletes a replaced photo although the holder's history still names it", async () => {
     const before = put("before");
     const after = put("after");
-    await cardWithPhoto("c", before);
-    await updateCard(`${PREFIX}c`, tenantId, { [photoFieldId]: after });
+    await holderWithPhoto("c", before);
+    await updateHolder(`${PREFIX}c`, tenantId, { [photoFieldId]: after });
 
     await sweepUnusedPhotos();
 
     expect([...bucket.keys()]).toEqual([after]);
   });
 
-  it("keeps a photo shared with another card when one of them is purged", async () => {
+  it("keeps a photo shared with another holder when one of them is purged", async () => {
     const shared = put("shared");
-    const first = await cardWithPhoto("one", shared);
-    await cardWithPhoto("two", shared);
-    await db.delete(cards).where(eq(cards.id, first.id));
+    const first = await holderWithPhoto("one", shared);
+    await holderWithPhoto("two", shared);
+    await db.delete(holders).where(eq(holders.id, first.id));
 
     expect(await sweepUnusedPhotos()).toMatchObject({ inUse: 1, deleted: 0 });
     expect(bucket.has(shared)).toBe(true);
   });
 
   it("deletes nothing on a dry run", async () => {
-    await cardWithPhoto("c", put("used"));
+    await holderWithPhoto("c", put("used"));
     put("unused");
     expect(await sweepUnusedPhotos({ dryRun: true })).toMatchObject({
       status: "dry_run",
@@ -196,7 +196,7 @@ describe("sweepUnusedPhotos", () => {
   });
 
   it("deletes nothing above the limit", async () => {
-    await cardWithPhoto("c", put("used"));
+    await holderWithPhoto("c", put("used"));
     for (let i = 0; i <= PHOTO_CLEANUP_MAX_DELETIONS; i += 1) put(`unused-${i}`);
     const size = bucket.size;
 
@@ -217,7 +217,7 @@ describe("sweepUnusedPhotos", () => {
   });
 
   it("reports the photos the store refused to delete", async () => {
-    await cardWithPhoto("c", put("used"));
+    await holderWithPhoto("c", put("used"));
     undeletable.add(put("stuck"));
     put("unused");
     expect(await sweepUnusedPhotos()).toMatchObject({ deleted: 1, failed: 1 });
@@ -226,7 +226,7 @@ describe("sweepUnusedPhotos", () => {
 
 describe("the daily job", () => {
   it("does not touch the bucket outside production", async () => {
-    await cardWithPhoto("c", put("used"));
+    await holderWithPhoto("c", put("used"));
     put("unused");
     for (const environment of ["", "preview", "development"]) {
       vi.stubEnv("VERCEL_ENV", environment);
@@ -235,20 +235,20 @@ describe("the daily job", () => {
     expect(bucket.size).toBe(2);
   });
 
-  it("removes the photo of a card purged in the same run", async () => {
+  it("removes the photo of a holder purged in the same run", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("CRON_SECRET", "secret");
     const kept = put("kept");
-    await cardWithPhoto("kept", kept);
-    const expired = await cardWithPhoto("expired", put("expired"));
+    await holderWithPhoto("kept", kept);
+    const expired = await holderWithPhoto("expired", put("expired"));
     await db
-      .update(cards)
+      .update(holders)
       .set({
         status: "archived",
         archivedAt: new Date("2020-01-01"),
         statusBeforeArchive: "active",
       })
-      .where(eq(cards.id, expired.id));
+      .where(eq(holders.id, expired.id));
 
     const response = await purgeEndpoint(
       new NextRequest("http://localhost/api/cron/purge-archived", {
@@ -258,7 +258,7 @@ describe("the daily job", () => {
 
     const { data } = await response.json();
     expect(data).toMatchObject({
-      deletedCards: 1,
+      deletedHolders: 1,
       photos: { status: "completed", deleted: 1 },
     });
     expect([...bucket.keys()]).toEqual([kept]);

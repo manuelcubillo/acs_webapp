@@ -1,15 +1,15 @@
 /**
  * Validation System - Engine
  *
- * Orchestrates field and card validation using the validator registry.
+ * Orchestrates field and holder validation using the validator registry.
  * Environment-agnostic: runs identically in browser, server, and tests.
  *
  * Usage:
  *   // Single field
  *   const result = validateField({ fieldDefinition, value });
  *
- *   // Full card (use this in form submit AND API routes)
- *   const result = validateCard(fieldDefinitions, values);
+ *   // Full holder (use this in form submit AND API routes)
+ *   const result = validateHolder(fieldDefinitions, values);
  */
 
 import { VALIDATOR_REGISTRY } from "./validators";
@@ -114,17 +114,17 @@ export function validateField(context: FieldValidationContext): ValidationResult
 }
 
 /**
- * Validate all fields of a card at once.
+ * Validate all fields of a holder at once.
  *
  * This is the top-level function called both in:
  * - Frontend: on form submit, to show inline errors.
- * - Backend: in the DAL createCard/updateCard, as a second safety net.
+ * - Backend: in the DAL createHolder/updateHolder, as a second safety net.
  *
- * @param fieldDefinitions - Active field definitions for the card type.
+ * @param fieldDefinitions - Active field definitions for the holder type.
  * @param values           - Map of fieldDefinitionId → value.
  * @returns Aggregated ValidationResult across all fields.
  */
-export function validateCard(
+export function validateHolder(
   fieldDefinitions: FieldDefinitionShape[],
   values: Record<string, unknown>,
 ): ValidationResult {

@@ -59,10 +59,10 @@ const ActionHistoryFiltersSchema = z.object({
   // Every log_type: /history is the audit surface. The FEED still shows only
   // scans and actions — that whitelist lives in `getActivityFeed`.
   logTypes: z.array(z.enum(["scan", "action", "card_edit", "lifecycle"])).optional(),
-  cardTypeIds: z.array(z.string().uuid()).optional(),
+  holderTypeIds: z.array(z.string().uuid()).optional(),
   actionDefinitionIds: z.array(z.string().uuid()).optional(),
   executedBy: z.string().optional(),
-  cardCode: z.string().max(500).optional(),
+  holderCode: z.string().max(500).optional(),
   fieldFilters: z.array(FieldFilterSchema).optional(),
 });
 
@@ -114,7 +114,7 @@ export async function exportActionHistoryAction(
 
 /**
  * Returns dropdown options for the history filter panel:
- * card types, action definitions, and users for this tenant.
+ * holder types, action definitions, and users for this tenant.
  */
 export async function getHistoryFilterOptionsAction(): Promise<
   ActionResult<HistoryFilterOptions>
@@ -126,17 +126,17 @@ export async function getHistoryFilterOptionsAction(): Promise<
 }
 
 /**
- * Returns filterable field definitions for a card type.
- * Photo fields are excluded. Used by HistoryFieldFilters when a card type
+ * Returns filterable field definitions for a holder type.
+ * Photo fields are excluded. Used by HistoryFieldFilters when a holder type
  * is selected to populate the field filter builder.
  * @deprecated Prefer getCommonFieldDefinitionsAction for new code.
  */
 export async function getFieldDefinitionsForFilterAction(
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<ActionResult<FilterableFieldDefinition[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
-    const parsed = z.string().uuid().parse(cardTypeId);
+    const parsed = z.string().uuid().parse(holderTypeId);
     return excludeSystemFields(
       await getFilterableFieldDefinitions(parsed, tenantId),
     );
@@ -144,20 +144,20 @@ export async function getFieldDefinitionsForFilterAction(
 }
 
 /**
- * Returns common field definitions across one or more card types.
+ * Returns common field definitions across one or more holder types.
  * Photo fields are excluded. A field is "common" when it has the same
- * name + fieldType in ALL selected card types.
+ * name + fieldType in ALL selected holder types.
  * Used by FieldFilterBuilder for multi-type field-level filtering.
  */
 export async function getCommonFieldDefinitionsAction(
-  cardTypeIds: string[],
+  holderTypeIds: string[],
 ): Promise<ActionResult<CommonFieldDefinition[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
-    const parsed = z.array(z.string().uuid()).min(1).parse(cardTypeIds);
+    const parsed = z.array(z.string().uuid()).min(1).parse(holderTypeIds);
     // Filtered at the boundary, not in the DAL: `getCommonFieldDefinitions` is
     // the unfiltered source of truth, and both consumers of THIS action
-    // (CardList's and HistoryFilters' field-filter builders) are user-facing
+    // (HolderList's and HistoryFilters' field-filter builders) are user-facing
     // pickers. A system field is not something an operator filters on.
     return excludeSystemFields(
       await getCommonFieldDefinitions(parsed, tenantId),

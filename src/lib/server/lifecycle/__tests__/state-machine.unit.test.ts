@@ -38,17 +38,17 @@ describe("status predicates", () => {
 
 describe("activate", () => {
   it.each(["inactive", "expired"] as const)("allows %s -> active", (from) => {
-    expect(() => assertTransitionAllowed("activate", from, "Card")).not.toThrow();
+    expect(() => assertTransitionAllowed("activate", from, "Holder")).not.toThrow();
   });
 
   it("rejects active -> active", () => {
-    expect(() => assertTransitionAllowed("activate", "active", "Card")).toThrow(
+    expect(() => assertTransitionAllowed("activate", "active", "Holder")).toThrow(
       ValidationError,
     );
   });
 
-  it("rejects activating an archived card and points at restore", () => {
-    expect(() => assertTransitionAllowed("activate", "archived", "Card")).toThrow(
+  it("rejects activating an archived holder and points at restore", () => {
+    expect(() => assertTransitionAllowed("activate", "archived", "Holder")).toThrow(
       /archived[\s\S]*Restore it from the trash first/,
     );
   });
@@ -57,22 +57,22 @@ describe("activate", () => {
 describe("deactivate", () => {
   it("allows active -> inactive", () => {
     expect(() =>
-      assertTransitionAllowed("deactivate", "active", "Card"),
+      assertTransitionAllowed("deactivate", "active", "Holder"),
     ).not.toThrow();
   });
 
   it.each(["inactive", "expired"] as const)(
     "rejects %s -> inactive (already off)",
     (from) => {
-      expect(() => assertTransitionAllowed("deactivate", from, "Card")).toThrow(
+      expect(() => assertTransitionAllowed("deactivate", from, "Holder")).toThrow(
         ValidationError,
       );
     },
   );
 
-  it("rejects deactivating an archived card", () => {
+  it("rejects deactivating an archived holder", () => {
     expect(() =>
-      assertTransitionAllowed("deactivate", "archived", "Card"),
+      assertTransitionAllowed("deactivate", "archived", "Holder"),
     ).toThrow(ValidationError);
   });
 });
@@ -82,13 +82,13 @@ describe("archive", () => {
     "allows %s -> archived",
     (from) => {
       expect(() =>
-        assertTransitionAllowed("archive", from, "Card"),
+        assertTransitionAllowed("archive", from, "Holder"),
       ).not.toThrow();
     },
   );
 
   it("rejects archiving something already archived", () => {
-    expect(() => assertTransitionAllowed("archive", "archived", "Card")).toThrow(
+    expect(() => assertTransitionAllowed("archive", "archived", "Holder")).toThrow(
       ValidationError,
     );
   });
@@ -98,27 +98,27 @@ describe("restore", () => {
   it.each(["active", "inactive", "expired"] as const)(
     "returns the pre-archive status %s",
     (before) => {
-      expect(assertCanRestore("archived", before, "Card")).toBe(before);
+      expect(assertCanRestore("archived", before, "Holder")).toBe(before);
     },
   );
 
   it.each(["active", "inactive", "expired"] as const)(
-    "rejects restoring a card that is %s, not archived",
+    "rejects restoring a holder that is %s, not archived",
     (current) => {
-      expect(() => assertCanRestore(current, "active", "Card")).toThrow(
+      expect(() => assertCanRestore(current, "active", "Holder")).toThrow(
         /not archived/,
       );
     },
   );
 
   it("rejects restore when the pre-archive status is missing", () => {
-    expect(() => assertCanRestore("archived", null, "Card")).toThrow(
+    expect(() => assertCanRestore("archived", null, "Holder")).toThrow(
       /corrupted trash metadata/,
     );
   });
 
   it("rejects restore when the pre-archive status is itself archived", () => {
-    expect(() => assertCanRestore("archived", "archived", "Card")).toThrow(
+    expect(() => assertCanRestore("archived", "archived", "Holder")).toThrow(
       /corrupted trash metadata/,
     );
   });
@@ -134,10 +134,10 @@ describe("targetStatus", () => {
 
 describe("error messages name the entity", () => {
   it("uses the entity label given by the caller", () => {
-    expect(() => assertTransitionAllowed("archive", "archived", "CardType")).toThrow(
-      /CardType/,
+    expect(() => assertTransitionAllowed("archive", "archived", "HolderType")).toThrow(
+      /HolderType/,
     );
-    expect(() => assertCanRestore("active", null, "CardType")).toThrow(/CardType/);
+    expect(() => assertCanRestore("active", null, "HolderType")).toThrow(/HolderType/);
   });
 });
 
@@ -149,7 +149,7 @@ describe("transition matrix is exhaustive", () => {
       for (const t of ["activate", "deactivate", "archive"] as const) {
         let threw = false;
         try {
-          assertTransitionAllowed(t, status, "Card");
+          assertTransitionAllowed(t, status, "Holder");
         } catch (e) {
           threw = true;
           expect(e).toBeInstanceOf(ValidationError);

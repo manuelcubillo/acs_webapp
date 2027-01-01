@@ -3,12 +3,12 @@
  *
  * Custom action strategy for the single tenant whose `tenants.scan_strategy` is
  * `"invitation"`. That tenant sells guest access on a half-day basis and keeps
- * the balance on two number fields of the card:
+ * the balance on two number fields of the holder:
  *
  *   INVITATIONS      — full invitations. One covers a whole day.
  *   HALF_INVITATION  — half-invitation credits. One covers a short visit.
  *
- * A third field, boolean, selects the accounting model per card:
+ * A third field, boolean, selects the accounting model per holder:
  *
  *   PURCHASE_MODE    — "compra invitaciones". When true the holder BUYS their
  *                      invitations outright instead of drawing on a duration-based
@@ -35,7 +35,7 @@
  *
  * R2 · GUEST_EXIT — with `N` the exit instant, `D` its local date and
  *      `cutoff = N − 5h`:
- *   1. spent    = GUEST_ENTRY executions on this card that consumed a full
+ *   1. spent    = GUEST_ENTRY executions on this holder that consumed a full
  *                 INVITATIONS unit (R1.2), whose local date is `D` AND whose
  *                 `executedAt >= cutoff` — i.e. entries still inside the
  *                 half-price window.
@@ -43,7 +43,7 @@
  *                 there are none. A refund granted before the oldest entry we
  *                 are still counting cannot have been granted against any of
  *                 them, so it must not consume one of their refunds.
- *   3. refunded = GUEST_EXIT executions on this card, local date `D`, with
+ *   3. refunded = GUEST_EXIT executions on this holder, local date `D`, with
  *                 `executedAt >= since`, that already granted a half-invitation.
  *   4. refunded < spent → grant one HALF_INVITATION.
  *   5. otherwise        → no balance change.
@@ -51,14 +51,14 @@
  *   The comparison IS the cap: at most one half-invitation returned per full
  *   invitation consumed inside the window. It is order-independent and needs no
  *   entry↔exit pairing key, which is what makes it correct when several guests
- *   are on one card at once — with entries at N−6h and N−1h and two exits at N,
+ *   are on one holder at once — with entries at N−6h and N−1h and two exits at N,
  *   exactly one refund is granted. The log cannot say WHICH guest left, but the
  *   aggregate is right.
  *
  *   An entry that has aged past 5 hours, or that happened on the previous local
  *   day, is simply not counted, so the exit that follows it refunds nothing.
  *
- * R4 · PURCHASE_MODE — evaluated per card, on both handled actions:
+ * R4 · PURCHASE_MODE — evaluated per holder, on both handled actions:
  *   1. GUEST_ENTRY keeps R1's preference — a half credit is still spent first,
  *      because a credit the holder already owns is still theirs to spend — but
  *      an entry that consumes a full invitation is marked `purchase_spent`
@@ -89,7 +89,7 @@
  * Each entry/exit annotates its own `action_logs` row through the existing
  * strategy metadata channel (`ActionStrategyResult.metadata`, merged into the
  * log by `executeAction`) with a discriminated `invitationSettlement` marker.
- * R2 reads those markers back via `ctx.getCardActionHistory`. No inference from
+ * R2 reads those markers back via `ctx.getHolderActionHistory`. No inference from
  * before/after values, no new persistent state, no schema change.
  *
  * ─── Structure ───────────────────────────────────────────────────────────────
@@ -180,10 +180,10 @@ export const DATE_METADATA_KEY = "invitationDate";
 export const MODE_METADATA_KEY = "invitationMode";
 
 /**
- * History paging. `getCardActionHistory` returns newest-first, so the scan stops
+ * History paging. `getHolderActionHistory` returns newest-first, so the scan stops
  * as soon as it reaches a row older than today; the page cap is a safety belt
  * against an unbounded loop, not an expected limit — it allows 500 executions of
- * a single action on a single card in one day.
+ * a single action on a single holder in one day.
  */
 const HISTORY_PAGE_SIZE = 100;
 const HISTORY_MAX_PAGES = 5;
@@ -224,7 +224,7 @@ export type InvitationSettlement =
  */
 export type InvitationMode = "purchase" | "duration" | "slot";
 
-/** The card's two invitation counters. */
+/** The holder's two invitation counters. */
 export interface InvitationBalances {
   invitations: number;
   halfInvitations: number;
@@ -306,7 +306,7 @@ export function resolveLocalDate(
 /**
  * Coerce a stored field value to a usable counter.
  *
- * A card whose balance field was never filled in has no `field_values` row at
+ * A holder whose balance field was never filled in has no `field_values` row at
  * all, so the read yields null — that must count as 0, not as an error.
  *
  * @param value - Raw value from `readField` / `ctx.currentValue`.
@@ -320,7 +320,7 @@ export function toBalance(value: unknown): number {
  * Coerce a stored field value to a boolean flag.
  *
  * Strict on purpose: only a real `true` turns purchase mode on. `readField`
- * yields null both for a boolean field that was never set on this card and for
+ * yields null both for a boolean field that was never set on this holder and for
  * an id that resolves to no field definition at all, and both of those must
  * mean OFF — so a flag that is absent, cleared or misconfigured leaves R1/R2
  * behaviour exactly as it was. Same inert-until-configured default as the rest
@@ -440,8 +440,8 @@ export function earliestExecutedAt(
  * — the exact case of a long visit refunded hours ago followed by a short visit
  * now.
  *
- * @param entryRecords - GUEST_ENTRY rows for the card (any order).
- * @param exitRecords  - GUEST_EXIT rows for the card (any order).
+ * @param entryRecords - GUEST_ENTRY rows for the holder (any order).
+ * @param exitRecords  - GUEST_EXIT rows for the holder (any order).
  * @param now          - The exit instant being settled.
  * @param timeZone     - IANA timezone; defaults to the tenant's.
  * @returns The two counts R2.4 compares.
@@ -495,7 +495,7 @@ export function buildRefundCounters(
  * out of R2's refundable count for good.
  *
  * @param balances     - Current counters.
- * @param purchaseMode - The card's R4 flag.
+ * @param purchaseMode - The holder's R4 flag.
  * @returns The settlement and the resulting balances.
  */
 export function decideEntry(
@@ -530,7 +530,7 @@ export function decideEntry(
  * `spent` at 0 and refunds nothing.
  *
  * R4.2 rides the same function: `counters === null` means duration accounting
- * does not apply to this card, and nothing is ever returned. Null rather than
+ * does not apply to this holder, and nothing is ever returned. Null rather than
  * zeroed counters because the two are not the same claim —
  * `{ spent: 0, refunded: 0 }` asserts a history read that, under purchase mode,
  * never happened.
@@ -538,7 +538,7 @@ export function decideEntry(
  * @param balances - Current counters.
  * @param counters - In-window entry/refund counts from the log, or null when
  *                   purchase mode (R4.2) disables duration accounting for this
- *                   card.
+ *                   holder.
  * @returns The settlement and the resulting balances.
  */
 export function decideExit(
@@ -576,7 +576,7 @@ function readBalanceField(
   return ctx.readField(fieldDefinitionId).then(toBalance);
 }
 
-/** Read both counters for the card being acted on. */
+/** Read both counters for the holder being acted on. */
 async function readBalances(
   ctx: ActionStrategyContext,
 ): Promise<InvitationBalances> {
@@ -588,7 +588,7 @@ async function readBalances(
 }
 
 /**
- * Read the card's R4 purchase-mode flag.
+ * Read the holder's R4 purchase-mode flag.
  *
  * Not routed through `readBalanceField`: that helper's `ctx.currentValue`
  * short-circuit is only valid for the action's TARGET field, and this flag is
@@ -600,7 +600,7 @@ function readPurchaseMode(ctx: ActionStrategyContext): Promise<boolean> {
 }
 
 /**
- * Fetch this card's executions of one action definition that happened on the
+ * Fetch this holder's executions of one action definition that happened on the
  * given local day.
  *
  * Rows come back newest-first, so the walk stops at the first row belonging to
@@ -611,7 +611,7 @@ function readPurchaseMode(ctx: ActionStrategyContext): Promise<boolean> {
  * `buildRefundCounters`, which is pure. Collecting the whole day and narrowing
  * in memory keeps the paging loop's stop condition a simple string comparison.
  *
- * @param ctx                - The strategy context (card-scoped reader).
+ * @param ctx                - The strategy context (holder-scoped reader).
  * @param actionDefinitionId - Which action's executions to collect.
  * @param today              - The local day to collect, as `YYYY-MM-DD`.
  * @returns The matching rows, newest first.
@@ -624,7 +624,7 @@ async function collectSameDayExecutions(
   const collected: ActionHistoryRecord[] = [];
 
   for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
-    const rows = await ctx.getCardActionHistory({
+    const rows = await ctx.getHolderActionHistory({
       logType: "action",
       actionDefinitionId,
       limit: HISTORY_PAGE_SIZE,
@@ -674,10 +674,10 @@ async function collectSameDayExecutions(
  * This is the same trade-off already documented on `executeAction` and on
  * `ActionStrategyHelpers.setFieldValue`, and is not worked around here.
  *
- * RACE WINDOW: two concurrent executions on the same card both read the balance
+ * RACE WINDOW: two concurrent executions on the same holder both read the balance
  * before either writes, so both settle against the same pre-state — two entries
  * can spend the same credit, and two exits can refund past the cap. Inherent to
- * the same driver limitation; the operator workflow (one operator, one card at a
+ * the same driver limitation; the operator workflow (one operator, one holder at a
  * time at a physical gate) makes it a theoretical rather than practical concern.
  */
 async function applyDecision(
@@ -735,8 +735,8 @@ async function handleGuestEntry(
  * holds unrefunded full-invitation entries. R4.2 short-circuits the whole rule.
  *
  * The flag is read in its own wave, ahead of the history, precisely so that a
- * purchase-mode card never pays for the two same-day history reads it has no
- * use for. That is the literal meaning of "no time logic" for these cards, not
+ * purchase-mode holder never pays for the two same-day history reads it has no
+ * use for. That is the literal meaning of "no time logic" for these holders, not
  * an optimisation layered on top of it.
  */
 async function handleGuestExit(

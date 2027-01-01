@@ -4,24 +4,24 @@
  * Per-tenant operational dashboard configuration.
  * One row per tenant (upserted on save — never inserted twice).
  *
- * Also manages card_type_summary_fields: the fields displayed inline on
- * each activity feed entry for quick card identification.
+ * Also manages holder_type_summary_fields: the fields displayed inline on
+ * each activity feed entry for quick holder identification.
  */
 
 import { eq, and, asc, ne, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   dashboardSettings,
-  cardTypeSummaryFields,
+  holderTypeSummaryFields,
   fieldDefinitions,
 } from "@/lib/db/schema";
-import { assertCardTypeInTenant, cardTypeInTenant } from "./tenant-scope";
+import { assertHolderTypeInTenant, holderTypeInTenant } from "./tenant-scope";
 import type {
   DashboardSettings,
-  CardTypeSummaryField,
+  HolderTypeSummaryField,
   FeedSummaryFieldConfig,
   UpsertDashboardSettingsInput,
-  SetCardTypeSummaryFieldsInput,
+  SetHolderTypeSummaryFieldsInput,
 } from "./types";
 
 // ─── Dashboard Settings ───────────────────────────────────────────────────────
@@ -84,68 +84,68 @@ export async function upsertDashboardSettings(
   return row;
 }
 
-// ─── Card Type Summary Fields ─────────────────────────────────────────────────
+// ─── Holder Type Summary Fields ─────────────────────────────────────────────────
 
 /**
- * Get the configured summary fields for a card type, ordered by position.
+ * Get the configured summary fields for a holder type, ordered by position.
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
- * @returns Ordered list of summary field rows; empty when the card type belongs
+ * @returns Ordered list of summary field rows; empty when the holder type belongs
  *   to another tenant.
  */
-export async function getSummaryFieldsForCardType(
-  cardTypeId: string,
+export async function getSummaryFieldsForHolderType(
+  holderTypeId: string,
   tenantId: string,
-): Promise<CardTypeSummaryField[]> {
+): Promise<HolderTypeSummaryField[]> {
   return db
     .select()
-    .from(cardTypeSummaryFields)
+    .from(holderTypeSummaryFields)
     .where(
       and(
-        eq(cardTypeSummaryFields.cardTypeId, cardTypeId),
-        eq(cardTypeSummaryFields.tenantId, tenantId),
+        eq(holderTypeSummaryFields.holderTypeId, holderTypeId),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
       ),
     )
-    .orderBy(asc(cardTypeSummaryFields.position));
+    .orderBy(asc(holderTypeSummaryFields.position));
 }
 
 /**
- * Get summary fields for multiple card types in a single query.
- * Returns a map keyed by cardTypeId for efficient lookup.
+ * Get summary fields for multiple holder types in a single query.
+ * Returns a map keyed by holderTypeId for efficient lookup.
  *
- * @param cardTypeIds - Array of card type UUIDs.
+ * @param holderTypeIds - Array of holder type UUIDs.
  * @param tenantId    - Tenant UUID (for security scoping).
- * @returns Map of cardTypeId → sorted summary field rows.
+ * @returns Map of holderTypeId → sorted summary field rows.
  */
-export async function getSummaryFieldsForCardTypes(
-  cardTypeIds: string[],
+export async function getSummaryFieldsForHolderTypes(
+  holderTypeIds: string[],
   tenantId: string,
-): Promise<Map<string, CardTypeSummaryField[]>> {
-  if (cardTypeIds.length === 0) return new Map();
+): Promise<Map<string, HolderTypeSummaryField[]>> {
+  if (holderTypeIds.length === 0) return new Map();
 
   const rows = await db
     .select()
-    .from(cardTypeSummaryFields)
+    .from(holderTypeSummaryFields)
     .where(
       and(
-        eq(cardTypeSummaryFields.tenantId, tenantId),
-        inArray(cardTypeSummaryFields.cardTypeId, cardTypeIds),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
+        inArray(holderTypeSummaryFields.holderTypeId, holderTypeIds),
       ),
     )
-    .orderBy(asc(cardTypeSummaryFields.cardTypeId), asc(cardTypeSummaryFields.position));
+    .orderBy(asc(holderTypeSummaryFields.holderTypeId), asc(holderTypeSummaryFields.position));
 
-  const map = new Map<string, CardTypeSummaryField[]>();
+  const map = new Map<string, HolderTypeSummaryField[]>();
   for (const row of rows) {
-    const existing = map.get(row.cardTypeId) ?? [];
+    const existing = map.get(row.holderTypeId) ?? [];
     existing.push(row);
-    map.set(row.cardTypeId, existing);
+    map.set(row.holderTypeId, existing);
   }
   return map;
 }
 
 /**
- * Summary field configuration for every card type of a tenant, shipped to the
+ * Summary field configuration for every holder type of a tenant, shipped to the
  * dashboard client at page load.
  *
  * The dashboard builds the feed rows for its own scans locally instead of
@@ -154,80 +154,80 @@ export async function getSummaryFieldsForCardTypes(
  * how to label them — has to be sent ahead of time. It is small and static.
  *
  * `label` and `fieldType` are included rather than resolved client-side from
- * the card: a card carries no field value row for a field left empty, so the
+ * the holder: a holder carries no field value row for a field left empty, so the
  * client would silently drop a configured-but-empty summary field that the
  * server-built feed renders as "—".
  *
  * Photo fields are excluded, mirroring `getActivityFeed`. The feed shows a
- * card's photo as a thumbnail; a photo's *value* is an object key, which the
+ * holder's photo as a thumbnail; a photo's *value* is an object key, which the
  * row would print as raw text.
  *
  * @param tenantId - Tenant UUID.
- * @returns Map of cardTypeId → ordered summary field config.
+ * @returns Map of holderTypeId → ordered summary field config.
  */
 export async function getFeedSummaryFieldConfig(
   tenantId: string,
 ): Promise<Map<string, FeedSummaryFieldConfig[]>> {
   const rows = await db
     .select({
-      cardTypeId: cardTypeSummaryFields.cardTypeId,
-      fieldDefinitionId: cardTypeSummaryFields.fieldDefinitionId,
+      holderTypeId: holderTypeSummaryFields.holderTypeId,
+      fieldDefinitionId: holderTypeSummaryFields.fieldDefinitionId,
       label: fieldDefinitions.label,
       fieldType: fieldDefinitions.fieldType,
     })
-    .from(cardTypeSummaryFields)
+    .from(holderTypeSummaryFields)
     .innerJoin(
       fieldDefinitions,
-      eq(cardTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
+      eq(holderTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
     )
     .where(
       and(
-        eq(cardTypeSummaryFields.tenantId, tenantId),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
         ne(fieldDefinitions.fieldType, "photo"),
       ),
     )
-    .orderBy(asc(cardTypeSummaryFields.position));
+    .orderBy(asc(holderTypeSummaryFields.position));
 
   const map = new Map<string, FeedSummaryFieldConfig[]>();
   for (const row of rows) {
-    const existing = map.get(row.cardTypeId) ?? [];
+    const existing = map.get(row.holderTypeId) ?? [];
     existing.push({
       fieldDefinitionId: row.fieldDefinitionId,
       label: row.label,
       fieldType: row.fieldType,
     });
-    map.set(row.cardTypeId, existing);
+    map.set(row.holderTypeId, existing);
   }
   return map;
 }
 
 /**
- * Replace the summary fields for a card type with a new ordered list.
- * Deletes the tenant's existing rows for the card type, then inserts the new ones.
+ * Replace the summary fields for a holder type with a new ordered list.
+ * Deletes the tenant's existing rows for the holder type, then inserts the new ones.
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - New ordered list of field definition IDs.
  * @returns The newly created summary field rows.
- * @throws {NotFoundError} If the card type does not exist within the tenant.
+ * @throws {NotFoundError} If the holder type does not exist within the tenant.
  */
-export async function setCardTypeSummaryFields(
-  cardTypeId: string,
+export async function setHolderTypeSummaryFields(
+  holderTypeId: string,
   tenantId: string,
-  input: SetCardTypeSummaryFieldsInput,
-): Promise<CardTypeSummaryField[]> {
-  await assertCardTypeInTenant(cardTypeId, tenantId);
+  input: SetHolderTypeSummaryFieldsInput,
+): Promise<HolderTypeSummaryField[]> {
+  await assertHolderTypeInTenant(holderTypeId, tenantId);
 
-  // Validate that all specified fields belong to this card type and are active.
+  // Validate that all specified fields belong to this holder type and are active.
   if (input.fieldDefinitionIds.length > 0) {
     const fields = await db
       .select({ id: fieldDefinitions.id })
       .from(fieldDefinitions)
       .where(
         and(
-          eq(fieldDefinitions.cardTypeId, cardTypeId),
+          eq(fieldDefinitions.holderTypeId, holderTypeId),
           eq(fieldDefinitions.isActive, true),
-          cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+          holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
         ),
       );
 
@@ -235,7 +235,7 @@ export async function setCardTypeSummaryFields(
     for (const fid of input.fieldDefinitionIds) {
       if (!validIds.has(fid)) {
         throw new Error(
-          `Field definition "${fid}" does not belong to card type "${cardTypeId}" or is inactive.`,
+          `Field definition "${fid}" does not belong to holder type "${holderTypeId}" or is inactive.`,
         );
       }
     }
@@ -246,13 +246,13 @@ export async function setCardTypeSummaryFields(
   // but this is acceptable for settings updates which are low-frequency and
   // admin-only. Use the WebSocket driver if atomicity is required.
 
-  // Delete the tenant's existing summary fields for this card type.
+  // Delete the tenant's existing summary fields for this holder type.
   await db
-    .delete(cardTypeSummaryFields)
+    .delete(holderTypeSummaryFields)
     .where(
       and(
-        eq(cardTypeSummaryFields.cardTypeId, cardTypeId),
-        eq(cardTypeSummaryFields.tenantId, tenantId),
+        eq(holderTypeSummaryFields.holderTypeId, holderTypeId),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
       ),
     );
 
@@ -260,11 +260,11 @@ export async function setCardTypeSummaryFields(
 
   // Insert new ones in order.
   const rows = await db
-    .insert(cardTypeSummaryFields)
+    .insert(holderTypeSummaryFields)
     .values(
       input.fieldDefinitionIds.map((fid, idx) => ({
         tenantId,
-        cardTypeId,
+        holderTypeId,
         fieldDefinitionId: fid,
         position: idx,
       })),

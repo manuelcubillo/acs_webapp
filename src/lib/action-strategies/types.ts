@@ -15,7 +15,7 @@
  * imported from anywhere (DAL, strategies, tests) without creating cycles.
  */
 
-import type { ActionType, Card, FieldType } from "@/lib/dal/types";
+import type { ActionType, Holder, FieldType } from "@/lib/dal/types";
 
 /**
  * Known strategy keys. Each value must correspond to a possible value of the
@@ -87,8 +87,8 @@ export interface ActionHistoryRecord {
   metadata: Record<string, unknown> | null;
 }
 
-/** Filters for {@link ActionStrategyHelpers.getCardActionHistory}. */
-export interface GetCardActionHistoryOptions {
+/** Filters for {@link ActionStrategyHelpers.getHolderActionHistory}. */
+export interface GetHolderActionHistoryOptions {
   /** Max rows to return (default 100). */
   limit?: number;
   /** Rows to skip (default 0). */
@@ -100,28 +100,28 @@ export interface GetCardActionHistoryOptions {
 }
 
 /**
- * Read/write helpers made available to a strategy. They are scoped to the card
- * being acted on (the card id is captured when the context is built), so the
+ * Read/write helpers made available to a strategy. They are scoped to the holder
+ * being acted on (the holder id is captured when the context is built), so the
  * strategy never has to pass it around.
  */
 export interface ActionStrategyHelpers {
   /**
-   * Read the card's prior action log, newest first. Use this to reconstruct
+   * Read the holder's prior action log, newest first. Use this to reconstruct
    * temporal facts ("last entry at…", "how many times checked…").
    */
-  getCardActionHistory(
-    options?: GetCardActionHistoryOptions,
+  getHolderActionHistory(
+    options?: GetHolderActionHistoryOptions,
   ): Promise<ActionHistoryRecord[]>;
 
   /**
-   * Read the current value of ANY field on this card (not just the target).
+   * Read the current value of ANY field on this holder (not just the target).
    * Returns null when the field has no stored value. Uses the same
    * type-aware extraction as the rest of the DAL.
    */
   readField(fieldDefinitionId: string): Promise<unknown>;
 
   /**
-   * Write a value to a field on this card directly.
+   * Write a value to a field on this holder directly.
    *
    * Prefer returning `{ newValue }` for the action's TARGET field — that write
    * goes through `executeAction`'s standard upsert AND is captured in the audit
@@ -144,8 +144,8 @@ export interface ActionStrategyHelpers {
 export interface ActionStrategyContext extends ActionStrategyHelpers {
   /** Tenant this execution belongs to (from the authenticated session). */
   tenantId: string;
-  /** The card being acted on (base row: id, code, cardTypeId, tenantId, status). */
-  card: Card;
+  /** The holder being acted on (base row: id, code, holderTypeId, tenantId, status). */
+  holder: Holder;
   /** The invoked action definition — the trigger to branch on. */
   action: StrategyAction;
   /** Current value of the target field (null when unset). */

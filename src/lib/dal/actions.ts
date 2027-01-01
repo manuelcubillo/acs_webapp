@@ -3,7 +3,7 @@
  *
  * Management of action definitions and atomic execution with real field mutation.
  *
- * Action definitions describe operations that modify a specific card field:
+ * Action definitions describe operations that modify a specific holder field:
  *   - increment / decrement: add/subtract `config.amount` from a numeric field
  *   - check / uncheck:       set a boolean field to true / false
  *
@@ -22,7 +22,7 @@ import {
   actionLogs,
   fieldDefinitions,
   fieldValues,
-  cards,
+  holders,
   tenants,
 } from "@/lib/db/schema";
 import {
@@ -31,12 +31,12 @@ import {
   ForbiddenOperationError,
 } from "./errors";
 import { mapValueToColumn, extractValue } from "./field-values";
-import { cardTypeInTenant, assertCardTypeInTenant } from "./tenant-scope";
+import { holderTypeInTenant, assertHolderTypeInTenant } from "./tenant-scope";
 import {
   resolveActionStrategy,
   createActionStrategyContext,
 } from "@/lib/action-strategies";
-import { captureCardSnapshot } from "@/lib/snapshots";
+import { captureHolderSnapshot } from "@/lib/snapshots";
 import type { StrategyAction } from "@/lib/action-strategies";
 import type {
   ActionDefinitionWithField,
@@ -93,35 +93,35 @@ function assertCompatible(actionType: ActionType, fieldType: FieldType): void {
 // ─── Action Definition CRUD ──────────────────────────────────────────────────
 
 /**
- * Create a new action definition for a card type.
+ * Create a new action definition for a holder type.
  *
  * Validates:
- *   1. The card type belongs to the tenant.
- *   2. The target field belongs to the same card type.
+ *   1. The holder type belongs to the tenant.
+ *   2. The target field belongs to the same holder type.
  *   3. The field type is compatible with the action type.
  *   4. For increment/decrement, config.amount must be a positive number.
  *
- * @param cardTypeId - The card type UUID.
+ * @param holderTypeId - The holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @param input      - Action definition data.
  * @returns The created action definition enriched with field info.
- * @throws {NotFoundError} If the card type does not exist within the tenant.
+ * @throws {NotFoundError} If the holder type does not exist within the tenant.
  */
 export async function createActionDefinition(
-  cardTypeId: string,
+  holderTypeId: string,
   tenantId: string,
   input: CreateActionDefinitionInput,
 ): Promise<ActionDefinitionWithField> {
-  await assertCardTypeInTenant(cardTypeId, tenantId);
+  await assertHolderTypeInTenant(holderTypeId, tenantId);
 
-  // Validate target field belongs to this card type
+  // Validate target field belongs to this holder type
   const [targetField] = await db
     .select()
     .from(fieldDefinitions)
     .where(
       and(
         eq(fieldDefinitions.id, input.targetFieldDefinitionId),
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.isActive, true),
       ),
     )
@@ -129,7 +129,7 @@ export async function createActionDefinition(
 
   if (!targetField) {
     throw new ValidationError(
-      `Field definition "${input.targetFieldDefinitionId}" not found or does not belong to card type "${cardTypeId}".`,
+      `Field definition "${input.targetFieldDefinitionId}" not found or does not belong to holder type "${holderTypeId}".`,
     );
   }
 
@@ -149,14 +149,14 @@ export async function createActionDefinition(
   const [countRow] = await db
     .select({ cnt: count() })
     .from(actionDefinitions)
-    .where(eq(actionDefinitions.cardTypeId, cardTypeId));
+    .where(eq(actionDefinitions.holderTypeId, holderTypeId));
 
   const position = input.position ?? Number(countRow?.cnt ?? 0);
 
   const [created] = await db
     .insert(actionDefinitions)
     .values({
-      cardTypeId,
+      holderTypeId,
       name: input.name,
       actionType: input.actionType,
       targetFieldDefinitionId: input.targetFieldDefinitionId,
@@ -198,7 +198,7 @@ export async function updateActionDefinition(
 ): Promise<ActionDefinitionWithField> {
   const inTenant = and(
     eq(actionDefinitions.id, id),
-    cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
+    holderTypeInTenant(actionDefinitions.holderTypeId, tenantId),
   );
 
   const [existing] = await db
@@ -274,7 +274,7 @@ export async function deactivateActionDefinition(
 ): Promise<void> {
   const inTenant = and(
     eq(actionDefinitions.id, id),
-    cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
+    holderTypeInTenant(actionDefinitions.holderTypeId, tenantId),
   );
 
   const [existing] = await db
@@ -303,21 +303,21 @@ export async function deactivateActionDefinition(
 }
 
 /**
- * Get all active action definitions for a card type, enriched with target field info.
+ * Get all active action definitions for a holder type, enriched with target field info.
  *
- * @param cardTypeId - The card type UUID.
+ * @param holderTypeId - The holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @returns Active action definitions ordered by position, with field metadata;
- *   empty when the card type belongs to another tenant.
+ *   empty when the holder type belongs to another tenant.
  */
-export async function getActionsForCardType(
-  cardTypeId: string,
+export async function getActionsForHolderType(
+  holderTypeId: string,
   tenantId: string,
 ): Promise<ActionDefinitionWithField[]> {
   return db
     .select({
       id: actionDefinitions.id,
-      cardTypeId: actionDefinitions.cardTypeId,
+      holderTypeId: actionDefinitions.holderTypeId,
       name: actionDefinitions.name,
       actionType: actionDefinitions.actionType,
       targetFieldDefinitionId: actionDefinitions.targetFieldDefinitionId,
@@ -342,28 +342,28 @@ export async function getActionsForCardType(
     )
     .where(
       and(
-        eq(actionDefinitions.cardTypeId, cardTypeId),
+        eq(actionDefinitions.holderTypeId, holderTypeId),
         eq(actionDefinitions.isActive, true),
-        cardTypeInTenant(actionDefinitions.cardTypeId, tenantId),
+        holderTypeInTenant(actionDefinitions.holderTypeId, tenantId),
       ),
     )
     .orderBy(asc(actionDefinitions.position));
 }
 
 /**
- * Get all active auto-execute action definitions for a card type.
+ * Get all active auto-execute action definitions for a holder type.
  * Used during operational scans to determine which actions to run automatically.
  *
- * @param cardTypeId - The card type UUID.
+ * @param holderTypeId - The holder type UUID.
  * @returns Active auto-execute action definitions ordered by position.
  */
 export async function getAutoExecuteActions(
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<ActionDefinitionWithField[]> {
   return db
     .select({
       id: actionDefinitions.id,
-      cardTypeId: actionDefinitions.cardTypeId,
+      holderTypeId: actionDefinitions.holderTypeId,
       name: actionDefinitions.name,
       actionType: actionDefinitions.actionType,
       targetFieldDefinitionId: actionDefinitions.targetFieldDefinitionId,
@@ -388,7 +388,7 @@ export async function getAutoExecuteActions(
     )
     .where(
       and(
-        eq(actionDefinitions.cardTypeId, cardTypeId),
+        eq(actionDefinitions.holderTypeId, holderTypeId),
         eq(actionDefinitions.isActive, true),
         eq(actionDefinitions.isAutoExecute, true),
       ),
@@ -397,19 +397,19 @@ export async function getAutoExecuteActions(
 }
 
 /**
- * Get the field definitions from a card type that are compatible with a given action type.
+ * Get the field definitions from a holder type that are compatible with a given action type.
  *
  * - increment / decrement   → fields of type 'number'
  * - check / uncheck / toggle → fields of type 'boolean'
  *
- * @param cardTypeId - Card type UUID.
+ * @param holderTypeId - Holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @param actionType - The action type to check compatibility for.
  * @returns Array of compatible, active field definitions ordered by position;
- *   empty when the card type belongs to another tenant.
+ *   empty when the holder type belongs to another tenant.
  */
 export async function getCompatibleFieldsForAction(
-  cardTypeId: string,
+  holderTypeId: string,
   tenantId: string,
   actionType: ActionType,
 ) {
@@ -420,10 +420,10 @@ export async function getCompatibleFieldsForAction(
     .from(fieldDefinitions)
     .where(
       and(
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.fieldType, compatibleType),
         eq(fieldDefinitions.isActive, true),
-        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+        holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
       ),
     )
     .orderBy(asc(fieldDefinitions.position));
@@ -432,7 +432,7 @@ export async function getCompatibleFieldsForAction(
 // ─── Action Execution ────────────────────────────────────────────────────────
 
 /**
- * Execute an action on a card.
+ * Execute an action on a holder.
  *
  * NOT atomic. The neon-http driver has no interactive transactions, so the
  * steps below are separate sequential statements with no rollback — see the
@@ -440,26 +440,26 @@ export async function getCompatibleFieldsForAction(
  * of this docblock claimed a surrounding transaction; there has never been one.
  *
  * Steps:
- *   1. Load the card within the tenant, then the action definition + target
- *      field (type, name, label), restricted to the card's own card type —
- *      nothing is read from or written to the card before both are found
- *   2. Read current field value for this card
+ *   1. Load the holder within the tenant, then the action definition + target
+ *      field (type, name, label), restricted to the holder's own holder type —
+ *      nothing is read from or written to the holder before both are found
+ *   2. Read current field value for this holder
  *   3. Resolve the tenant's action strategy and compute the new value
  *      (see src/lib/action-strategies) — a custom strategy may also write
  *      auxiliary fields of its own, equally unwrapped and unlogged
  *   4. Upsert field value with new value
- *   5. Freeze the resulting card state (`captureCardSnapshot`) — deduplicated
+ *   5. Freeze the resulting holder state (`captureHolderSnapshot`) — deduplicated
  *      by content, so an action that changed nothing reuses the snapshot
  *      already in force
  *   6. Insert action log with rich metadata { action_type, target_field,
  *      before_value, after_value }, plus any strategy- or caller-supplied keys,
  *      stamped with the snapshot id and whether this row created it
  *
- * @param input - Execution payload. `tenantId` scopes the card and is
+ * @param input - Execution payload. `tenantId` scopes the holder and is
  *                denormalized into the log row.
  * @returns Audit log + before/after values.
- * @throws {NotFoundError} If the card does not exist within the tenant, or the
- *   action definition is unknown, inactive or of another card type — a foreign
+ * @throws {NotFoundError} If the holder does not exist within the tenant, or the
+ *   action definition is unknown, inactive or of another holder type — a foreign
  *   id behaves exactly like an unknown one.
  */
 export async function executeAction(
@@ -470,21 +470,21 @@ export async function executeAction(
   // field update, the field mutation stands but the audit entry is lost — an
   // acceptable trade-off for this driver.
 
-  // 1a. Load the card, scoped to the tenant. First, so that another tenant's
-  //     card id fails before any field value of it is read or written.
-  const [cardRow] = await db
+  // 1a. Load the holder, scoped to the tenant. First, so that another tenant's
+  //     holder id fails before any field value of it is read or written.
+  const [holderRow] = await db
     .select()
-    .from(cards)
-    .where(and(eq(cards.id, input.cardId), eq(cards.tenantId, input.tenantId)))
+    .from(holders)
+    .where(and(eq(holders.id, input.holderId), eq(holders.tenantId, input.tenantId)))
     .limit(1);
 
-  if (!cardRow) {
-    throw new NotFoundError("Card", input.cardId);
+  if (!holderRow) {
+    throw new NotFoundError("Holder", input.holderId);
   }
 
   // 1b. Load action definition joined with target field — only a definition
-  //     of the card's own card type. The tenant follows from the card, so this
-  //     one predicate refuses another tenant's definition (and another card
+  //     of the holder's own holder type. The tenant follows from the holder, so this
+  //     one predicate refuses another tenant's definition (and another holder
   //     type's of the same tenant) exactly like an unknown or inactive id.
   const [actionDef] = await db
     .select({
@@ -505,7 +505,7 @@ export async function executeAction(
       and(
         eq(actionDefinitions.id, input.actionDefinitionId),
         eq(actionDefinitions.isActive, true),
-        eq(actionDefinitions.cardTypeId, cardRow.cardTypeId),
+        eq(actionDefinitions.holderTypeId, holderRow.holderTypeId),
       ),
     )
     .limit(1);
@@ -520,7 +520,7 @@ export async function executeAction(
     .from(fieldValues)
     .where(
       and(
-        eq(fieldValues.cardId, input.cardId),
+        eq(fieldValues.holderId, input.holderId),
         eq(fieldValues.fieldDefinitionId, actionDef.targetFieldDefinitionId),
       ),
     )
@@ -540,8 +540,8 @@ export async function executeAction(
   //
   // NOTE(perf): this adds an indexed PK lookup per execution — the tenant's
   // scan_strategy; a future optimization can thread `scanStrategy` through
-  // ExecuteActionInput to drop it. The strategy context's card is the row
-  // step 1a loaded; do not replace that load with a card threaded in by the
+  // ExecuteActionInput to drop it. The strategy context's holder is the row
+  // step 1a loaded; do not replace that load with a holder threaded in by the
   // caller, even though every caller holds one: it is the tenant check.
   const [tenantRow] = await db
     .select({ scanStrategy: tenants.scanStrategy })
@@ -564,7 +564,7 @@ export async function executeAction(
   const strategy = resolveActionStrategy(tenantRow?.scanStrategy);
   const ctx = createActionStrategyContext({
     tenantId: input.tenantId,
-    card: cardRow,
+    holder: holderRow,
     action: strategyAction,
     currentValue: previousValue,
     executedBy: input.executedBy,
@@ -578,16 +578,16 @@ export async function executeAction(
   await db
     .insert(fieldValues)
     .values({
-      cardId: input.cardId,
+      holderId: input.holderId,
       fieldDefinitionId: actionDef.targetFieldDefinitionId,
       ...typedPayload,
     })
     .onConflictDoUpdate({
-      target: [fieldValues.cardId, fieldValues.fieldDefinitionId],
+      target: [fieldValues.holderId, fieldValues.fieldDefinitionId],
       set: { ...typedPayload, updatedAt: new Date() },
     });
 
-  // 5. Freeze the card's POST-action state and resolve the snapshot this log
+  // 5. Freeze the holder's POST-action state and resolve the snapshot this log
   //    row will point at.
   //
   //    Read fresh from the database rather than derived by patching the
@@ -599,7 +599,7 @@ export async function executeAction(
   //    Snapshotting belongs in `executeAction` precisely because it is generic:
   //    it knows nothing about action types or callers, exactly like the rest of
   //    this primitive (ADR 2026-07-09).
-  const snapshot = await captureCardSnapshot(input.tenantId, input.cardId);
+  const snapshot = await captureHolderSnapshot(input.tenantId, input.holderId);
 
   // 6. Write audit log (log_type = "action")
   const baseMetadata: Record<string, unknown> = {
@@ -631,13 +631,13 @@ export async function executeAction(
     .insert(actionLogs)
     .values({
       tenantId: input.tenantId,
-      cardId: input.cardId,
+      holderId: input.holderId,
       actionDefinitionId: input.actionDefinitionId,
       logType: "action",
       executedBy: input.executedBy ?? null,
       metadata: baseMetadata,
-      cardSnapshotId: snapshot.snapshotId,
-      // True when this action is what changed the card. False when it settled
+      holderSnapshotId: snapshot.snapshotId,
+      // True when this action is what changed the holder. False when it settled
       // the target field on the value it already held — a real occurrence with
       // `check` / `uncheck`, and with three of the four invitation settlements.
       snapshotCreated: snapshot.created,
@@ -657,7 +657,7 @@ export async function executeAction(
  * Insert a scan-only log entry (log_type = "scan").
  * Called during operational scans before auto-actions run.
  *
- * The card state is frozen here, not by the caller. The scan row is logged
+ * The holder state is frozen here, not by the caller. The scan row is logged
  * BEFORE any auto-action runs, so its snapshot is the state the operator's scan
  * actually observed — moving either the snapshot or this call would make the
  * row report the post-action state instead. Keeping the capture inside this
@@ -671,20 +671,20 @@ export async function executeAction(
  * @returns The inserted log row.
  */
 export async function logScanEntry(input: LogScanEntryInput): Promise<ActionLog> {
-  const snapshot = await captureCardSnapshot(input.tenantId, input.cardId);
+  const snapshot = await captureHolderSnapshot(input.tenantId, input.holderId);
 
   const [log] = await db
     .insert(actionLogs)
     .values({
       tenantId: input.tenantId,
-      cardId: input.cardId,
+      holderId: input.holderId,
       actionDefinitionId: null,
       logType: "scan",
       executedBy: input.executedBy ?? null,
       metadata: input.metadata ?? null,
-      cardSnapshotId: snapshot.snapshotId,
+      holderSnapshotId: snapshot.snapshotId,
       // Almost always false — a scan observes, it does not mutate. True only on
-      // the very first scan of a card that predates snapshots, which is where
+      // the very first scan of a holder that predates snapshots, which is where
       // its V0 gets bootstrapped.
       snapshotCreated: snapshot.created,
     })
@@ -696,15 +696,15 @@ export async function logScanEntry(input: LogScanEntryInput): Promise<ActionLog>
 // ─── Action Logs ─────────────────────────────────────────────────────────────
 
 /**
- * Get the action log history for a specific card, newest first.
+ * Get the action log history for a specific holder, newest first.
  *
- * @param cardId   - The card's internal UUID.
+ * @param holderId   - The holder's internal UUID.
  * @param tenantId - Tenant UUID from the authenticated session.
  * @param options  - Pagination options.
- * @returns Paginated action logs; empty when the card belongs to another tenant.
+ * @returns Paginated action logs; empty when the holder belongs to another tenant.
  */
 export async function getActionLogs(
-  cardId: string,
+  holderId: string,
   tenantId: string,
   options: PaginationOptions = {},
 ): Promise<PaginatedResult<ActionLog>> {
@@ -712,7 +712,7 @@ export async function getActionLogs(
   const offset = options.offset ?? 0;
 
   const inTenant = and(
-    eq(actionLogs.cardId, cardId),
+    eq(actionLogs.holderId, holderId),
     eq(actionLogs.tenantId, tenantId),
   );
 

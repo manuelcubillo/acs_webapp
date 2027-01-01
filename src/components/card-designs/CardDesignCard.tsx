@@ -4,7 +4,7 @@
  * CardDesignCard
  *
  * Tile for a single card design in the list view.
- * Shows name, kind badge, dimensions, linked card-type count, and an action menu.
+ * Shows name, kind badge, dimensions, linked holder-type count, and an action menu.
  */
 
 import { useRouter } from "next/navigation";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 const LABELS = {
   kindCard: "Tarjeta",
   kindPassbook: "Passbook",
-  linkedCount: (n: number) => (n === 1 ? "1 tipo de tarjeta" : `${n} tipos de tarjeta`),
+  linkedCount: (n: number) => (n === 1 ? "1 tipo de titular" : `${n} tipos de titular`),
   linkedNone: "Sin tipos vinculados",
   menuLabel: "Más acciones",
   menuEdit: "Editar diseño",

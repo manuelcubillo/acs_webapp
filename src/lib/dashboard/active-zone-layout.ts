@@ -1,5 +1,5 @@
 /**
- * ActiveCardZone grid geometry — the single source of truth for the 3×3 layout.
+ * ActiveHolderZone grid geometry — the single source of truth for the 3×3 layout.
  *
  * Pure TypeScript with no server or React dependency, so the settings editor and
  * the Server Action run the SAME rules. The backend remains authoritative

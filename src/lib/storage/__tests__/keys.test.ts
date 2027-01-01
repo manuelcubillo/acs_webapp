@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildCardPhotoDownloadFilename,
+  buildHolderPhotoDownloadFilename,
   buildObjectKey,
   keyMatches,
   tenantPrefix,
@@ -83,12 +83,12 @@ describe("tenantPrefix", () => {
   });
 });
 
-describe("buildCardPhotoDownloadFilename", () => {
+describe("buildHolderPhotoDownloadFilename", () => {
   const key = `${TENANT}/cards/${OWNER}/9f8e7d6c-1234-5678-9abc-def012345678.webp`;
 
   it("names the file <code>_<fieldName>_<random>.<ext>", () => {
     expect(
-      buildCardPhotoDownloadFilename({
+      buildHolderPhotoDownloadFilename({
         code: "AB-0001",
         fieldName: "Foto frontal",
         key,
@@ -97,7 +97,7 @@ describe("buildCardPhotoDownloadFilename", () => {
   });
 
   it("keeps the random segment so the file is traceable to storage", () => {
-    const name = buildCardPhotoDownloadFilename({
+    const name = buildHolderPhotoDownloadFilename({
       code: "X",
       fieldName: "y",
       key,
@@ -108,7 +108,7 @@ describe("buildCardPhotoDownloadFilename", () => {
 
   it("folds accents and strips unsafe characters", () => {
     expect(
-      buildCardPhotoDownloadFilename({
+      buildHolderPhotoDownloadFilename({
         code: "Añó/2026",
         fieldName: "Fotografía #1",
         key: `${TENANT}/cards/${OWNER}/abc.jpg`,
@@ -118,7 +118,7 @@ describe("buildCardPhotoDownloadFilename", () => {
 
   it("falls back to 'foto' when a token slugs to empty", () => {
     expect(
-      buildCardPhotoDownloadFilename({
+      buildHolderPhotoDownloadFilename({
         code: "///",
         fieldName: "***",
         key: `${TENANT}/cards/${OWNER}/r.png`,

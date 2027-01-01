@@ -2,7 +2,7 @@
  * /settings/dashboard — Dashboard Settings
  *
  * Configure the operational dashboard: feed limit, entry type visibility,
- * and per-card-type summary fields shown in each activity feed entry.
+ * and per-holder-type summary fields shown in each activity feed entry.
  *
  * Auth is enforced by the parent settings/layout.tsx (admin+).
  * Write actions inside DashboardSettingsView additionally require master
@@ -19,17 +19,17 @@ import {
 } from "@/lib/api";
 import {
   getDashboardSettings,
-  listCardTypes,
-  getCardTypeById,
-  getSummaryFieldsForCardTypes,
-  getActiveZoneFieldsForCardTypes,
+  listHolderTypes,
+  getHolderTypeById,
+  getSummaryFieldsForHolderTypes,
+  getActiveZoneFieldsForHolderTypes,
 } from "@/lib/dal";
 import { excludeSystemFields } from "@/lib/fields/system";
 import DashboardSettingsView from "@/components/settings/dashboard/DashboardSettingsView";
 import type {
   FieldDefinition,
-  CardTypeSummaryField,
-  CardTypeActiveZoneField,
+  HolderTypeSummaryField,
+  HolderTypeActiveZoneField,
 } from "@/lib/dal";
 
 export const dynamic = "force-dynamic";
@@ -48,59 +48,59 @@ export default async function DashboardSettingsPage() {
   const { tenantId } = context;
 
   // ── Data fetching (parallel where possible) ────────────────────────────────
-  const [settings, cardTypes] = await Promise.all([
+  const [settings, holderTypes] = await Promise.all([
     getDashboardSettings(tenantId).catch(() => null),
-    listCardTypes(tenantId).catch(() => []),
+    listHolderTypes(tenantId).catch(() => []),
   ]);
 
-  const cardTypeIds = cardTypes.map((ct) => ct.id);
+  const holderTypeIds = holderTypes.map((ct) => ct.id);
 
-  // Fetch field definitions for each card type (active fields only, sorted by position)
-  const cardTypesWithFields = await Promise.all(
-    cardTypes.map((ct) =>
-      getCardTypeById(ct.id, tenantId).catch(() => ({
+  // Fetch field definitions for each holder type (active fields only, sorted by position)
+  const holderTypesWithFields = await Promise.all(
+    holderTypes.map((ct) =>
+      getHolderTypeById(ct.id, tenantId).catch(() => ({
         ...ct,
         fieldDefinitions: [] as FieldDefinition[],
       })),
     ),
   );
 
-  // Feeds BOTH pickers on this page (feed summary fields and the ActiveCardZone
+  // Feeds BOTH pickers on this page (feed summary fields and the ActiveHolderZone
   // grid). Neither is a place an operator should be able to surface a
   // server-provisioned field.
-  const fieldsByCardType: Record<string, FieldDefinition[]> = {};
-  for (const ct of cardTypesWithFields) {
-    fieldsByCardType[ct.id] = excludeSystemFields(ct.fieldDefinitions);
+  const fieldsByHolderType: Record<string, FieldDefinition[]> = {};
+  for (const ct of holderTypesWithFields) {
+    fieldsByHolderType[ct.id] = excludeSystemFields(ct.fieldDefinitions);
   }
 
-  // Fetch both per-card-type configurations in parallel. They feed different
-  // surfaces — the feed's inline summary and the ActiveCardZone grid — and are
+  // Fetch both per-holder-type configurations in parallel. They feed different
+  // surfaces — the feed's inline summary and the ActiveHolderZone grid — and are
   // stored in separate tables on purpose. See ADR
   // 2026-08-04-active-card-summary-grid.md.
   const [summaryMap, activeZoneMap] = await Promise.all([
-    getSummaryFieldsForCardTypes(cardTypeIds, tenantId).catch(
-      () => new Map<string, CardTypeSummaryField[]>(),
+    getSummaryFieldsForHolderTypes(holderTypeIds, tenantId).catch(
+      () => new Map<string, HolderTypeSummaryField[]>(),
     ),
-    getActiveZoneFieldsForCardTypes(cardTypeIds, tenantId).catch(
-      () => new Map<string, CardTypeActiveZoneField[]>(),
+    getActiveZoneFieldsForHolderTypes(holderTypeIds, tenantId).catch(
+      () => new Map<string, HolderTypeActiveZoneField[]>(),
     ),
   ]);
 
-  const summaryByCardType: Record<string, CardTypeSummaryField[]> = {};
-  const activeZoneByCardType: Record<string, CardTypeActiveZoneField[]> = {};
-  for (const ctId of cardTypeIds) {
-    summaryByCardType[ctId] = summaryMap.get(ctId) ?? [];
-    activeZoneByCardType[ctId] = activeZoneMap.get(ctId) ?? [];
+  const summaryByHolderType: Record<string, HolderTypeSummaryField[]> = {};
+  const activeZoneByHolderType: Record<string, HolderTypeActiveZoneField[]> = {};
+  for (const ctId of holderTypeIds) {
+    summaryByHolderType[ctId] = summaryMap.get(ctId) ?? [];
+    activeZoneByHolderType[ctId] = activeZoneMap.get(ctId) ?? [];
   }
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <DashboardSettingsView
       settings={settings}
-      cardTypes={cardTypes}
-      fieldsByCardType={fieldsByCardType}
-      summaryByCardType={summaryByCardType}
-      activeZoneByCardType={activeZoneByCardType}
+      holderTypes={holderTypes}
+      fieldsByHolderType={fieldsByHolderType}
+      summaryByHolderType={summaryByHolderType}
+      activeZoneByHolderType={activeZoneByHolderType}
     />
   );
 }

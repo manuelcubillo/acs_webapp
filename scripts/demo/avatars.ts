@@ -1,7 +1,7 @@
 /**
- * Demo card photos.
+ * Demo holder photos.
  *
- * Two sources, one upload path. Personal cards get illustrated placeholders
+ * Two sources, one upload path. Personal holders get illustrated placeholders
  * fetched from the DiceBear avatar service, never photographs of real people:
  * the seed sent to the service is derived from an invented name, so nothing
  * identifying leaves the machine. Guest passes get a fixed graphic shipped in
@@ -10,7 +10,7 @@
  * The bytes land in the tenant's own object storage exactly as a real upload
  * would: same `card-photo` kind, same tenant-prefixed key layout, so every read
  * path (the stable photo route, the design renderer, the snapshot payload)
- * behaves identically to a card whose photo an administrator uploaded.
+ * behaves identically to a holder whose photo an administrator uploaded.
  */
 
 import { readFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ import { buildObjectKey } from "../../src/lib/storage/keys";
 const STYLE = "avataaars";
 const SIZE = 384;
 
-/** Background tints cycled through so a list of cards is not monochrome. */
+/** Background tints cycled through so a list of holders is not monochrome. */
 const BACKGROUNDS = ["b6e3f4", "c0aede", "d1d4f9", "ffd5dc", "ffdfbf"] as const;
 
 /**
@@ -104,10 +104,10 @@ async function fetchAvatar(seed: string, index: number): Promise<Buffer> {
 /**
  * Store PNG bytes under a fresh card-photo key.
  *
- * `ownerId` mirrors what the create form does for a card that does not exist
- * yet: a throwaway UUID, because the key has to be minted before the card row.
+ * `ownerId` mirrors what the create form does for a holder that does not exist
+ * yet: a throwaway UUID, because the key has to be minted before the holder row.
  *
- * @returns The object key to write into the card's photo field value.
+ * @returns The object key to write into the holder's photo field value.
  */
 async function storePhoto(tenantId: string, bytes: Buffer): Promise<string> {
   const key = buildObjectKey({
@@ -155,9 +155,9 @@ const GUEST_PHOTO_FILE = join(
 /**
  * Upload the guest-pass graphic once and hand back its key.
  *
- * Every bono card points at this same object. Nothing in the app deletes a
- * stored photo — replacing a card's photo writes a new key and leaves the old
- * object in place — so the cards cannot invalidate each other's image, and the
+ * Every bono holder points at this same object. Nothing in the app deletes a
+ * stored photo — replacing a holder's photo writes a new key and leaves the old
+ * object in place — so the holders cannot invalidate each other's image, and the
  * demo avoids fifty copies of identical bytes.
  */
 export async function uploadGuestPhoto(tenantId: string): Promise<string> {

@@ -1,26 +1,26 @@
 /**
- * Card Designs DAL
+ * Holder Designs DAL
  *
- * CRUD and linking operations for visual card design templates.
+ * CRUD and linking operations for visual holder design templates.
  * A design holds a serialized Konva layout (CardDesignLayout) and can be
- * linked to one or more card types. Each card type may have at most one
- * active design per kind (card | passbook).
+ * linked to one or more holder types. Each holder type may have at most one
+ * active design per kind (holder | passbook).
  *
- * Hard-delete semantics for card_type_designs links (see ADR 2026-04-26-card-design-konva.md).
+ * Hard-delete semantics for holder_type_designs links (see ADR 2026-04-26-card-design-konva.md).
  * Soft-delete for card_designs themselves (isActive = false).
  */
 
 import { eq, and, asc, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { cardDesigns, cardTypeDesigns, fieldDefinitions } from "@/lib/db/schema";
+import { cardDesigns, holderTypeDesigns, fieldDefinitions } from "@/lib/db/schema";
 import { NotFoundError, ValidationError } from "./errors";
-import { getCardTypeById } from "./card-types";
-import { cardTypeInTenant, assertCardTypeInTenant } from "./tenant-scope";
+import { getHolderTypeById } from "./holder-types";
+import { holderTypeInTenant, assertHolderTypeInTenant } from "./tenant-scope";
 import type {
   CardDesign,
   CardDesignRow,
-  CardTypeDesign,
-  CardTypeWithFields,
+  HolderTypeDesign,
+  HolderTypeWithFields,
   CreateCardDesignInput,
   UpdateCardDesignInput,
   ListCardDesignsOptions,
@@ -50,7 +50,7 @@ function mapDesignRow(row: CardDesignRow): CardDesign {
 // ─── Queries ──────────────────────────────────────────────────────────────────
 
 /**
- * List active card designs for a tenant.
+ * List active holder designs for a tenant.
  *
  * @param tenantId - Tenant UUID.
  * @param opts     - Optional filter by kind.
@@ -78,7 +78,7 @@ export async function listCardDesigns(
 }
 
 /**
- * Get a single active card design by ID.
+ * Get a single active holder design by ID.
  *
  * @throws {NotFoundError} If not found or belongs to a different tenant.
  */
@@ -103,20 +103,20 @@ export async function getCardDesignById(
 }
 
 /**
- * List all designs linked to a specific card type.
- * Used by the card detail page to resolve the export design.
+ * List all designs linked to a specific holder type.
+ * Used by the holder detail page to resolve the export design.
  */
-export async function listDesignsForCardType(
+export async function listDesignsForHolderType(
   tenantId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<CardDesign[]> {
   const links = await db
-    .select({ designId: cardTypeDesigns.cardDesignId })
-    .from(cardTypeDesigns)
+    .select({ designId: holderTypeDesigns.cardDesignId })
+    .from(holderTypeDesigns)
     .where(
       and(
-        eq(cardTypeDesigns.tenantId, tenantId),
-        eq(cardTypeDesigns.cardTypeId, cardTypeId),
+        eq(holderTypeDesigns.tenantId, tenantId),
+        eq(holderTypeDesigns.holderTypeId, holderTypeId),
       ),
     );
 
@@ -141,19 +141,19 @@ export async function listDesignsForCardType(
 }
 
 /**
- * List all card type links for a given design.
+ * List all holder type links for a given design.
  */
 export async function listLinksForDesign(
   tenantId: string,
   designId: string,
-): Promise<CardTypeDesign[]> {
+): Promise<HolderTypeDesign[]> {
   return db
     .select()
-    .from(cardTypeDesigns)
+    .from(holderTypeDesigns)
     .where(
       and(
-        eq(cardTypeDesigns.tenantId, tenantId),
-        eq(cardTypeDesigns.cardDesignId, designId),
+        eq(holderTypeDesigns.tenantId, tenantId),
+        eq(holderTypeDesigns.cardDesignId, designId),
       ),
     );
 }
@@ -161,7 +161,7 @@ export async function listLinksForDesign(
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
 /**
- * Create a new card design.
+ * Create a new holder design.
  * The layout starts empty; use updateCardDesign to persist editor changes.
  */
 export async function createCardDesign(
@@ -190,7 +190,7 @@ export async function createCardDesign(
 }
 
 /**
- * Update mutable fields of a card design, including the serialized layout.
+ * Update mutable fields of a holder design, including the serialized layout.
  *
  * @throws {NotFoundError} If not found within tenant.
  */
@@ -236,7 +236,7 @@ export async function updateCardDesign(
 }
 
 /**
- * Soft-delete a card design and hard-delete all its card type links.
+ * Soft-delete a holder design and hard-delete all its holder type links.
  *
  * @throws {NotFoundError} If not found within tenant.
  */
@@ -249,8 +249,8 @@ export async function archiveCardDesign(
 
   // Hard-delete all links for this design (see ADR)
   await db
-    .delete(cardTypeDesigns)
-    .where(eq(cardTypeDesigns.cardDesignId, id));
+    .delete(holderTypeDesigns)
+    .where(eq(holderTypeDesigns.cardDesignId, id));
 
   const [archived] = await db
     .update(cardDesigns)
@@ -265,8 +265,8 @@ export async function archiveCardDesign(
 }
 
 /**
- * Duplicate a card design with a new name.
- * The copy does NOT inherit card type links — start fresh.
+ * Duplicate a holder design with a new name.
+ * The copy does NOT inherit holder type links — start fresh.
  *
  * @throws {NotFoundError} If the source design is not found.
  */
@@ -301,68 +301,68 @@ export async function duplicateCardDesign(
 // ─── Linking ──────────────────────────────────────────────────────────────────
 
 /**
- * Link a card design to a card type.
+ * Link a holder design to a holder type.
  *
- * Enforces: a card type may have at most one design of each kind.
+ * Enforces: a holder type may have at most one design of each kind.
  *
  * Both ids come from the client, so both are checked against the tenant: the
- * design by its own `tenant_id`, the card type by `assertCardTypeInTenant`.
+ * design by its own `tenant_id`, the holder type by `assertHolderTypeInTenant`.
  * Without the second check a master of tenant A could insert a link on tenant
- * B's card type — a row B can neither see nor unlink.
+ * B's holder type — a row B can neither see nor unlink.
  *
- * @throws {NotFoundError}   If the design or the card type is not found within tenant.
- * @throws {ValidationError} If the card type already has a design of this kind.
+ * @throws {NotFoundError}   If the design or the holder type is not found within tenant.
+ * @throws {ValidationError} If the holder type already has a design of this kind.
  */
-export async function linkDesignToCardType(
+export async function linkDesignToHolderType(
   tenantId: string,
   cardDesignId: string,
-  cardTypeId: string,
-): Promise<CardTypeDesign> {
+  holderTypeId: string,
+): Promise<HolderTypeDesign> {
   const design = await getCardDesignById(tenantId, cardDesignId);
-  await assertCardTypeInTenant(cardTypeId, tenantId);
+  await assertHolderTypeInTenant(holderTypeId, tenantId);
 
   const [existing] = await db
     .select()
-    .from(cardTypeDesigns)
+    .from(holderTypeDesigns)
     .where(
       and(
-        eq(cardTypeDesigns.tenantId, tenantId),
-        eq(cardTypeDesigns.cardTypeId, cardTypeId),
-        eq(cardTypeDesigns.kind, design.kind),
+        eq(holderTypeDesigns.tenantId, tenantId),
+        eq(holderTypeDesigns.holderTypeId, holderTypeId),
+        eq(holderTypeDesigns.kind, design.kind),
       ),
     )
     .limit(1);
 
   if (existing) {
     throw new ValidationError(
-      `Card type already has a ${design.kind} design linked (design ID: ${existing.cardDesignId}). Unlink it first.`,
+      `Holder type already has a ${design.kind} design linked (design ID: ${existing.cardDesignId}). Unlink it first.`,
     );
   }
 
   const [link] = await db
-    .insert(cardTypeDesigns)
-    .values({ tenantId, cardTypeId, cardDesignId, kind: design.kind })
+    .insert(holderTypeDesigns)
+    .values({ tenantId, holderTypeId, cardDesignId, kind: design.kind })
     .returning();
 
   return link;
 }
 
 /**
- * Unlink a card design from a card type (hard-delete the join row).
+ * Unlink a holder design from a holder type (hard-delete the join row).
  * No-op if the link does not exist.
  */
-export async function unlinkDesignFromCardType(
+export async function unlinkDesignFromHolderType(
   tenantId: string,
   cardDesignId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<void> {
   await db
-    .delete(cardTypeDesigns)
+    .delete(holderTypeDesigns)
     .where(
       and(
-        eq(cardTypeDesigns.tenantId, tenantId),
-        eq(cardTypeDesigns.cardDesignId, cardDesignId),
-        eq(cardTypeDesigns.cardTypeId, cardTypeId),
+        eq(holderTypeDesigns.tenantId, tenantId),
+        eq(holderTypeDesigns.cardDesignId, cardDesignId),
+        eq(holderTypeDesigns.holderTypeId, holderTypeId),
       ),
     );
 }
@@ -371,7 +371,7 @@ export async function unlinkDesignFromCardType(
 
 /**
  * Validate that every field-bound node in the design references a field that
- * exists on the target card type and has a compatible field type.
+ * exists on the target holder type and has a compatible field type.
  *
  * Compatibility rules:
  *   text node     → field types: text, number, date, boolean, select
@@ -379,17 +379,17 @@ export async function unlinkDesignFromCardType(
  *   qr node       → field types: text, number, select
  *   barcode128    → field types: text, number, select
  *
- * The card type id comes from the client, so the field query is scoped to the
- * tenant through `card_type_id → card_types.tenant_id`: another tenant's card
+ * The holder type id comes from the client, so the field query is scoped to the
+ * tenant through `holder_type_id → holder_types.tenant_id`: another tenant's holder
  * type yields no fields and reads exactly like an unknown one — every bound
  * node is reported missing.
  *
  * @returns { ok, missingFieldBindings } — IDs of fields that are missing or incompatible.
  */
-export async function validateDesignAgainstCardType(
+export async function validateDesignAgainstHolderType(
   tenantId: string,
   designId: string,
-  cardTypeId: string,
+  holderTypeId: string,
 ): Promise<CardDesignValidationResult> {
   const [design, fields] = await Promise.all([
     getCardDesignById(tenantId, designId),
@@ -398,8 +398,8 @@ export async function validateDesignAgainstCardType(
       .from(fieldDefinitions)
       .where(
         and(
-          eq(fieldDefinitions.cardTypeId, cardTypeId),
-          cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+          eq(fieldDefinitions.holderTypeId, holderTypeId),
+          holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
           eq(fieldDefinitions.isActive, true),
         ),
       ),
@@ -435,24 +435,24 @@ export async function validateDesignAgainstCardType(
 }
 
 /**
- * List card types (with their active field definitions) linked to a design.
+ * List holder types (with their active field definitions) linked to a design.
  * Used by the editor server loader to provide field binding context.
  */
-export async function listCardTypesForDesign(
+export async function listHolderTypesForDesign(
   tenantId: string,
   designId: string,
-): Promise<CardTypeWithFields[]> {
+): Promise<HolderTypeWithFields[]> {
   const links = await listLinksForDesign(tenantId, designId);
   if (!links.length) return [];
 
   const results = await Promise.all(
-    links.map((l) => getCardTypeById(l.cardTypeId, tenantId).catch(() => null)),
+    links.map((l) => getHolderTypeById(l.holderTypeId, tenantId).catch(() => null)),
   );
-  return results.filter((ct): ct is CardTypeWithFields => ct !== null);
+  return results.filter((ct): ct is HolderTypeWithFields => ct !== null);
 }
 
 /**
- * Returns a map of { designId → linked card-type count } for all designs of a
+ * Returns a map of { designId → linked holder-type count } for all designs of a
  * tenant. Used by the list page to show the count on each design tile without
  * N+1 queries.
  */
@@ -460,9 +460,9 @@ export async function getDesignLinkCounts(
   tenantId: string,
 ): Promise<Record<string, number>> {
   const links = await db
-    .select({ designId: cardTypeDesigns.cardDesignId })
-    .from(cardTypeDesigns)
-    .where(eq(cardTypeDesigns.tenantId, tenantId));
+    .select({ designId: holderTypeDesigns.cardDesignId })
+    .from(holderTypeDesigns)
+    .where(eq(holderTypeDesigns.tenantId, tenantId));
 
   const counts: Record<string, number> = {};
   for (const link of links) {

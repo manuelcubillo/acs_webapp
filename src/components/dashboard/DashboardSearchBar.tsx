@@ -45,7 +45,7 @@ interface DashboardSearchBarProps {
   /**
    * The dashboard is mid-decision or mid-mutation: a confirmation modal is
    * open, a resume is running, or a manual action is executing. Queued codes
-   * must WAIT for this to clear — every one of those flows reads `activeCard`,
+   * must WAIT for this to clear — every one of those flows reads `activeHolder`,
    * and a scan slipping in would replace it underneath them.
    */
   isBlocked?: boolean;
@@ -196,7 +196,7 @@ export default function DashboardSearchBar({
           className="h-12 rounded-xl px-5 text-sm font-medium"
           asChild
         >
-          <Link href="/cards/scan">
+          <Link href="/holders/scan">
             <Camera />
             <span>{TEXT.BTN_CAMERA}</span>
           </Link>

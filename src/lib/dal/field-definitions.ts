@@ -1,7 +1,7 @@
 /**
  * Field Definitions DAL
  *
- * Management of dynamic field schemas attached to card types.
+ * Management of dynamic field schemas attached to holder types.
  * Field definitions are soft-deleted (is_active = false), never hard-deleted,
  * to preserve referential integrity with existing field values.
  */
@@ -14,7 +14,7 @@ import {
   ValidationError,
   ForbiddenOperationError,
 } from "./errors";
-import { cardTypeInTenant } from "./tenant-scope";
+import { holderTypeInTenant } from "./tenant-scope";
 import type {
   FieldDefinition,
   CreateFieldDefinitionInput,
@@ -46,7 +46,7 @@ export async function hasExistingValues(
     .where(
       and(
         eq(fieldValues.fieldDefinitionId, fieldDefinitionId),
-        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+        holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
       ),
     )
     .limit(1);
@@ -55,15 +55,15 @@ export async function hasExistingValues(
 }
 
 /**
- * Get all active field definitions for a card type, ordered by position.
+ * Get all active field definitions for a holder type, ordered by position.
  *
- * @param cardTypeId - The card type UUID.
+ * @param holderTypeId - The holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
  * @returns Array of active field definitions sorted by position ascending;
- *   empty when the card type belongs to another tenant.
+ *   empty when the holder type belongs to another tenant.
  */
-export async function getFieldDefinitionsByCardType(
-  cardTypeId: string,
+export async function getFieldDefinitionsByHolderType(
+  holderTypeId: string,
   tenantId: string,
 ): Promise<FieldDefinition[]> {
   return db
@@ -71,39 +71,39 @@ export async function getFieldDefinitionsByCardType(
     .from(fieldDefinitions)
     .where(
       and(
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.isActive, true),
-        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+        holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
       ),
     )
     .orderBy(asc(fieldDefinitions.position));
 }
 
 /**
- * Add a new field definition to a card type.
+ * Add a new field definition to a holder type.
  *
  * If `position` is not provided, it is auto-calculated as the next
  * position after the current highest.
  *
- * @param cardTypeId - The card type to attach the field to.
+ * @param holderTypeId - The holder type to attach the field to.
  * @param data       - Field definition creation payload.
  * @returns The newly created field definition row.
  */
 export async function addFieldDefinition(
-  cardTypeId: string,
+  holderTypeId: string,
   data: CreateFieldDefinitionInput,
 ): Promise<FieldDefinition> {
   let { position } = data;
 
   if (position === undefined) {
     // Auto-calculate as max(position) + 1 among active fields. Read directly:
-    // this function has no tenantId, and its callers vouch for `cardTypeId`.
+    // this function has no tenantId, and its callers vouch for `holderTypeId`.
     const existing = await db
       .select({ position: fieldDefinitions.position })
       .from(fieldDefinitions)
       .where(
         and(
-          eq(fieldDefinitions.cardTypeId, cardTypeId),
+          eq(fieldDefinitions.holderTypeId, holderTypeId),
           eq(fieldDefinitions.isActive, true),
         ),
       );
@@ -116,7 +116,7 @@ export async function addFieldDefinition(
   const [fd] = await db
     .insert(fieldDefinitions)
     .values({
-      cardTypeId,
+      holderTypeId,
       name: data.name,
       label: data.label,
       fieldType: data.fieldType,
@@ -155,7 +155,7 @@ export async function updateFieldDefinition(
 ): Promise<FieldDefinition> {
   const inTenant = and(
     eq(fieldDefinitions.id, id),
-    cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+    holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
   );
 
   // Fetch current state.
@@ -226,26 +226,26 @@ export async function deactivateFieldDefinition(
 }
 
 /**
- * Reorder field definitions within a card type.
+ * Reorder field definitions within a holder type.
  *
  * Receives an array of field definition IDs in the desired order and
  * assigns sequential positions (0, 1, 2, …) in a single transaction.
  *
- * @param cardTypeId - The card type UUID (used for validation only).
+ * @param holderTypeId - The holder type UUID (used for validation only).
  * @param orderedIds - Array of field definition IDs in the desired order.
- * @throws {ValidationError} If any ID doesn't belong to the given card type.
+ * @throws {ValidationError} If any ID doesn't belong to the given holder type.
  */
 export async function reorderFieldDefinitions(
-  cardTypeId: string,
+  holderTypeId: string,
   orderedIds: string[],
 ): Promise<void> {
-  // Validate all IDs belong to this card type.
+  // Validate all IDs belong to this holder type.
   const existing = await db
     .select({ id: fieldDefinitions.id })
     .from(fieldDefinitions)
     .where(
       and(
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.isActive, true),
       ),
     );
@@ -254,13 +254,13 @@ export async function reorderFieldDefinitions(
   const invalid = orderedIds.filter((id) => !existingIds.has(id));
   if (invalid.length > 0) {
     throw new ValidationError(
-      `Field definition IDs do not belong to card type ${cardTypeId}: ${invalid.join(", ")}`,
+      `Field definition IDs do not belong to holder type ${holderTypeId}: ${invalid.join(", ")}`,
     );
   }
 
   // Update positions sequentially. neon-http doesn't support interactive
   // transactions, so we issue individual updates — the unique constraint
-  // on (card_type_id, name) won't conflict since we're only changing position.
+  // on (holder_type_id, name) won't conflict since we're only changing position.
   await Promise.all(
     orderedIds.map((id, index) =>
       db

@@ -2,7 +2,7 @@
  * Tenants DAL
  *
  * CRUD operations for tenant entities.
- * Deleting a tenant cascades to all its card types, cards, and associated data
+ * Deleting a tenant cascades to all its holder types, holders, and associated data
  * thanks to the `onDelete: "cascade"` foreign key constraints.
  */
 
@@ -82,7 +82,7 @@ export async function listTenants(): Promise<Tenant[]> {
 /**
  * Delete a tenant and all associated data.
  *
- * All card types, cards, field values, action definitions, and action logs
+ * All holder types, holders, field values, action definitions, and action logs
  * are removed via cascading foreign keys.
  *
  * @param id - Tenant UUID.

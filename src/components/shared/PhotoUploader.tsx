@@ -14,11 +14,11 @@
  *
  * The webcam and crop capabilities are opt-in via `enableWebcam` / `enableCrop`
  * so surfaces that only need a plain file upload (avatar, tenant logo, design
- * image) keep their exact prior behaviour. Card photos turn both on.
+ * image) keep their exact prior behaviour. Holder photos turn both on.
  *
  * The component does NOT persist the key on the owning row — that is the
- * responsibility of the surface that owns the kind (card form, settings page,
- * card design editor). The parent receives the key + signed read URL via
+ * responsibility of the surface that owns the kind (holder form, settings page,
+ * holder design editor). The parent receives the key + signed read URL via
  * `onChange` and decides what to write where.
  *
  * The `<img>` src and dimensions are runtime data — preserved inline. All
@@ -73,7 +73,7 @@ export interface PhotoUploaderValue {
 
 interface Props {
   kind: PhotoKind;
-  /** UUID of the entity that owns the photo (cardId, designId, userId, tenantId). */
+  /** UUID of the entity that owns the photo (holderId, designId, userId, tenantId). */
   ownerId: string;
   /** Current persisted object key (informational only). */
   currentObjectKey?: string | null;

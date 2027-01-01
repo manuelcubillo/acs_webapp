@@ -133,7 +133,7 @@ describe("mapValueToColumn", () => {
 describe("extractValue", () => {
   const baseRow: FieldValue = {
     id: "row-1",
-    cardId: "card-1",
+    holderId: "holder-1",
     fieldDefinitionId: "fd-1",
     valueText: "hello",
     valueNumber: 42,

@@ -1,12 +1,12 @@
 /**
- * Integration tests for tenant isolation on card-design ↔ card-type links.
+ * Integration tests for tenant isolation on card-design ↔ holder-type links.
  *
- * `linkDesignToCardType` scoped the design by its `tenant_id` but took the
- * card type id from the client unchecked, and looked for an existing link by
- * `(card_type_id, kind)` with no tenant at all. A master of tenant A could
- * therefore insert a link on tenant B's card type — a row B can neither see
- * nor unlink — and `validateDesignAgainstCardType` read B's field definitions
- * by `card_type_id` alone, which told A which of B's field ids exist and what
+ * `linkDesignToHolderType` scoped the design by its `tenant_id` but took the
+ * holder type id from the client unchecked, and looked for an existing link by
+ * `(holder_type_id, kind)` with no tenant at all. A master of tenant A could
+ * therefore insert a link on tenant B's holder type — a row B can neither see
+ * nor unlink — and `validateDesignAgainstHolderType` read B's field definitions
+ * by `holder_type_id` alone, which told A which of B's field ids exist and what
  * type they are. Nothing failed. These tests are the evidence that both ids
  * are checked against the tenant.
  *
@@ -15,14 +15,14 @@
  * (the owner tenant succeeds).
  *
  * Covered:
- *  a. linkDesignToCardType refuses another tenant's card type like an unknown
+ *  a. linkDesignToHolderType refuses another tenant's holder type like an unknown
  *     one, refuses another tenant's design, and writes no link row.
- *  b. linkDesignToCardType ignores a cross-tenant link row of the kind written
+ *  b. linkDesignToHolderType ignores a cross-tenant link row of the kind written
  *     before this fix: its design id no longer leaks into the caller's error.
- *  c. validateDesignAgainstCardType resolves none of another tenant's fields,
- *     exactly as for an unknown card type.
+ *  c. validateDesignAgainstHolderType resolves none of another tenant's fields,
+ *     exactly as for an unknown holder type.
  *  d. Positive controls: the owner links, the one-per-kind rule still fires,
- *     and validation against the owner's own card type resolves its fields.
+ *     and validation against the owner's own holder type resolves its fields.
  *
  * WARNING: creates and deletes real data, prefixed `__test_tenantdsg_`.
  */
@@ -32,20 +32,20 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cardTypeDesigns } from "@/lib/db/schema";
+import { tenants, holderTypeDesigns } from "@/lib/db/schema";
 import { createDefaultLayout } from "@/lib/card-designs/types";
 import type { CardDesignLayout, TextNode } from "@/lib/card-designs/types";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
+import { createHolderType } from "../holder-types";
 import {
   createCardDesign,
   updateCardDesign,
-  linkDesignToCardType,
-  validateDesignAgainstCardType,
+  linkDesignToHolderType,
+  validateDesignAgainstHolderType,
 } from "../card-designs";
 import { NotFoundError, ValidationError } from "../errors";
-import type { CardDesign, CardTypeWithFields, FieldDefinition, Tenant } from "../types";
+import type { CardDesign, HolderTypeWithFields, FieldDefinition, Tenant } from "../types";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
@@ -53,8 +53,8 @@ const TEST_PREFIX = "__test_tenantdsg_";
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-let typeA: CardTypeWithFields;
-let typeB: CardTypeWithFields;
+let typeA: HolderTypeWithFields;
+let typeB: HolderTypeWithFields;
 let fieldA: FieldDefinition;
 let fieldB: FieldDefinition;
 /** Tenant A's design, bound to A's own field (link cases, positive control). */
@@ -66,8 +66,8 @@ let designB: CardDesign;
 
 /**
  * A design layout with a single text node bound to `fieldDefinitionId`.
- * `validateDesignAgainstCardType` reports the id as missing whenever the field
- * does not resolve on the target card type.
+ * `validateDesignAgainstHolderType` reports the id as missing whenever the field
+ * does not resolve on the target holder type.
  */
 function layoutBoundTo(fieldDefinitionId: string): CardDesignLayout {
   const node: TextNode = {
@@ -93,12 +93,12 @@ function layoutBoundTo(fieldDefinitionId: string): CardDesignLayout {
   return { ...createDefaultLayout(85.6, 54, "mm"), nodes: [node] };
 }
 
-/** Read every link row of a card type directly, whatever its `tenant_id`. */
-async function readLinks(cardTypeId: string) {
+/** Read every link row of a holder type directly, whatever its `tenant_id`. */
+async function readLinks(holderTypeId: string) {
   return db
     .select()
-    .from(cardTypeDesigns)
-    .where(eq(cardTypeDesigns.cardTypeId, cardTypeId));
+    .from(holderTypeDesigns)
+    .where(eq(holderTypeDesigns.holderTypeId, holderTypeId));
 }
 
 /** Create a design of `kind` for a tenant, bound to `fieldDefinitionId`. */
@@ -125,16 +125,16 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre", fieldType: "text", position: 0 },
     ],
   });
   [fieldA] = typeA.fieldDefinitions;
 
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "matricula", label: "Matrícula", fieldType: "text", position: 0 },
     ],
@@ -153,22 +153,22 @@ afterAll(async () => {
   await db.delete(tenants).where(like(tenants.name, `${TEST_PREFIX}%`));
 });
 
-// ─── a–b. linkDesignToCardType ──────────────────────────────────────────────
+// ─── a–b. linkDesignToHolderType ──────────────────────────────────────────────
 
-describe("linkDesignToCardType", () => {
-  it("refuses another tenant's card type like an unknown one and writes no link", async () => {
+describe("linkDesignToHolderType", () => {
+  it("refuses another tenant's holder type like an unknown one and writes no link", async () => {
     // The unknown-id outcome this denial must match.
     await expect(
-      linkDesignToCardType(tenantA.id, designA.id, randomUUID()),
+      linkDesignToHolderType(tenantA.id, designA.id, randomUUID()),
     ).rejects.toThrow(NotFoundError);
 
     await expect(
-      linkDesignToCardType(tenantA.id, designA.id, typeB.id),
+      linkDesignToHolderType(tenantA.id, designA.id, typeB.id),
     ).rejects.toThrow(NotFoundError);
 
     // The design scope, unchanged: B's design is not A's to link.
     await expect(
-      linkDesignToCardType(tenantA.id, designB.id, typeA.id),
+      linkDesignToHolderType(tenantA.id, designB.id, typeA.id),
     ).rejects.toThrow(NotFoundError);
 
     expect(await readLinks(typeB.id)).toEqual([]);
@@ -176,7 +176,7 @@ describe("linkDesignToCardType", () => {
   });
 
   it("does not report a cross-tenant link row as the occupant of the slot", async () => {
-    // A passbook link under A's card type carrying B's tenant id: what the
+    // A passbook link under A's holder type carrying B's tenant id: what the
     // unscoped insert could write before this fix. The DAL now refuses to
     // create one, so it is inserted directly.
     const foreignDesign = await seedDesign(
@@ -192,21 +192,21 @@ describe("linkDesignToCardType", () => {
       fieldA.id,
     );
     const [stray] = await db
-      .insert(cardTypeDesigns)
+      .insert(holderTypeDesigns)
       .values({
         tenantId: tenantB.id,
-        cardTypeId: typeA.id,
+        holderTypeId: typeA.id,
         cardDesignId: foreignDesign.id,
         kind: "passbook",
       })
       .returning();
 
     try {
-      // A links its own passbook design to its own card type. The slot is
+      // A links its own passbook design to its own holder type. The slot is
       // taken by B's row, so the link still fails — but on the database's
-      // `(card_type_id, kind)` constraint, not with a ValidationError naming
+      // `(holder_type_id, kind)` constraint, not with a ValidationError naming
       // B's design, which is what the tenant-less check used to report.
-      const error = await linkDesignToCardType(
+      const error = await linkDesignToHolderType(
         tenantA.id,
         ownDesign.id,
         typeA.id,
@@ -225,27 +225,27 @@ describe("linkDesignToCardType", () => {
         [stray.id, tenantB.id],
       ]);
     } finally {
-      await db.delete(cardTypeDesigns).where(eq(cardTypeDesigns.id, stray.id));
+      await db.delete(holderTypeDesigns).where(eq(holderTypeDesigns.id, stray.id));
     }
   });
 
   it("links the owner tenant's design and keeps the one-per-kind rule", async () => {
-    const link = await linkDesignToCardType(tenantA.id, designA.id, typeA.id);
-    expect([link.tenantId, link.cardTypeId, link.cardDesignId, link.kind]).toEqual([
+    const link = await linkDesignToHolderType(tenantA.id, designA.id, typeA.id);
+    expect([link.tenantId, link.holderTypeId, link.cardDesignId, link.kind]).toEqual([
       tenantA.id,
       typeA.id,
       designA.id,
       "card",
     ]);
 
-    // Same tenant, same card type, same kind: still refused, by the check.
+    // Same tenant, same holder type, same kind: still refused, by the check.
     await expect(
-      linkDesignToCardType(tenantA.id, designProbeA.id, typeA.id),
+      linkDesignToHolderType(tenantA.id, designProbeA.id, typeA.id),
     ).rejects.toThrow(ValidationError);
 
-    // Tenant B links its own design to its own card type, unaffected.
-    const linkB = await linkDesignToCardType(tenantB.id, designB.id, typeB.id);
-    expect([linkB.tenantId, linkB.cardTypeId]).toEqual([tenantB.id, typeB.id]);
+    // Tenant B links its own design to its own holder type, unaffected.
+    const linkB = await linkDesignToHolderType(tenantB.id, designB.id, typeB.id);
+    expect([linkB.tenantId, linkB.holderTypeId]).toEqual([tenantB.id, typeB.id]);
 
     expect((await readLinks(typeA.id)).map((l) => l.cardDesignId)).toEqual([
       designA.id,
@@ -256,22 +256,22 @@ describe("linkDesignToCardType", () => {
   });
 });
 
-// ─── c–d. validateDesignAgainstCardType ─────────────────────────────────────
+// ─── c–d. validateDesignAgainstHolderType ─────────────────────────────────────
 
-describe("validateDesignAgainstCardType", () => {
-  it("resolves none of another tenant's fields, like an unknown card type", async () => {
+describe("validateDesignAgainstHolderType", () => {
+  it("resolves none of another tenant's fields, like an unknown holder type", async () => {
     // The unknown-id outcome this denial must match: the bound field is
     // reported missing.
-    const unknown = await validateDesignAgainstCardType(
+    const unknown = await validateDesignAgainstHolderType(
       tenantA.id,
       designProbeA.id,
       randomUUID(),
     );
     expect(unknown).toEqual({ ok: false, missingFieldBindings: [fieldB.id] });
 
-    // The same design bound to B's real field id, against B's real card type:
+    // The same design bound to B's real field id, against B's real holder type:
     // unscoped, this resolved and confirmed the field to tenant A.
-    const foreign = await validateDesignAgainstCardType(
+    const foreign = await validateDesignAgainstHolderType(
       tenantA.id,
       designProbeA.id,
       typeB.id,
@@ -281,11 +281,11 @@ describe("validateDesignAgainstCardType", () => {
 
   it("resolves the owner tenant's own fields", async () => {
     expect(
-      await validateDesignAgainstCardType(tenantA.id, designA.id, typeA.id),
+      await validateDesignAgainstHolderType(tenantA.id, designA.id, typeA.id),
     ).toEqual({ ok: true, missingFieldBindings: [] });
 
     expect(
-      await validateDesignAgainstCardType(tenantB.id, designB.id, typeB.id),
+      await validateDesignAgainstHolderType(tenantB.id, designB.id, typeB.id),
     ).toEqual({ ok: true, missingFieldBindings: [] });
   });
 });

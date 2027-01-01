@@ -3,7 +3,7 @@
  *
  * `ImageOptimizationProfile` is the per-call-site configuration. Profiles
  * live in `profiles.ts` and are imported by the surface that owns the kind
- * (card photo input, member-avatar settings, tenant-logo settings, etc.).
+ * (holder photo input, member-avatar settings, tenant-logo settings, etc.).
  */
 
 import type { AllowedOutputMime, PhotoKind } from "@/lib/storage/types";

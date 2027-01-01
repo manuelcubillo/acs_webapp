@@ -9,7 +9,7 @@
  * ⚠️ The column has two naming conventions, for historical reasons:
  * `executeAction` writes snake_case (`action_type`, `before_value`,
  * `after_value`, `operator_override`), while the scan pipeline writes camelCase
- * (`method`, `cardCode`). New keys added here follow the camelCase side, which
+ * (`method`, `holderCode`). New keys added here follow the camelCase side, which
  * is what the scan row already uses. Nothing normalises the existing rows.
  */
 

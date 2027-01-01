@@ -5,11 +5,11 @@
  * Covers the three layers:
  *  1. Individual validators
  *  2. validateField (single field)
- *  3. validateCard (multiple fields)
+ *  3. validateHolder (multiple fields)
  */
 
 import { describe, it, expect } from "vitest";
-import { validateField, validateCard } from "../engine";
+import { validateField, validateHolder } from "../engine";
 import { resolveMessage } from "../messages";
 import {
   validateRequired,
@@ -283,9 +283,9 @@ describe("validateField — custom message overrides default", () => {
   });
 });
 
-// ─── 3. validateCard ─────────────────────────────────────────────────────────
+// ─── 3. validateHolder ─────────────────────────────────────────────────────────
 
-describe("validateCard — multiple fields", () => {
+describe("validateHolder — multiple fields", () => {
   const nameDef: FieldDefinitionShape = {
     id: "fd-name",
     name: "nombre",
@@ -314,7 +314,7 @@ describe("validateCard — multiple fields", () => {
   };
 
   it("all valid → result is valid with no errors", () => {
-    const result = validateCard([nameDef, ageDef, emailDef], {
+    const result = validateHolder([nameDef, ageDef, emailDef], {
       "fd-name": "Ana",
       "fd-age": 30,
       "fd-email": "ana@example.com",
@@ -324,7 +324,7 @@ describe("validateCard — multiple fields", () => {
   });
 
   it("required field missing → error on that field", () => {
-    const result = validateCard([nameDef, ageDef], {
+    const result = validateHolder([nameDef, ageDef], {
       "fd-name": "",
       "fd-age": 30,
     });
@@ -334,7 +334,7 @@ describe("validateCard — multiple fields", () => {
   });
 
   it("multiple fields failing → all errors reported", () => {
-    const result = validateCard([nameDef, ageDef, emailDef], {
+    const result = validateHolder([nameDef, ageDef, emailDef], {
       "fd-name": "A",        // too short
       "fd-age": 200,         // exceeds max 120
       "fd-email": "bad",     // not an email
@@ -347,7 +347,7 @@ describe("validateCard — multiple fields", () => {
   });
 
   it("optional fields with null values → valid", () => {
-    const result = validateCard([nameDef, ageDef, emailDef], {
+    const result = validateHolder([nameDef, ageDef, emailDef], {
       "fd-name": "Carlos",
       "fd-age": null,
       "fd-email": null,
@@ -356,7 +356,7 @@ describe("validateCard — multiple fields", () => {
   });
 
   it("optional field with invalid value → error", () => {
-    const result = validateCard([nameDef, emailDef], {
+    const result = validateHolder([nameDef, emailDef], {
       "fd-name": "Luis",
       "fd-email": "not-an-email",
     });

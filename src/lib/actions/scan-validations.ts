@@ -1,7 +1,7 @@
 /**
  * Server Actions — Scan Validations
  *
- * CRUD for scan_validations — rules evaluated automatically when a card
+ * CRUD for scan_validations — rules evaluated automatically when a holder
  * is scanned to inform the operator of any field issues.
  *
  * Role matrix:
@@ -23,7 +23,7 @@ import {
   updateScanValidation,
   deactivateScanValidation,
   reorderScanValidations,
-  getScanValidationsByCardType,
+  getScanValidationsByHolderType,
 } from "@/lib/dal";
 import type { ScanValidationWithField } from "@/lib/dal";
 
@@ -63,32 +63,32 @@ const ReorderScanValidationsSchema = z.object({
 // ─── OPERATOR actions (read-only) ─────────────────────────────────────────────
 
 /**
- * Get all active scan validations for a card type (with field info).
+ * Get all active scan validations for a holder type (with field info).
  * @role operator | admin | master
  */
-export async function getScanValidationsByCardTypeAction(
-  cardTypeId: string,
+export async function getScanValidationsByHolderTypeAction(
+  holderTypeId: string,
 ): Promise<ActionResult<ScanValidationWithField[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
-    return getScanValidationsByCardType(cardTypeId, tenantId);
+    return getScanValidationsByHolderType(holderTypeId, tenantId);
   });
 }
 
 // ─── MASTER actions — management ──────────────────────────────────────────────
 
 /**
- * Create a scan validation rule for a card type.
+ * Create a scan validation rule for a holder type.
  * @role master
  */
 export async function createScanValidationAction(
-  cardTypeId: string,
+  holderTypeId: string,
   input: unknown,
 ): Promise<ActionResult<ScanValidationWithField>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
     const data = CreateScanValidationSchema.parse(input);
-    return createScanValidation(cardTypeId, tenantId, {
+    return createScanValidation(holderTypeId, tenantId, {
       fieldDefinitionId: data.fieldDefinitionId,
       rule: data.rule,
       value: data.value,
@@ -128,16 +128,16 @@ export async function deactivateScanValidationAction(
 }
 
 /**
- * Reorder scan validations for a card type.
+ * Reorder scan validations for a holder type.
  * @role master
  */
 export async function reorderScanValidationsAction(
-  cardTypeId: string,
+  holderTypeId: string,
   input: unknown,
 ): Promise<ActionResult<void>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
     const { orderedIds } = ReorderScanValidationsSchema.parse(input);
-    await reorderScanValidations(cardTypeId, tenantId, orderedIds);
+    await reorderScanValidations(holderTypeId, tenantId, orderedIds);
   });
 }

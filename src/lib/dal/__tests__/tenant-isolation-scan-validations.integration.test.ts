@@ -2,9 +2,9 @@
  * Integration tests for tenant isolation on scan validations.
  *
  * `scan_validations` reach their tenant only through
- * `card_type_id → card_types.tenant_id`, so a missing join lets a master of
+ * `holder_type_id → holder_types.tenant_id`, so a missing join lets a master of
  * tenant A read or change tenant B's rules with nothing failing. A foreign
- * error-level rule is the worst case: every operational scan of B's card type
+ * error-level rule is the worst case: every operational scan of B's holder type
  * would halt or pause its auto-actions and show A's message to B's operators.
  * These tests are the evidence that the join is there.
  *
@@ -13,12 +13,12 @@
  * control (the owner tenant succeeds).
  *
  * Covered:
- *  a. createScanValidation refuses another tenant's card type and writes no rule.
+ *  a. createScanValidation refuses another tenant's holder type and writes no rule.
  *  b. updateScanValidation refuses another tenant's rule.
  *  c. deactivateScanValidation refuses another tenant's rule.
- *  d. reorderScanValidations refuses another tenant's card type, and moves
- *     nothing when B's rule ids are passed under A's own card type.
- *  e. getScanValidationsByCardType returns [] for another tenant's type.
+ *  d. reorderScanValidations refuses another tenant's holder type, and moves
+ *     nothing when B's rule ids are passed under A's own holder type.
+ *  e. getScanValidationsByHolderType returns [] for another tenant's type.
  *  f. Positive controls for a–e with the owner tenant.
  *
  * WARNING: creates and deletes real data, prefixed `__test_tenantsv_`.
@@ -32,18 +32,18 @@ import { db } from "@/lib/db";
 import { tenants, scanValidations } from "@/lib/db/schema";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
+import { createHolderType } from "../holder-types";
 import {
   createScanValidation,
   updateScanValidation,
   deactivateScanValidation,
   reorderScanValidations,
-  getScanValidationsByCardType,
+  getScanValidationsByHolderType,
 } from "../scan-validations";
 import { NotFoundError, ValidationError } from "../errors";
 import type {
   Tenant,
-  CardTypeWithFields,
+  HolderTypeWithFields,
   FieldDefinition,
   ScanValidationWithField,
 } from "../types";
@@ -54,8 +54,8 @@ const TEST_PREFIX = "__test_tenantsv_";
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-let typeA: CardTypeWithFields;
-let typeB: CardTypeWithFields;
+let typeA: HolderTypeWithFields;
+let typeB: HolderTypeWithFields;
 /** Tenant B's boolean field, the target of every rule of B. */
 let fieldB: FieldDefinition;
 /** Tenant B's rules at positions 0 and 1 (update, reorder and read cases). */
@@ -64,12 +64,12 @@ let ruleB2: ScanValidationWithField;
 /** Tenant B's rule at position 2, reserved for the deactivate cases. */
 let ruleB3: ScanValidationWithField;
 
-/** Read every rule of a card type directly, active or not, bypassing the DAL under test. */
-async function readRules(cardTypeId: string) {
+/** Read every rule of a holder type directly, active or not, bypassing the DAL under test. */
+async function readRules(holderTypeId: string) {
   return db
     .select()
     .from(scanValidations)
-    .where(eq(scanValidations.cardTypeId, cardTypeId))
+    .where(eq(scanValidations.holderTypeId, holderTypeId))
     .orderBy(asc(scanValidations.createdAt), asc(scanValidations.id));
 }
 
@@ -87,15 +87,15 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "activo", label: "Activo", fieldType: "boolean", position: 0 },
     ],
   });
 
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "vigente", label: "Vigente", fieldType: "boolean", position: 0 },
     ],
@@ -130,7 +130,7 @@ afterAll(async () => {
 // ─── a. createScanValidation ────────────────────────────────────────────────
 
 describe("createScanValidation", () => {
-  it("refuses another tenant's card type like an unknown one and leaves B's rule list unchanged", async () => {
+  it("refuses another tenant's holder type like an unknown one and leaves B's rule list unchanged", async () => {
     const before = await readRules(typeB.id);
 
     // The unknown-id outcome this denial must match.
@@ -156,7 +156,7 @@ describe("createScanValidation", () => {
     expect(await readRules(typeB.id)).toEqual(before);
   });
 
-  it("keeps the field check: A's own card type with B's field is refused", async () => {
+  it("keeps the field check: A's own holder type with B's field is refused", async () => {
     const beforeA = await readRules(typeA.id);
     const beforeB = await readRules(typeB.id);
 
@@ -172,14 +172,14 @@ describe("createScanValidation", () => {
     expect(await readRules(typeB.id)).toEqual(beforeB);
   });
 
-  it("creates the rule for the card type's owner tenant", async () => {
+  it("creates the rule for the holder type's owner tenant", async () => {
     const created = await createScanValidation(typeB.id, tenantB.id, {
       fieldDefinitionId: fieldB.id,
       rule: "boolean_is_false",
       errorMessage: "Regla B4",
       severity: "error",
     });
-    expect(created.cardTypeId).toBe(typeB.id);
+    expect(created.holderTypeId).toBe(typeB.id);
     expect(created.fieldDefinitionId).toBe(fieldB.id);
     expect(created.severity).toBe("error");
     expect((await readRule(created.id)).errorMessage).toBe("Regla B4");
@@ -250,7 +250,7 @@ describe("deactivateScanValidation", () => {
 // ─── d. reorderScanValidations ──────────────────────────────────────────────
 
 describe("reorderScanValidations", () => {
-  it("refuses another tenant's card type like an unknown one and moves nothing", async () => {
+  it("refuses another tenant's holder type like an unknown one and moves nothing", async () => {
     const before = await readRules(typeB.id);
 
     await expect(
@@ -264,7 +264,7 @@ describe("reorderScanValidations", () => {
     expect(await readRules(typeB.id)).toEqual(before);
   });
 
-  it("moves nothing when B's rule ids are passed under A's own card type", async () => {
+  it("moves nothing when B's rule ids are passed under A's own holder type", async () => {
     const before = await readRules(typeB.id);
 
     await reorderScanValidations(typeA.id, tenantA.id, [ruleB2.id, ruleB1.id]);
@@ -272,7 +272,7 @@ describe("reorderScanValidations", () => {
     expect(await readRules(typeB.id)).toEqual(before);
   });
 
-  it("reorders the rules for the card type's owner tenant", async () => {
+  it("reorders the rules for the holder type's owner tenant", async () => {
     expect((await readRule(ruleB1.id)).position).toBe(0);
     expect((await readRule(ruleB2.id)).position).toBe(1);
 
@@ -283,21 +283,21 @@ describe("reorderScanValidations", () => {
   });
 });
 
-// ─── e. getScanValidationsByCardType ────────────────────────────────────────
+// ─── e. getScanValidationsByHolderType ────────────────────────────────────────
 
-describe("getScanValidationsByCardType", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+describe("getScanValidationsByHolderType", () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     await expect(
-      getScanValidationsByCardType(randomUUID(), tenantA.id),
+      getScanValidationsByHolderType(randomUUID(), tenantA.id),
     ).resolves.toEqual([]);
 
     await expect(
-      getScanValidationsByCardType(typeB.id, tenantA.id),
+      getScanValidationsByHolderType(typeB.id, tenantA.id),
     ).resolves.toEqual([]);
   });
 
-  it("returns the card type's active rules in order for its owner tenant", async () => {
-    const rules = await getScanValidationsByCardType(typeB.id, tenantB.id);
+  it("returns the holder type's active rules in order for its owner tenant", async () => {
+    const rules = await getScanValidationsByHolderType(typeB.id, tenantB.id);
     const expected = (await readRules(typeB.id))
       .filter((r) => r.isActive)
       .sort((x, y) => x.position - y.position)

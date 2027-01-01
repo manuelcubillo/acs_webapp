@@ -1,7 +1,7 @@
 /**
  * Server Actions — Action Definitions & Execution
  *
- * Manage action definitions attached to card types, and record action
+ * Manage action definitions attached to holder types, and record action
  * executions as audit log entries.
  *
  * Role matrix:
@@ -17,7 +17,7 @@ import {
   actionHandler,
   requireOperator,
   requireMaster,
-  CardArchivedError,
+  HolderArchivedError,
   LifecycleBlockedError,
   OverrideRequiredError,
   type ActionResult,
@@ -26,12 +26,12 @@ import {
   createActionDefinition,
   updateActionDefinition,
   deactivateActionDefinition,
-  getActionsForCardType,
+  getActionsForHolderType,
   getCompatibleFieldsForAction,
   executeAction,
   getActionLogs,
   getRecentActions,
-  getCardLifecycleStatus,
+  getHolderLifecycleStatus,
   getDashboardSettings,
 } from "@/lib/dal";
 import { resolveLifecycleGate } from "@/lib/server/lifecycle";
@@ -75,7 +75,7 @@ const UpdateActionDefinitionSchema = z.object({
 });
 
 const ExecuteActionSchema = z.object({
-  cardId: z.string().uuid(),
+  holderId: z.string().uuid(),
   actionDefinitionId: z.string().uuid(),
   /** When true, executes despite error-level validation failures (operator override). */
   operatorOverride: z.boolean().optional(),
@@ -91,15 +91,15 @@ const GetActionLogsSchema = z.object({
 // ─── OPERATOR actions (read + execute) ────────────────────────────────────────
 
 /**
- * List active action definitions for a card type (enriched with field info).
+ * List active action definitions for a holder type (enriched with field info).
  * @role operator | admin | master
  */
-export async function getActionsForCardTypeAction(
-  cardTypeId: string,
+export async function getActionsForHolderTypeAction(
+  holderTypeId: string,
 ): Promise<ActionResult<ActionDefinitionWithField[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
-    return getActionsForCardType(cardTypeId, tenantId);
+    return getActionsForHolderType(holderTypeId, tenantId);
   });
 }
 
@@ -109,25 +109,25 @@ export async function getActionsForCardTypeAction(
  * @role master
  */
 export async function getCompatibleFieldsForActionAction(
-  cardTypeId: string,
+  holderTypeId: string,
   actionType: string,
 ): Promise<ActionResult<FieldDefinition[]>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
     const parsed = ActionTypeSchema.parse(actionType);
-    return getCompatibleFieldsForAction(cardTypeId, tenantId, parsed);
+    return getCompatibleFieldsForAction(holderTypeId, tenantId, parsed);
   });
 }
 
 /**
- * Execute an action on a card.
+ * Execute an action on a holder.
  * The `executedBy` and `tenantId` fields are set server-side from the session.
  * Returns before/after field values alongside the log entry.
  *
  * Also returns `snapshots`: the payload of the snapshot the new log row points
  * at, so the client builds its feed row with `projectSnapshotFields` — the same
  * function `getActivityFeed` uses on refresh. Without it the client would build
- * the row from the card's live values and the row would change on Refrescar.
+ * the row from the holder's live values and the row would change on Refrescar.
  *
  * @role operator | admin | master
  */
@@ -140,24 +140,24 @@ export async function executeActionAction(
 
     // Lifecycle gate — the SERVER-SIDE source of truth for whether this action
     // may run. Unlike scan validations (which only inform, per constraint #9),
-    // a card's lifecycle status genuinely blocks or denies execution.
+    // a holder's lifecycle status genuinely blocks or denies execution.
     const settings = await getDashboardSettings(tenantId);
-    const status = await getCardLifecycleStatus(data.cardId, tenantId);
+    const status = await getHolderLifecycleStatus(data.holderId, tenantId);
     const gate = resolveLifecycleGate(status, settings?.allowOverrideOnError ?? false);
 
     if (gate.outcome === "denied_archived") {
-      throw new CardArchivedError(gate.reason ?? "El carnet está archivado");
+      throw new HolderArchivedError(gate.reason ?? "El titular está archivado");
     }
     if (gate.outcome === "blocked") {
-      throw new LifecycleBlockedError(gate.reason ?? "El carnet está inactivo");
+      throw new LifecycleBlockedError(gate.reason ?? "El titular está inactivo");
     }
 
-    // Switched-off card with override enabled: require the explicit operator
+    // Switched-off holder with override enabled: require the explicit operator
     // override flag. The client surfaces the override modal and retries with it.
     const overrideValidationErrors = [...(data.overrideValidationErrors ?? [])];
     if (gate.outcome === "requires_override") {
       if (!data.operatorOverride) {
-        throw new OverrideRequiredError(gate.reason ?? "El carnet está inactivo");
+        throw new OverrideRequiredError(gate.reason ?? "El titular está inactivo");
       }
       // Capture the lifecycle reason in the audit trail alongside any scan errors.
       if (gate.reason && !overrideValidationErrors.includes(gate.reason)) {
@@ -166,7 +166,7 @@ export async function executeActionAction(
     }
 
     const result = await executeAction({
-      cardId: data.cardId,
+      holderId: data.holderId,
       actionDefinitionId: data.actionDefinitionId,
       tenantId,
       executedBy: userId,
@@ -181,24 +181,24 @@ export async function executeActionAction(
     return {
       ...result,
       snapshots: await loadClientSnapshots(tenantId, [
-        { cardSnapshotId: result.log.cardSnapshotId },
+        { holderSnapshotId: result.log.holderSnapshotId },
       ]),
     };
   });
 }
 
 /**
- * Get paginated action logs for a card.
+ * Get paginated action logs for a holder.
  * @role operator | admin | master
  */
 export async function getActionLogsAction(
-  cardId: string,
+  holderId: string,
   input: unknown,
 ): Promise<ActionResult<PaginatedResult<ActionLog>>> {
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
     const data = GetActionLogsSchema.parse(input ?? {});
-    return getActionLogs(cardId, tenantId, data);
+    return getActionLogs(holderId, tenantId, data);
   });
 }
 
@@ -218,17 +218,17 @@ export async function getRecentActionsAction(
 // ─── MASTER actions — Action Definition management ────────────────────────────
 
 /**
- * Create an action definition for a card type.
+ * Create an action definition for a holder type.
  * @role master
  */
 export async function createActionDefinitionAction(
-  cardTypeId: string,
+  holderTypeId: string,
   input: unknown,
 ): Promise<ActionResult<ActionDefinitionWithField>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
     const data = CreateActionDefinitionSchema.parse(input);
-    return createActionDefinition(cardTypeId, tenantId, {
+    return createActionDefinition(holderTypeId, tenantId, {
       name: data.name,
       actionType: data.actionType,
       targetFieldDefinitionId: data.targetFieldDefinitionId,

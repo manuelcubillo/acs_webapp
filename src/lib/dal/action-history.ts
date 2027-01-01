@@ -2,11 +2,11 @@
  * Action History DAL
  *
  * Full-history queries for a tenant's action_logs with support for:
- *   - Date range, log-type, card-type, action, user, card-code filters
+ *   - Date range, log-type, holder-type, action, user, holder-code filters
  *   - Structured field-level EXISTS subquery filters
  *   - Offset-based pagination (page size fixed at 50 in the server action)
  *   - Bulk export (capped at 10,000 rows)
- *   - Summary field enrichment (reuses card_type_summary_fields config)
+ *   - Summary field enrichment (reuses holder_type_summary_fields config)
  *
  * Performance notes:
  *   - Base query uses the (tenant_id, executed_at DESC) index.
@@ -19,13 +19,13 @@ import { eq, and, or, desc, inArray, ilike, gte, lte, isNotNull, sql } from "dri
 import type { SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { fieldValueTextEquals, fieldValueTextIlike } from "./field-value-sql";
-import { cardTypeInTenant } from "./tenant-scope";
+import { holderTypeInTenant } from "./tenant-scope";
 import {
   actionLogs,
-  cards,
-  cardTypes,
+  holders,
+  holderTypes,
   actionDefinitions,
-  cardTypeSummaryFields,
+  holderTypeSummaryFields,
   fieldValues,
   fieldDefinitions,
   user,
@@ -177,11 +177,11 @@ function buildWhere(tenantId: string, filters: ActionHistoryFilters) {
     }
   }
 
-  if (filters.cardTypeIds?.length) {
-    if (filters.cardTypeIds.length === 1) {
-      conds.push(eq(cards.cardTypeId, filters.cardTypeIds[0]));
+  if (filters.holderTypeIds?.length) {
+    if (filters.holderTypeIds.length === 1) {
+      conds.push(eq(holders.holderTypeId, filters.holderTypeIds[0]));
     } else {
-      conds.push(inArray(cards.cardTypeId, filters.cardTypeIds));
+      conds.push(inArray(holders.holderTypeId, filters.holderTypeIds));
     }
   }
 
@@ -191,13 +191,13 @@ function buildWhere(tenantId: string, filters: ActionHistoryFilters) {
 
   if (filters.executedBy) conds.push(eq(actionLogs.executedBy, filters.executedBy));
 
-  if (filters.cardCode) {
-    conds.push(ilike(cards.code, `%${escapeLike(filters.cardCode)}%`));
+  if (filters.holderCode) {
+    conds.push(ilike(holders.code, `%${escapeLike(filters.holderCode)}%`));
   }
 
-  // A field filter carries its own fieldDefinitionIds (one per card type), so
-  // it is self-contained and applies whether or not a card type is selected —
-  // same as the card list. Gating it on cardTypeIds only made the filter
+  // A field filter carries its own fieldDefinitionIds (one per holder type), so
+  // it is self-contained and applies whether or not a holder type is selected —
+  // same as the holder list. Gating it on holderTypeIds only made the filter
   // silently do nothing.
   if (filters.fieldFilters?.length) {
     for (const ff of filters.fieldFilters) {
@@ -212,22 +212,22 @@ function buildWhere(tenantId: string, filters: ActionHistoryFilters) {
 // ─── Summary field enrichment ────────────────────────────────────────────────
 //
 // A2 moved the VALUES to the frozen snapshot. Which fields to show still comes
-// from the tenant's CURRENT `card_type_summary_fields` configuration, so a
+// from the tenant's CURRENT `holder_type_summary_fields` configuration, so a
 // summary field added today populates for a row from last year — while the
 // values stay those of the moment the row was written.
 //
 // Pre-migration-0022 rows have no snapshot and there is no backfill, so the old
-// live join is still here, now loaded ONLY for the cards those rows point at.
+// live join is still here, now loaded ONLY for the holders those rows point at.
 // On a page written entirely after 0022 it costs no query at all.
 
 type RawRow = {
   id: string;
   logType: LogType;
-  cardId: string;
-  cardCode: string;
-  cardUpdatedAt: Date;
-  cardTypeId: string;
-  cardTypeName: string;
+  holderId: string;
+  holderCode: string;
+  holderUpdatedAt: Date;
+  holderTypeId: string;
+  holderTypeName: string;
   actionDefinitionId: string | null;
   actionName: string | null;
   actionColor: string | null;
@@ -239,7 +239,7 @@ type RawRow = {
   /** Derived in SQL by `isPresenceRowSql`, not stored. */
   isPresence: boolean;
   /** Null for a row written before migration 0022. */
-  cardSnapshotId: string | null;
+  holderSnapshotId: string | null;
   snapshotCreated: boolean;
 };
 
@@ -270,60 +270,60 @@ async function enrichWithSummaryFields(
 ): Promise<ActionHistoryEntry[]> {
   if (rows.length === 0) return [];
 
-  const cardTypeIds = [...new Set(rows.map((r) => r.cardTypeId))];
+  const holderTypeIds = [...new Set(rows.map((r) => r.holderTypeId))];
 
   // ── Which fields this surface shows: today's configuration ────────────────
   //
   // Photo fields are NOT excluded here, unlike the dashboard feed's config:
   // `HistoryTableRow` renders a thumbnail for one, addressed by route from the
-  // card code plus the field id.
+  // holder code plus the field id.
   const summaryFieldDefs = await db
     .select({
-      cardTypeId: cardTypeSummaryFields.cardTypeId,
-      fieldDefinitionId: cardTypeSummaryFields.fieldDefinitionId,
+      holderTypeId: holderTypeSummaryFields.holderTypeId,
+      fieldDefinitionId: holderTypeSummaryFields.fieldDefinitionId,
       label: fieldDefinitions.label,
       fieldType: fieldDefinitions.fieldType,
-      position: cardTypeSummaryFields.position,
+      position: holderTypeSummaryFields.position,
     })
-    .from(cardTypeSummaryFields)
+    .from(holderTypeSummaryFields)
     .innerJoin(
       fieldDefinitions,
-      eq(cardTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
+      eq(holderTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
     )
     .where(
       and(
-        eq(cardTypeSummaryFields.tenantId, tenantId),
-        inArray(cardTypeSummaryFields.cardTypeId, cardTypeIds),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
+        inArray(holderTypeSummaryFields.holderTypeId, holderTypeIds),
       ),
     )
-    .orderBy(cardTypeSummaryFields.position);
+    .orderBy(holderTypeSummaryFields.position);
 
   const summaryDefsByType = new Map<string, SummaryFieldConfig[]>();
   for (const d of summaryFieldDefs) {
-    const list = summaryDefsByType.get(d.cardTypeId) ?? [];
+    const list = summaryDefsByType.get(d.holderTypeId) ?? [];
     list.push({
       fieldDefinitionId: d.fieldDefinitionId,
       label: d.label,
       fieldType: d.fieldType as FieldType,
     });
-    summaryDefsByType.set(d.cardTypeId, list);
+    summaryDefsByType.set(d.holderTypeId, list);
   }
 
   // ── The values: one query for every distinct snapshot on the page ──────────
   const snapshots = await loadSnapshotsForLogRows(tenantId, rows);
 
   // ── The fallback: live values, for pre-0022 rows only ──────────────────────
-  const fallbackCardIds = [
+  const fallbackHolderIds = [
     ...new Set(
       rows
-        .filter((r) => !r.cardSnapshotId || !snapshots.has(r.cardSnapshotId))
-        .map((r) => r.cardId),
+        .filter((r) => !r.holderSnapshotId || !snapshots.has(r.holderSnapshotId))
+        .map((r) => r.holderId),
     ),
   ];
   const allFieldDefIds = [...new Set(summaryFieldDefs.map((d) => d.fieldDefinitionId))];
 
   let fvRows: {
-    cardId: string;
+    holderId: string;
     fieldDefinitionId: string;
     valueText: string | null;
     valueNumber: number | null;
@@ -332,10 +332,10 @@ async function enrichWithSummaryFields(
     valueJson: unknown;
   }[] = [];
 
-  if (allFieldDefIds.length > 0 && fallbackCardIds.length > 0) {
+  if (allFieldDefIds.length > 0 && fallbackHolderIds.length > 0) {
     fvRows = await db
       .select({
-        cardId: fieldValues.cardId,
+        holderId: fieldValues.holderId,
         fieldDefinitionId: fieldValues.fieldDefinitionId,
         valueText: fieldValues.valueText,
         valueNumber: fieldValues.valueNumber,
@@ -346,7 +346,7 @@ async function enrichWithSummaryFields(
       .from(fieldValues)
       .where(
         and(
-          inArray(fieldValues.cardId, fallbackCardIds),
+          inArray(fieldValues.holderId, fallbackHolderIds),
           inArray(fieldValues.fieldDefinitionId, allFieldDefIds),
         ),
       );
@@ -354,14 +354,14 @@ async function enrichWithSummaryFields(
 
   const fvMap = new Map<string, typeof fvRows[0]>();
   for (const fv of fvRows) {
-    fvMap.set(`${fv.cardId}:${fv.fieldDefinitionId}`, fv);
+    fvMap.set(`${fv.holderId}:${fv.fieldDefinitionId}`, fv);
   }
 
   /** The live join, unchanged — the only thing serving pre-0022 rows. */
   function liveSummaryFields(row: RawRow): ActionHistorySummaryField[] {
-    const defs = summaryDefsByType.get(row.cardTypeId) ?? [];
+    const defs = summaryDefsByType.get(row.holderTypeId) ?? [];
     return defs.map((def): ActionHistorySummaryField => {
-      const fv = fvMap.get(`${row.cardId}:${def.fieldDefinitionId}`);
+      const fv = fvMap.get(`${row.holderId}:${def.fieldDefinitionId}`);
       const value = fv
         ? extractValue(
             fv as Parameters<typeof extractValue>[0],
@@ -369,7 +369,7 @@ async function enrichWithSummaryFields(
           )
         : null;
       // A photo's stored value is an object key, which the row would otherwise
-      // print as raw text. The thumbnail is addressed by route from the card
+      // print as raw text. The thumbnail is addressed by route from the holder
       // code + field id, so ship presence only and keep the key server-side.
       return {
         fieldDefinitionId: def.fieldDefinitionId,
@@ -384,15 +384,15 @@ async function enrichWithSummaryFields(
   }
 
   return rows.map((row): ActionHistoryEntry => {
-    const defs = summaryDefsByType.get(row.cardTypeId) ?? [];
-    const resolved = row.cardSnapshotId
-      ? (snapshots.get(row.cardSnapshotId) ?? null)
+    const defs = summaryDefsByType.get(row.holderTypeId) ?? [];
+    const resolved = row.holderSnapshotId
+      ? (snapshots.get(row.holderSnapshotId) ?? null)
       : null;
 
     // The Detail diff, and ONLY when this event changed something. A row with
-    // `snapshot_created = false` observed the card without touching it, and a
+    // `snapshot_created = false` observed the holder without touching it, and a
     // V0 has no predecessor — `diffSnapshots` returns nothing for either, so
-    // the first scan of a pre-0022 card does not render as "12 fields changed".
+    // the first scan of a pre-0022 holder does not render as "12 fields changed".
     const snapshotChanges =
       resolved && row.snapshotCreated
         ? orderChangesForDisplay(
@@ -405,16 +405,16 @@ async function enrichWithSummaryFields(
     return {
       id: row.id,
       logType: row.logType,
-      cardId: row.cardId,
-      cardCode: row.cardCode,
-      cardUpdatedAt: row.cardUpdatedAt,
-      cardTypeId: row.cardTypeId,
-      cardTypeName: row.cardTypeName,
-      // Frozen identity, for display. The live `cardCode` above stays the one
-      // every link and photo route is built from, so a card renamed after this
+      holderId: row.holderId,
+      holderCode: row.holderCode,
+      holderUpdatedAt: row.holderUpdatedAt,
+      holderTypeId: row.holderTypeId,
+      holderTypeName: row.holderTypeName,
+      // Frozen identity, for display. The live `holderCode` above stays the one
+      // every link and photo route is built from, so a holder renamed after this
       // row was written still navigates.
-      cardCodeAtEvent: resolved?.payload.code ?? null,
-      cardTypeNameAtEvent: resolved?.payload.cardTypeName ?? null,
+      holderCodeAtEvent: resolved?.payload.code ?? null,
+      holderTypeNameAtEvent: resolved?.payload.cardTypeName ?? null,
       hasSnapshot: resolved !== null,
       snapshotCreated: row.snapshotCreated === true,
       snapshotChanges,
@@ -444,14 +444,14 @@ function baseQuery(tenantId: string, filters: ActionHistoryFilters) {
     .select({
       id: actionLogs.id,
       logType: actionLogs.logType,
-      cardId: actionLogs.cardId,
-      cardCode: cards.code,
-      cardTypeId: cards.cardTypeId,
-      cardTypeName: cardTypes.name,
-      // Cache-busting token for the photo route. Live like `cardCode`, not
-      // frozen like the snapshot fields: the thumbnail always shows the card's
+      holderId: actionLogs.holderId,
+      holderCode: holders.code,
+      holderTypeId: holders.holderTypeId,
+      holderTypeName: holderTypes.name,
+      // Cache-busting token for the photo route. Live like `holderCode`, not
+      // frozen like the snapshot fields: the thumbnail always shows the holder's
       // photo as it stands today, so it must be busted on today's timestamp.
-      cardUpdatedAt: cards.updatedAt,
+      holderUpdatedAt: holders.updatedAt,
       actionDefinitionId: actionLogs.actionDefinitionId,
       actionName: actionDefinitions.name,
       actionColor: actionDefinitions.color,
@@ -464,14 +464,14 @@ function baseQuery(tenantId: string, filters: ActionHistoryFilters) {
       // no action definition (card_edit, lifecycle) can never be flagged: the
       // left join yields a null target field and the predicate requires one.
       isPresence: isPresenceRowSql,
-      // The frozen card state this row observed, and whether it changed it.
+      // The frozen holder state this row observed, and whether it changed it.
       // Null / false on rows written before migration 0022.
-      cardSnapshotId: actionLogs.cardSnapshotId,
+      holderSnapshotId: actionLogs.holderSnapshotId,
       snapshotCreated: actionLogs.snapshotCreated,
     })
     .from(actionLogs)
-    .innerJoin(cards, eq(actionLogs.cardId, cards.id))
-    .innerJoin(cardTypes, eq(cards.cardTypeId, cardTypes.id))
+    .innerJoin(holders, eq(actionLogs.holderId, holders.id))
+    .innerJoin(holderTypes, eq(holders.holderTypeId, holderTypes.id))
     .leftJoin(actionDefinitions, eq(actionLogs.actionDefinitionId, actionDefinitions.id))
     .leftJoin(user, eq(actionLogs.executedBy, user.id))
     .where(whereClause);
@@ -500,8 +500,8 @@ export async function getActionHistory(
       count: sql<number>`cast(least(count(*), ${COUNT_CAP}) as int)`,
     })
     .from(actionLogs)
-    .innerJoin(cards, eq(actionLogs.cardId, cards.id))
-    .innerJoin(cardTypes, eq(cards.cardTypeId, cardTypes.id))
+    .innerJoin(holders, eq(actionLogs.holderId, holders.id))
+    .innerJoin(holderTypes, eq(holders.holderTypeId, holderTypes.id))
     .where(whereClause);
 
   const total = countRows[0]?.count ?? 0;
@@ -550,22 +550,22 @@ export async function getActionHistoryForExport(
 
 /**
  * Returns the dropdown options for the history filter panel:
- *   - Active card types for the tenant
- *   - Active action definitions (grouped by card type name for display)
+ *   - Active holder types for the tenant
+ *   - Active action definitions (grouped by holder type name for display)
  *   - Distinct users who appear in action_logs for the tenant
  */
 export async function getHistoryFilterOptions(
   tenantId: string,
 ): Promise<HistoryFilterOptions> {
-  const [cardTypeRows, actionDefRows, userRows] = await Promise.all([
-    // Active card types
+  const [holderTypeRows, actionDefRows, userRows] = await Promise.all([
+    // Active holder types
     db
-      .select({ id: cardTypes.id, name: cardTypes.name })
-      .from(cardTypes)
-      .where(and(eq(cardTypes.tenantId, tenantId), eq(cardTypes.status, "active")))
-      .orderBy(cardTypes.name),
+      .select({ id: holderTypes.id, name: holderTypes.name })
+      .from(holderTypes)
+      .where(and(eq(holderTypes.tenantId, tenantId), eq(holderTypes.status, "active")))
+      .orderBy(holderTypes.name),
 
-    // Active action definitions across all card types
+    // Active action definitions across all holder types
     db
       .select({
         id: actionDefinitions.id,
@@ -577,18 +577,18 @@ export async function getHistoryFilterOptions(
         name: sql<string>`CASE WHEN ${isPresenceRowSql}
           THEN ${PRESENCE_FILTER_LABEL}
           ELSE ${actionDefinitions.name} END`,
-        cardTypeId: cardTypes.id,
-        cardTypeName: cardTypes.name,
+        holderTypeId: holderTypes.id,
+        holderTypeName: holderTypes.name,
       })
       .from(actionDefinitions)
-      .innerJoin(cardTypes, eq(actionDefinitions.cardTypeId, cardTypes.id))
+      .innerJoin(holderTypes, eq(actionDefinitions.holderTypeId, holderTypes.id))
       .where(
         and(
-          eq(cardTypes.tenantId, tenantId),
+          eq(holderTypes.tenantId, tenantId),
           eq(actionDefinitions.isActive, true),
         ),
       )
-      .orderBy(cardTypes.name, actionDefinitions.name),
+      .orderBy(holderTypes.name, actionDefinitions.name),
 
     // Distinct users who have executed actions / scans for the tenant
     db
@@ -603,7 +603,7 @@ export async function getHistoryFilterOptions(
   ]);
 
   return {
-    cardTypes: cardTypeRows,
+    holderTypes: holderTypeRows,
     actionDefinitions: actionDefRows,
     users: userRows
       .filter((u): u is typeof u & { id: string } => u.id !== null)
@@ -614,16 +614,16 @@ export async function getHistoryFilterOptions(
 // ─── getFilterableFieldDefinitions ───────────────────────────────────────────
 
 /**
- * Returns active field definitions for a card type that can be used in
+ * Returns active field definitions for a holder type that can be used in
  * the field-level filter builder. Photo fields are excluded (not searchable).
  *
- * @param cardTypeId - The card type UUID.
+ * @param holderTypeId - The holder type UUID.
  * @param tenantId   - Tenant UUID from the authenticated session.
- * @returns The card type's filterable fields; empty when the card type
+ * @returns The holder type's filterable fields; empty when the holder type
  *   belongs to another tenant, exactly as for an unknown one.
  */
 export async function getFilterableFieldDefinitions(
-  cardTypeId: string,
+  holderTypeId: string,
   tenantId: string,
 ): Promise<FilterableFieldDefinition[]> {
   const rows = await db
@@ -638,9 +638,9 @@ export async function getFilterableFieldDefinitions(
     .from(fieldDefinitions)
     .where(
       and(
-        eq(fieldDefinitions.cardTypeId, cardTypeId),
+        eq(fieldDefinitions.holderTypeId, holderTypeId),
         eq(fieldDefinitions.isActive, true),
-        cardTypeInTenant(fieldDefinitions.cardTypeId, tenantId),
+        holderTypeInTenant(fieldDefinitions.holderTypeId, tenantId),
       ),
     )
     .orderBy(fieldDefinitions.position);
@@ -706,7 +706,7 @@ function formatLegacyDetailsCell(metadata: Record<string, unknown> | null): stri
  *   - no snapshot (pre-0022)               → the legacy metadata pair
  *
  * System fields are dropped here rather than in `diffSnapshots`: a system
- * field's value is machine state, not a card attribute, and each surface
+ * field's value is machine state, not a holder attribute, and each surface
  * declares that intent itself (`src/lib/fields/system.ts`).
  */
 function formatDetailsCell(entry: ActionHistoryEntry): string {
@@ -733,8 +733,8 @@ export function buildCsvFromEntries(
 
   const headers = [
     "Date/Time",
-    "Card Code",
-    "Card Type",
+    "Holder Code",
+    "Holder Type",
     "Action",
     "Executed By",
     "Override",
@@ -754,8 +754,8 @@ export function buildCsvFromEntries(
       e.executedAt.toISOString().replace("T", " ").slice(0, 19),
       // The code and type AS OF the event, exactly as the table shows them.
       // Falls back to the live values for a row with no snapshot.
-      e.cardCodeAtEvent ?? e.cardCode,
-      e.cardTypeNameAtEvent ?? e.cardTypeName,
+      e.holderCodeAtEvent ?? e.holderCode,
+      e.holderTypeNameAtEvent ?? e.holderTypeName,
       // One shared derivation with HistoryTableRow — the export must not
       // disagree with the table it was exported from.
       historyRowLabel(e),

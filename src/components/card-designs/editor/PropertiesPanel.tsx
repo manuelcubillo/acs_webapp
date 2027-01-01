@@ -21,7 +21,7 @@ import {
   Unlink,
   Loader2,
 } from "lucide-react";
-import { listCardTypesAction } from "@/lib/actions/card-types";
+import { listHolderTypesAction } from "@/lib/actions/holder-types";
 import type { CardDesignLayout, LayoutNode, WebSafeFont } from "@/lib/card-designs/types";
 import {
   WEB_SAFE_FONTS,
@@ -39,7 +39,7 @@ import {
   roundExportCm,
   widthFromHeightCm,
 } from "@/lib/card-designs/export-size";
-import type { CommonFieldDefinition, CardTypeWithFields, CardType } from "@/lib/dal";
+import type { CommonFieldDefinition, HolderTypeWithFields, HolderType } from "@/lib/dal";
 import { COMPATIBLE_FIELD_TYPES } from "./CardDesignEditor";
 import PhotoUploader from "@/components/shared/PhotoUploader";
 import { Button } from "@/components/ui/button";
@@ -117,7 +117,7 @@ const LABELS = {
   exportEmptyHint:
     "Sin definir: la descarga mantiene el tamaño actual del diseño.",
   noSelection: "Selecciona un elemento para editar sus propiedades.",
-  linkedTypesSection: "Tipos de tarjeta",
+  linkedTypesSection: "Tipos de titular",
   noLinkedTypes: "Sin tipos vinculados.",
   linkType: "+ Vincular",
   unlinkType: "Desvincular",
@@ -134,7 +134,7 @@ const LABELS = {
   fieldSelector: "Campo vinculado",
   fieldSelectorPlaceholder: "Selecciona un campo…",
   cardCodeHint: "Mostrará el código único de la tarjeta.",
-  noFieldsHint: "Sin campos. Vincula un tipo de tarjeta al diseño.",
+  noFieldsHint: "Sin campos. Vincula un tipo de titular al diseño.",
 } as const;
 
 // Sentinel for the field-selector "no field" option (Select can't use "").
@@ -178,7 +178,7 @@ interface Props {
   selectedNodeId: string | null;
   unit: "mm" | "px";
   availableFields: CommonFieldDefinition[];
-  linkedCardTypes: CardTypeWithFields[];
+  linkedHolderTypes: HolderTypeWithFields[];
   designId: string;
   /** Design description (editable from the canvas/no-selection view). */
   description: string;
@@ -198,8 +198,8 @@ interface Props {
     id: string,
     dir: "front" | "back" | "forward" | "backward",
   ) => void;
-  onLink: (cardTypeId: string) => Promise<string | null>;
-  onUnlink: (cardTypeId: string) => Promise<string | null>;
+  onLink: (holderTypeId: string) => Promise<string | null>;
+  onUnlink: (holderTypeId: string) => Promise<string | null>;
 }
 
 export default function PropertiesPanel({
@@ -207,7 +207,7 @@ export default function PropertiesPanel({
   selectedNodeId,
   unit,
   availableFields,
-  linkedCardTypes,
+  linkedHolderTypes,
   designId,
   description,
   onDescriptionChange,
@@ -239,7 +239,7 @@ export default function PropertiesPanel({
           <CanvasProperties
             canvas={layout.canvas}
             unit={unit}
-            linkedCardTypes={linkedCardTypes}
+            linkedHolderTypes={linkedHolderTypes}
             description={description}
             onDescriptionChange={onDescriptionChange}
             outputSize={outputSize}
@@ -272,7 +272,7 @@ export default function PropertiesPanel({
 function CanvasProperties({
   canvas,
   unit,
-  linkedCardTypes,
+  linkedHolderTypes,
   description,
   onDescriptionChange,
   outputSize,
@@ -283,14 +283,14 @@ function CanvasProperties({
 }: {
   canvas: CardDesignLayout["canvas"];
   unit: string;
-  linkedCardTypes: CardTypeWithFields[];
+  linkedHolderTypes: HolderTypeWithFields[];
   description: string;
   onDescriptionChange: (value: string) => void;
   outputSize: ExportSizeState;
   onOutputSizeChange: (patch: ExportSizePatch) => void;
   onUpdate: (patch: Partial<CardDesignLayout["canvas"]>) => void;
-  onLink: (cardTypeId: string) => Promise<string | null>;
-  onUnlink: (cardTypeId: string) => Promise<string | null>;
+  onLink: (holderTypeId: string) => Promise<string | null>;
+  onUnlink: (holderTypeId: string) => Promise<string | null>;
 }) {
   return (
     <>
@@ -342,8 +342,8 @@ function CanvasProperties({
 
       <ExportSizeSection state={outputSize} onChange={onOutputSizeChange} />
 
-      <LinkedCardTypesSection
-        linkedCardTypes={linkedCardTypes}
+      <LinkedHolderTypesSection
+        linkedHolderTypes={linkedHolderTypes}
         onLink={onLink}
         onUnlink={onUnlink}
       />
@@ -907,32 +907,32 @@ function NodeProperties({
 
 // ─── Linked card types section ────────────────────────────────────────────────
 
-function LinkedCardTypesSection({
-  linkedCardTypes,
+function LinkedHolderTypesSection({
+  linkedHolderTypes,
   onLink,
   onUnlink,
 }: {
-  linkedCardTypes: CardTypeWithFields[];
-  onLink: (cardTypeId: string) => Promise<string | null>;
-  onUnlink: (cardTypeId: string) => Promise<string | null>;
+  linkedHolderTypes: HolderTypeWithFields[];
+  onLink: (holderTypeId: string) => Promise<string | null>;
+  onUnlink: (holderTypeId: string) => Promise<string | null>;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [availableCardTypes, setAvailableCardTypes] = useState<CardType[]>([]);
+  const [availableHolderTypes, setAvailableHolderTypes] = useState<HolderType[]>([]);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
-  const linkedIds = new Set(linkedCardTypes.map((ct) => ct.id));
+  const linkedIds = new Set(linkedHolderTypes.map((ct) => ct.id));
 
   async function openPicker() {
     setPickerOpen(true);
     setPickerLoading(true);
     setSelectedId("");
     setActionError(null);
-    const result = await listCardTypesAction();
+    const result = await listHolderTypesAction();
     if (result.success) {
-      setAvailableCardTypes(result.data.filter((ct) => !linkedIds.has(ct.id)));
+      setAvailableHolderTypes(result.data.filter((ct) => !linkedIds.has(ct.id)));
     }
     setPickerLoading(false);
   }
@@ -950,9 +950,9 @@ function LinkedCardTypesSection({
     }
   }
 
-  async function handleUnlink(cardTypeId: string) {
-    setPendingId(cardTypeId);
-    const err = await onUnlink(cardTypeId);
+  async function handleUnlink(holderTypeId: string) {
+    setPendingId(holderTypeId);
+    const err = await onUnlink(holderTypeId);
     setPendingId(null);
     if (err) setActionError(err);
   }
@@ -963,13 +963,13 @@ function LinkedCardTypesSection({
         <p className="mb-1.5 text-[11px] text-destructive">{actionError}</p>
       )}
 
-      {linkedCardTypes.length === 0 && !pickerOpen && (
+      {linkedHolderTypes.length === 0 && !pickerOpen && (
         <p className="mb-1.5 text-[11px] leading-relaxed text-muted-foreground">
           {LABELS.noLinkedTypes}
         </p>
       )}
 
-      {linkedCardTypes.map((ct) => (
+      {linkedHolderTypes.map((ct) => (
         <div
           key={ct.id}
           className="mb-1 flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1.5"
@@ -996,7 +996,7 @@ function LinkedCardTypesSection({
 
       {pickerOpen ? (
         <div className="mt-1 flex flex-col gap-1.5">
-          {pickerLoading && !availableCardTypes.length ? (
+          {pickerLoading && !availableHolderTypes.length ? (
             <span className="text-[11px] text-muted-foreground">{LABELS.loading}</span>
           ) : (
             <Select value={selectedId} onValueChange={setSelectedId}>
@@ -1004,7 +1004,7 @@ function LinkedCardTypesSection({
                 <SelectValue placeholder={LABELS.linkPickerPlaceholder} />
               </SelectTrigger>
               <SelectContent>
-                {availableCardTypes.map((ct) => (
+                {availableHolderTypes.map((ct) => (
                   <SelectItem key={ct.id} value={ct.id}>{ct.name}</SelectItem>
                 ))}
               </SelectContent>

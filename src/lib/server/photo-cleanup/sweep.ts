@@ -1,7 +1,7 @@
 /**
  * Photo cleanup — deletes the stored photos nothing uses any more.
  *
- * Deleting rows never deletes objects: a purged card, a replaced photo and an
+ * Deleting rows never deletes objects: a purged holder, a replaced photo and an
  * upload whose form was never saved all leave their file behind. Instead of
  * deleting at each of those places, one sweep compares the bucket with the
  * database. It therefore also picks up whatever an earlier run failed to delete.

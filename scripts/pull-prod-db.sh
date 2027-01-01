@@ -93,10 +93,10 @@ pnpm db:journal:sync
 
 echo "Verifying row counts..."
 docker exec "$LOCAL_PG_CONTAINER" psql -U "$LOCAL_PG_USER" -d "$LOCAL_PG_DB" -c \
-  "SELECT (SELECT count(*) FROM tenants) tenants, (SELECT count(*) FROM cards) cards, (SELECT count(*) FROM \"user\") users, (SELECT count(*) FROM card_types) card_types, (SELECT count(*) FROM field_definitions) field_definitions;"
+  "SELECT (SELECT count(*) FROM tenants) tenants, (SELECT count(*) FROM holders) holders, (SELECT count(*) FROM \"user\") users, (SELECT count(*) FROM holder_types) holder_types, (SELECT count(*) FROM field_definitions) field_definitions;"
 
 echo
 echo "Done. '$LOCAL_PG_DB' now mirrors production."
 echo "Note: photos are NOT copied — the object keys point at R2, and local dev"
-echo "reads from MinIO. Cards restored this way show a broken photo until you"
+echo "reads from MinIO. Holders restored this way show a broken photo until you"
 echo "upload one locally."

@@ -1,8 +1,8 @@
 /**
- * Integration tests for tenant isolation on field definitions and card creation.
+ * Integration tests for tenant isolation on field definitions and holder creation.
  *
  * `field_definitions` reach their tenant only through
- * `card_type_id → card_types.tenant_id`, so a missing join lets a master of
+ * `holder_type_id → holder_types.tenant_id`, so a missing join lets a master of
  * tenant A read or change tenant B's configuration with nothing failing. These
  * tests are the evidence that the join is there.
  *
@@ -13,9 +13,9 @@
  * Covered:
  *  a. updateFieldDefinition refuses another tenant's field.
  *  b. deactivateFieldDefinition refuses another tenant's field.
- *  c. getFieldDefinitionsByCardType returns [] for another tenant's type.
+ *  c. getFieldDefinitionsByHolderType returns [] for another tenant's type.
  *  d. hasExistingValues reports false for another tenant's field with values.
- *  e. createCard refuses another tenant's card type and writes no card.
+ *  e. createHolder refuses another tenant's holder type and writes no holder.
  *  f. updateFieldDefinition / deactivateFieldDefinition refuse a system field
  *     of the caller's own tenant.
  *  g. Positive controls for a–e with the owner tenant.
@@ -28,20 +28,20 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { and, eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cards, fieldDefinitions } from "@/lib/db/schema";
+import { tenants, holders, fieldDefinitions } from "@/lib/db/schema";
 import { enablePresenceControl } from "@/lib/server/presence/provisioning";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
+import { createHolderType } from "../holder-types";
 import {
   hasExistingValues,
-  getFieldDefinitionsByCardType,
+  getFieldDefinitionsByHolderType,
   updateFieldDefinition,
   deactivateFieldDefinition,
 } from "../field-definitions";
-import { createCard } from "../cards";
+import { createHolder } from "../holders";
 import { NotFoundError, ForbiddenOperationError } from "../errors";
-import type { Tenant, CardTypeWithFields, FieldDefinition } from "../types";
+import type { Tenant, HolderTypeWithFields, FieldDefinition } from "../types";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
@@ -49,8 +49,8 @@ const TEST_PREFIX = "__test_tenantfd_";
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-let typeA: CardTypeWithFields;
-let typeB: CardTypeWithFields;
+let typeA: HolderTypeWithFields;
+let typeB: HolderTypeWithFields;
 /** Tenant B's field with a stored value (update, read and values cases). */
 let fieldB: FieldDefinition;
 /** Tenant B's second field, reserved for the deactivate cases. */
@@ -72,15 +72,15 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre", fieldType: "text", position: 0 },
     ],
   });
 
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "nota", label: "Nota", fieldType: "text", position: 0 },
       { name: "extra", label: "Extra", fieldType: "text", position: 1 },
@@ -89,7 +89,7 @@ beforeAll(async () => {
   [fieldB, fieldB2] = typeB.fieldDefinitions;
 
   // Tenant B's field holds a value, so `hasExistingValues` has something to find.
-  await createCard(typeB.id, tenantB.id, `${TEST_PREFIX}B001`, {
+  await createHolder(typeB.id, tenantB.id, `${TEST_PREFIX}B001`, {
     [fieldB.id]: "valor de B",
   });
 
@@ -158,21 +158,21 @@ describe("deactivateFieldDefinition", () => {
   });
 });
 
-// ─── c. getFieldDefinitionsByCardType ───────────────────────────────────────
+// ─── c. getFieldDefinitionsByHolderType ───────────────────────────────────────
 
-describe("getFieldDefinitionsByCardType", () => {
-  it("returns [] for another tenant's card type, as for an unknown one", async () => {
+describe("getFieldDefinitionsByHolderType", () => {
+  it("returns [] for another tenant's holder type, as for an unknown one", async () => {
     await expect(
-      getFieldDefinitionsByCardType(randomUUID(), tenantA.id),
+      getFieldDefinitionsByHolderType(randomUUID(), tenantA.id),
     ).resolves.toEqual([]);
 
     await expect(
-      getFieldDefinitionsByCardType(typeB.id, tenantA.id),
+      getFieldDefinitionsByHolderType(typeB.id, tenantA.id),
     ).resolves.toEqual([]);
   });
 
-  it("returns the card type's active fields for its owner tenant", async () => {
-    const defs = await getFieldDefinitionsByCardType(typeB.id, tenantB.id);
+  it("returns the holder type's active fields for its owner tenant", async () => {
+    const defs = await getFieldDefinitionsByHolderType(typeB.id, tenantB.id);
     // `fieldB2` is deactivated above; the active filter still applies.
     expect(defs.map((d) => d.id)).toEqual([fieldB.id]);
   });
@@ -193,48 +193,48 @@ describe("hasExistingValues", () => {
   });
 });
 
-// ─── e. createCard ──────────────────────────────────────────────────────────
+// ─── e. createHolder ──────────────────────────────────────────────────────────
 
-describe("createCard", () => {
-  it("refuses another tenant's card type like an unknown one and writes no card", async () => {
-    const countBCards = async () =>
+describe("createHolder", () => {
+  it("refuses another tenant's holder type like an unknown one and writes no holder", async () => {
+    const countBHolders = async () =>
       (
         await db
-          .select({ id: cards.id })
-          .from(cards)
-          .where(eq(cards.cardTypeId, typeB.id))
+          .select({ id: holders.id })
+          .from(holders)
+          .where(eq(holders.holderTypeId, typeB.id))
       ).length;
-    const bCardsBefore = await countBCards();
+    const bHoldersBefore = await countBHolders();
 
     await expect(
-      createCard(randomUUID(), tenantA.id, null, {}),
+      createHolder(randomUUID(), tenantA.id, null, {}),
     ).rejects.toThrow(NotFoundError);
 
     // Generated code and explicit code alike.
-    await expect(createCard(typeB.id, tenantA.id, null, {})).rejects.toThrow(
+    await expect(createHolder(typeB.id, tenantA.id, null, {})).rejects.toThrow(
       NotFoundError,
     );
     await expect(
-      createCard(typeB.id, tenantA.id, `${TEST_PREFIX}A-FOREIGN`, {}),
+      createHolder(typeB.id, tenantA.id, `${TEST_PREFIX}A-FOREIGN`, {}),
     ).rejects.toThrow(NotFoundError);
 
     const crossTenant = await db
-      .select({ id: cards.id })
-      .from(cards)
+      .select({ id: holders.id })
+      .from(holders)
       .where(
-        and(eq(cards.tenantId, tenantA.id), eq(cards.cardTypeId, typeB.id)),
+        and(eq(holders.tenantId, tenantA.id), eq(holders.holderTypeId, typeB.id)),
       );
     expect(crossTenant).toEqual([]);
-    expect(await countBCards()).toBe(bCardsBefore);
+    expect(await countBHolders()).toBe(bHoldersBefore);
   });
 
-  it("creates the card for the card type's owner tenant", async () => {
-    const card = await createCard(typeB.id, tenantB.id, null, {
+  it("creates the holder for the holder type's owner tenant", async () => {
+    const holder = await createHolder(typeB.id, tenantB.id, null, {
       [fieldB.id]: "otro valor",
     });
-    expect(card.tenantId).toBe(tenantB.id);
-    expect(card.cardTypeId).toBe(typeB.id);
-    expect(card.fields.map((f) => f.fieldDefinitionId)).toEqual([fieldB.id]);
+    expect(holder.tenantId).toBe(tenantB.id);
+    expect(holder.holderTypeId).toBe(typeB.id);
+    expect(holder.fields.map((f) => f.fieldDefinitionId)).toEqual([fieldB.id]);
   });
 });
 

@@ -13,7 +13,7 @@ import { resolveLifecycleGate, buildLifecycleScanCheck } from "../scan-gate";
 const ALL: LifecycleStatus[] = ["active", "inactive", "expired", "archived"];
 
 describe("resolveLifecycleGate — status × flag matrix", () => {
-  it("allows an active card regardless of the override flag", () => {
+  it("allows an active holder regardless of the override flag", () => {
     for (const flag of [false, true]) {
       const g = resolveLifecycleGate("active", flag);
       expect(g.outcome).toBe("allowed");
@@ -42,7 +42,7 @@ describe("resolveLifecycleGate — status × flag matrix", () => {
     },
   );
 
-  it("denies an archived card and never marks it overridable", () => {
+  it("denies an archived holder and never marks it overridable", () => {
     for (const flag of [false, true]) {
       const g = resolveLifecycleGate("archived", flag);
       expect(g.outcome).toBe("denied_archived");

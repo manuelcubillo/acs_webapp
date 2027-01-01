@@ -1,10 +1,10 @@
 /**
  * Pins the `toggle` value contract.
  *
- * The NULL case is the load-bearing one: a card created before its card type
+ * The NULL case is the load-bearing one: a holder created before its holder type
  * gained a boolean field — or one whose field is excluded from the create form,
  * as the presence field is — has no `field_values` row at all. If NULL did not
- * read as false, the first scan of every such card would compute `!undefined`
+ * read as false, the first scan of every such holder would compute `!undefined`
  * by accident or throw, and presence would start inverted.
  */
 

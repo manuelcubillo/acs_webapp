@@ -160,7 +160,7 @@ instante del cambio. `push:photos` calcula qué objetos referencia la BD local,
 mira cuáles le faltan al bucket de producción y sube solo esos. Es **aditivo**:
 nunca borra del bucket, así que los
 objetos de filas que solo existían en producción sobreviven como huérfanos en
-vez de desaparecer. Cubre las fotos de carnet, la imagen de fondo incrustada en
+vez de desaparecer. Cubre las fotos de titular, la imagen de fondo incrustada en
 `card_designs.layout` (JSON, no una columna) y `tenants.logo_object_key`.
 
 **2. El ensayo.** Una rama de Neon es un clon copy-on-write de producción, así
@@ -195,7 +195,7 @@ la que tenga en local.
 
 El tenant "Comunidad de vecinos" (`4285d806-…`) es la cuenta que se enseña a
 clientes potenciales. `scripts/demo/` la construye entera —tenant, cuentas,
-tipos de carnet, 100 carnets con foto, ~2.000 registros de historial y los dos
+tipos de titular, 100 titulares con foto, ~2.000 registros de historial y los dos
 diseños— de forma determinista, así que una demo reconstruida es la misma demo.
 
 ```bash
@@ -318,7 +318,7 @@ npx neonctl@latest branches create --project-id <PROYECTO> \
   --expires-at <FECHA_UTC_DE_CADUCIDAD> --no-secrets
 ```
 
-**3. Comprueba los datos** en esa rama: recuentos de `tenants`, `cards` y
+**3. Comprueba los datos** en esa rama: recuentos de `tenants`, `holders` y
 `user`, y los registros afectados. Neon puede situar la rama unos segundos antes
 de la hora pedida (20 en el ensayo).
 
@@ -327,7 +327,7 @@ de la hora pedida (20 en el ensayo).
 - **Solo faltan algunos registros:** cópialos de la rama a producción. Es lo
   preferible, porque conserva todo lo registrado después del error.
 - **Hay que volver atrás entero** ⚠️: el comando siguiente sustituye producción
-  **al instante y sin pedir confirmación**. Los escaneos, carnets y cambios
+  **al instante y sin pedir confirmación**. Los escaneos, titulares y cambios
   posteriores a la fecha dejan de estar en producción. `--preserve-under-name`
   guarda el estado anterior en otra rama; no lo omitas nunca.
 

@@ -6,10 +6,10 @@
  * Every value is derived from data the page.tsx already fetches — this
  * component contains zero DB calls and no behavior. It is presentation only.
  *
- * Cards (left → right):
+ * Holders (left → right):
  *   1. Scans today          — count of log_type='scan' entries today
  *   2. Actions today        — count of log_type='action' entries today
- *   3. Active card types    — count of is_active=true card types
+ *   3. Active holder types    — count of is_active=true holder types
  *   4. Last activity        — relative time of the most recent feed entry
  */
 
@@ -23,13 +23,13 @@ import { cn } from "@/lib/utils";
 const TEXT = {
   TITLE_SCANS:        "Escaneos hoy",
   TITLE_ACTIONS:      "Acciones hoy",
-  TITLE_CARD_TYPES:   "Tipos activos",
+  TITLE_HOLDER_TYPES:   "Tipos activos",
   TITLE_LAST:         "Última actividad",
   CAPPED_SUFFIX:      "+",
   NEVER:              "Sin actividad reciente",
   HINT_SCANS:         "Eventos de escaneo registrados desde las 00:00.",
   HINT_ACTIONS:       "Acciones automáticas + manuales desde las 00:00.",
-  HINT_CARD_TYPES:    "Tipos de carnets disponibles",
+  HINT_HOLDER_TYPES:    "Tipos de titular disponibles",
   HINT_LAST:          "Última entrada en el feed operacional.",
 } as const;
 
@@ -40,8 +40,8 @@ export interface DashboardKpiData {
   /** Count of action entries since 00:00 today, tenant-scoped. Capped at 10001. */
   actionsToday: number;
   actionsCapped: boolean;
-  /** Count of active card types for the tenant. */
-  activeCardTypes: number;
+  /** Count of active holder types for the tenant. */
+  activeHolderTypes: number;
   /** ISO date of the most recent feed entry, or null if none. */
   lastActivityAt: Date | null;
 }
@@ -68,9 +68,9 @@ export default function DashboardKpis({ data }: DashboardKpisProps) {
         icon={<Zap />}
       />
       <KpiCard
-        title={TEXT.TITLE_CARD_TYPES}
-        value={data.activeCardTypes.toLocaleString("es-ES")}
-        hint={TEXT.HINT_CARD_TYPES}
+        title={TEXT.TITLE_HOLDER_TYPES}
+        value={data.activeHolderTypes.toLocaleString("es-ES")}
+        hint={TEXT.HINT_HOLDER_TYPES}
         accent="brand"
         icon={<IdCard />}
       />

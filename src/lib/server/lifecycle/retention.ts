@@ -1,7 +1,7 @@
 /**
  * Trash retention.
  *
- * How long an archived card / card type stays in the trash before the purge job
+ * How long an archived holder / holder type stays in the trash before the purge job
  * (phase 5) physically deletes it.
  *
  * There is no platform-wide global: this app has no super-admin — `master` is a
@@ -18,7 +18,7 @@ import { NotFoundError } from "@/lib/dal/errors";
 /**
  * Retention in days for a tenant's trash.
  *
- * Reusable by phase 4 (showing a card's deletion date) and phase 5 (the purge
+ * Reusable by phase 4 (showing a holder's deletion date) and phase 5 (the purge
  * job). The column is NOT NULL with a database default, so there is no
  * inheritance or fallback to resolve.
  *

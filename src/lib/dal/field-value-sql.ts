@@ -2,7 +2,7 @@
  * SQL fragments for matching a `field_values` row's text content.
  *
  * Shared by the two filter builders that exist — `buildFieldFilterCondition`
- * (`cards.ts`, the card list) and `buildFieldFilterSQL` (`action-history.ts`,
+ * (`holders.ts`, the holder list) and `buildFieldFilterSQL` (`action-history.ts`,
  * `/history`). They differ only in how they correlate the subquery to the outer
  * row, so the value predicate itself belongs in one place: the last time these
  * two derived the same idea independently, one of them was wrong for months.
@@ -11,7 +11,7 @@
  *
  * A `select` field stores a single option in `value_text` and several in
  * `value_json` (a jsonb array of strings) — see `mapValueToColumn`. A text
- * filter must therefore look in both, or a card whose only match is one of its
+ * filter must therefore look in both, or a holder whose only match is one of its
  * multiple selections would silently drop out of a filtered list.
  *
  * `jsonb_array_elements_text` is guarded by `jsonb_typeof(...) = 'array'`
@@ -43,7 +43,7 @@ export function fieldValueTextIlike(pattern: string): SQL {
  * that CONTAINS the value.
  *
  * Containment rather than equality is the useful reading for a multi-select:
- * "cards whose Zona includes Lisboa", not "cards whose Zona is exactly
+ * "holders whose Zona includes Lisboa", not "holders whose Zona is exactly
  * [Lisboa]".
  *
  * @param value - The exact string to match.

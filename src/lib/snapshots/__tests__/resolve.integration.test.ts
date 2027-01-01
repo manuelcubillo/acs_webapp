@@ -2,7 +2,7 @@
  * `loadSnapshotsForLogRows` against a real Postgres.
  *
  * The point of the function is that a PAGE of log rows costs ONE snapshot
- * query regardless of how many rows point at the same state — a card scanned
+ * query regardless of how many rows point at the same state — a holder scanned
  * 500 times must not drag 500 copies of one payload through a CSV export. That
  * is a property of the call, not of the SQL text, so it is asserted by counting
  * the calls.
@@ -14,40 +14,40 @@ import { like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tenants } from "@/lib/db/schema";
 import { createTenant, deleteTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
+import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
-import { createCard, updateCard } from "@/lib/dal/cards";
-import { getCardById } from "@/lib/dal/cards";
+import { createHolder, updateHolder } from "@/lib/dal/holders";
+import { getHolderById } from "@/lib/dal/holders";
 import { distinctSnapshotIds, loadSnapshotsForLogRows } from "../resolve";
 import { projectSnapshotFields } from "../project";
-import type { Tenant, CardType, CardWithFields, FieldDefinition } from "@/lib/dal/types";
+import type { Tenant, HolderType, HolderWithFields, FieldDefinition } from "@/lib/dal/types";
 
 const PREFIX = "__test_resolve_";
 
 let tenant: Tenant;
-let cardType: CardType;
+let holderType: HolderType;
 let nameField: FieldDefinition;
-let card: CardWithFields;
+let holder: HolderWithFields;
 /** V0 → V1 → V2, in order. */
 const versions: string[] = [];
 
 beforeAll(async () => {
   tenant = await createTenant({ name: `${PREFIX}T` });
-  cardType = await createCardType(tenant.id, { name: `${PREFIX}Socio` });
-  nameField = await addFieldDefinition(cardType.id, {
+  holderType = await createHolderType(tenant.id, { name: `${PREFIX}Socio` });
+  nameField = await addFieldDefinition(holderType.id, {
     name: "nombre",
     label: "Nombre",
     fieldType: "text",
     isRequired: false,
   });
 
-  card = await createCard(cardType.id, tenant.id, `${PREFIX}R001`, {
+  holder = await createHolder(holderType.id, tenant.id, `${PREFIX}R001`, {
     [nameField.id]: "Ada",
   });
-  versions.push(card.currentSnapshotId!);
+  versions.push(holder.currentSnapshotId!);
 
   for (const value of ["Bea", "Cleo"]) {
-    const updated = await updateCard(card.code, tenant.id, {
+    const updated = await updateHolder(holder.code, tenant.id, {
       [nameField.id]: value,
     });
     versions.push(updated.currentSnapshotId!);
@@ -65,7 +65,7 @@ describe("loadSnapshotsForLogRows", () => {
   it("resolves 3 distinct snapshots from a 50-row page, with predecessors", async () => {
     // 50 rows cycling over the three versions — the shape of a real page.
     const rows = Array.from({ length: 50 }, (_, i) => ({
-      cardSnapshotId: versions[i % 3],
+      holderSnapshotId: versions[i % 3],
     }));
 
     // The single-query property is structural: `loadSnapshotsForLogRows` makes
@@ -92,7 +92,7 @@ describe("loadSnapshotsForLogRows", () => {
   });
 
   it("returns an empty lookup, and queries nothing, for pre-0022 rows", async () => {
-    const rows = [{ cardSnapshotId: null }, { cardSnapshotId: null }];
+    const rows = [{ holderSnapshotId: null }, { holderSnapshotId: null }];
 
     // No ids means the early return fires before any query is built.
     expect(distinctSnapshotIds(rows)).toEqual([]);
@@ -105,7 +105,7 @@ describe("loadSnapshotsForLogRows", () => {
     const other = await createTenant({ name: `${PREFIX}Other` });
 
     const lookup = await loadSnapshotsForLogRows(other.id, [
-      { cardSnapshotId: versions[0] },
+      { holderSnapshotId: versions[0] },
     ]);
 
     // Not "returns the wrong payload" and not "throws" — the id simply does not
@@ -120,7 +120,7 @@ describe("loadSnapshotsForLogRows", () => {
 describe("projectSnapshotFields", () => {
   it("takes the field list from the config and the value + label from the payload", async () => {
     const lookup = await loadSnapshotsForLogRows(tenant.id, [
-      { cardSnapshotId: versions[0] },
+      { holderSnapshotId: versions[0] },
     ]);
     const payload = lookup.get(versions[0])!.payload;
 
@@ -137,7 +137,7 @@ describe("projectSnapshotFields", () => {
 
   it("omits a configured field the payload does not contain", async () => {
     const lookup = await loadSnapshotsForLogRows(tenant.id, [
-      { cardSnapshotId: versions[0] },
+      { holderSnapshotId: versions[0] },
     ]);
     const payload = lookup.get(versions[0])!.payload;
 
@@ -149,7 +149,7 @@ describe("projectSnapshotFields", () => {
       },
     ]);
 
-    // Omitted, not blank: "the card type did not have this field" is a
+    // Omitted, not blank: "the holder type did not have this field" is a
     // different statement from "the field was empty".
     expect(fields).toEqual([]);
   });
@@ -157,11 +157,11 @@ describe("projectSnapshotFields", () => {
   it("still resolves after the field definition is renamed", async () => {
     // The whole point of A1: the payload froze the label, so an old row keeps
     // reading as it did even though the definition now says something else.
-    const fresh = await getCardById(card.id, tenant.id);
-    expect(fresh.code).toBe(card.code);
+    const fresh = await getHolderById(holder.id, tenant.id);
+    expect(fresh.code).toBe(holder.code);
 
     const lookup = await loadSnapshotsForLogRows(tenant.id, [
-      { cardSnapshotId: versions[0] },
+      { holderSnapshotId: versions[0] },
     ]);
     expect(lookup.get(versions[0])!.payload.fields[0].label).toBe("Nombre");
   });

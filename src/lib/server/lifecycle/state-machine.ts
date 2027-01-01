@@ -2,13 +2,13 @@
  * Lifecycle state machine — pure logic, no I/O.
  *
  * Every transition rule lives here as a pure function so it can be unit-tested
- * without a database. The executors in `cards.ts` / `card-types.ts` own the SQL;
+ * without a database. The executors in `holders.ts` / `holder-types.ts` own the SQL;
  * this module owns the rules.
  *
  * States (see `lifecycle_status` in the schema):
  *   active   → operational
  *   inactive → switched off, kept forever
- *   expired  → cards only; reserved for a future automatic expiry mechanism.
+ *   expired  → holders only; reserved for a future automatic expiry mechanism.
  *              Treated EXACTLY like `inactive` by every rule below.
  *   archived → in the trash, pending physical deletion by the purge job
  */
@@ -79,7 +79,7 @@ const STATUS_LABEL: Record<LifecycleStatus, string> = {
  *
  * @param transition - The transition being attempted.
  * @param current    - The row's current status.
- * @param entity     - Entity name used in the error message ("Card" | "CardType").
+ * @param entity     - Entity name used in the error message ("Holder" | "HolderType").
  * @throws {ValidationError} If the transition is not legal from `current`.
  */
 export function assertTransitionAllowed(

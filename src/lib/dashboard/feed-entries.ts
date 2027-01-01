@@ -8,7 +8,7 @@
  * these never need reconciling.
  *
  * These rows MIRROR what `executeScanWithAutoActionsAction` writes to
- * `action_logs`. Keep them in step with `src/lib/actions/cards.ts` or a refresh
+ * `action_logs`. Keep them in step with `src/lib/actions/holders.ts` or a refresh
  * will visibly reshuffle the feed:
  *   - The scan row is always written, and written first.
  *   - One 'action' row per auto-action that SUCCEEDED. A failed one writes
@@ -17,7 +17,7 @@
  *
  * The VALUES on each row come from the frozen snapshot the server just wrote,
  * projected with `projectSnapshotFields` — the very function `getActivityFeed`
- * calls. Never from `card.fields`: `card` is the FINAL state, after the
+ * calls. Never from `holder.fields`: `holder` is the FINAL state, after the
  * auto-actions, so a scan that decremented a balance from 10 to 9 would show 9
  * here and 10 after the next Refrescar. The scan row uses the SCAN row's
  * snapshot (pre-action); each action row uses its own.
@@ -37,15 +37,15 @@ import type {
   ActivityFeedEntry,
   ActivityFeedSummaryField,
   AutoActionResult,
-  CardWithFields,
+  HolderWithFields,
   FeedSummaryFieldConfig,
 } from "@/lib/dal";
-import { cardPhotoRoute } from "@/lib/storage/photo-routes";
+import { holderPhotoRoute } from "@/lib/storage/photo-routes";
 // Imported from the pure modules directly, NOT from the `@/lib/snapshots`
 // barrel: this file runs in the browser, and the barrel re-exports the DB-backed
 // resolver and the `node:crypto` hasher alongside them.
 import { projectSnapshotFields } from "@/lib/snapshots/project";
-import type { CardSnapshotPayload } from "@/lib/snapshots/payload";
+import type { HolderSnapshotPayload } from "@/lib/snapshots/payload";
 import type { SnapshotPayloadMap } from "@/lib/snapshots/resolve";
 
 /**
@@ -53,18 +53,18 @@ import type { SnapshotPayloadMap } from "@/lib/snapshots/resolve";
  * load. See `getFeedSummaryFieldConfig`.
  */
 export interface FeedBuilderConfig {
-  /** cardTypeId → display name. A card carries only the id. */
-  cardTypeNames: Record<string, string>;
-  /** cardTypeId → ordered summary field config. */
+  /** holderTypeId → display name. A holder carries only the id. */
+  holderTypeNames: Record<string, string>;
+  /** holderTypeId → ordered summary field config. */
   summaryFields: Record<string, FeedSummaryFieldConfig[]>;
   /**
-   * cardTypeId → the card type's system presence action id, for card types
+   * holderTypeId → the holder type's system presence action id, for holder types
    * that have presence enabled.
    *
    * The server derives `isPresence` by comparing the action's TARGET FIELD to
-   * the card type's designation; the client cannot see target fields, so it
+   * the holder type's designation; the client cannot see target fields, so it
    * compares action ids instead. Both identify the same row — see
-   * `getPresenceActionIdsByCardType`, which is the single producer of this map
+   * `getPresenceActionIdsByHolderType`, which is the single producer of this map
    * and derives it from the same designation.
    */
   presenceActionIds: Record<string, string>;
@@ -86,27 +86,27 @@ export interface FeedVisibility {
  *
  * The live fallback below serves only the case where no payload arrived — an
  * older cached client bundle, or a row the server could not resolve. It reads
- * the card's CURRENT values, which for an action row is right and for a scan row
+ * the holder's CURRENT values, which for an action row is right and for a scan row
  * is the pre-A2 behaviour: better a stale approximation than a blank row.
  */
 function buildSummaryFields(
-  card: CardWithFields,
+  holder: HolderWithFields,
   config: FeedSummaryFieldConfig[],
-  snapshotPayload: CardSnapshotPayload | null,
+  snapshotPayload: HolderSnapshotPayload | null,
 ): ActivityFeedSummaryField[] {
   if (snapshotPayload) {
     return projectSnapshotFields(snapshotPayload, config) as ActivityFeedSummaryField[];
   }
 
   const valueByFieldId = new Map(
-    card.fields.map((f) => [f.fieldDefinitionId, f.value]),
+    holder.fields.map((f) => [f.fieldDefinitionId, f.value]),
   );
 
   return config.map((def) => ({
     fieldDefinitionId: def.fieldDefinitionId,
     label: def.label,
     fieldType: def.fieldType,
-    // A field left empty has no value row, so it is absent from card.fields.
+    // A field left empty has no value row, so it is absent from holder.fields.
     // getActivityFeed emits null for it and the row renders "—" — match that
     // rather than dropping the field.
     value: valueByFieldId.get(def.fieldDefinitionId) ?? null,
@@ -124,7 +124,7 @@ interface MakeEntryArgs {
    * here makes that a compile error instead of a bug someone has to notice.
    */
   logType: "scan" | "action";
-  card: CardWithFields;
+  holder: HolderWithFields;
   config: FeedBuilderConfig;
   executedAt: Date;
   action?: { id: string; name: string } | null;
@@ -132,7 +132,7 @@ interface MakeEntryArgs {
   /**
    * The scan row this action belongs to. Mirrors `metadata.scanLogId`, which
    * the server writes and `groupFeedRows` groups on — without it a
-   * just-scanned card would show ungrouped rows until the next Refrescar.
+   * just-scanned holder would show ungrouped rows until the next Refrescar.
    */
   scanLogId?: string | null;
   /** The value a presence toggle settled on, from the execution result. */
@@ -141,12 +141,12 @@ interface MakeEntryArgs {
    * The frozen state THIS row observed — the scan row's snapshot for a scan,
    * the action's own for an action. Null only when the server returned none.
    */
-  snapshotPayload?: CardSnapshotPayload | null;
+  snapshotPayload?: HolderSnapshotPayload | null;
 }
 
 function makeEntry({
   logType,
-  card,
+  holder,
   config,
   executedAt,
   action = null,
@@ -156,25 +156,25 @@ function makeEntry({
   snapshotPayload = null,
 }: MakeEntryArgs): ActivityFeedEntry {
   // A photo field's value is a presence flag by the time it reaches the client
-  // — every action returning a card to a client component redacts the object
-  // key (`stripCardPhotoKeys`). Truthiness, not `typeof === "string"`: the flag
+  // — every action returning a holder to a client component redacts the object
+  // key (`stripHolderPhotoKeys`). Truthiness, not `typeof === "string"`: the flag
   // is a boolean, and reading it as a string is what made this silently drop
   // every thumbnail when the keys stopped being signed into URLs.
-  const hasPhoto = card.fields.some(
+  const hasPhoto = holder.fields.some(
     (f) => f.fieldType === "photo" && Boolean(f.value),
   );
 
   return {
     id: crypto.randomUUID(),
     logType,
-    cardId: card.id,
-    cardCode: card.code,
-    cardTypeId: card.cardTypeId,
-    cardTypeName: config.cardTypeNames[card.cardTypeId] ?? "",
+    holderId: holder.id,
+    holderCode: holder.code,
+    holderTypeId: holder.holderTypeId,
+    holderTypeName: config.holderTypeNames[holder.holderTypeId] ?? "",
     actionDefinitionId: action?.id ?? null,
     actionName: action?.name ?? null,
-    cardPhotoUrl: hasPhoto
-      ? cardPhotoRoute(card.code, { updatedAt: card.updatedAt })
+    holderPhotoUrl: hasPhoto
+      ? holderPhotoRoute(holder.code, { updatedAt: holder.updatedAt })
       : null,
     executedAt,
     // Neither is rendered by ActivityFeedEntryRow. `operatorOverride` is the
@@ -186,11 +186,11 @@ function makeEntry({
     // A scan row anchors its own group, so it never carries a correlation.
     scanLogId: logType === "scan" ? null : scanLogId,
     isPresence:
-      action !== null && config.presenceActionIds[card.cardTypeId] === action.id,
+      action !== null && config.presenceActionIds[holder.holderTypeId] === action.id,
     presenceAfterValue,
     summaryFields: buildSummaryFields(
-      card,
-      config.summaryFields[card.cardTypeId] ?? [],
+      holder,
+      config.summaryFields[holder.holderTypeId] ?? [],
       snapshotPayload,
     ),
   };
@@ -198,7 +198,7 @@ function makeEntry({
 
 /** Successful auto-actions, newest first. Failures wrote no log row. */
 function actionEntries(
-  card: CardWithFields,
+  holder: HolderWithFields,
   autoActions: AutoActionResult[],
   config: FeedBuilderConfig,
   executedAt: Date,
@@ -206,14 +206,14 @@ function actionEntries(
   scanLogId: string | null,
   snapshots: SnapshotPayloadMap,
 ): ActivityFeedEntry[] {
-  const presenceActionId = config.presenceActionIds[card.cardTypeId];
+  const presenceActionId = config.presenceActionIds[holder.holderTypeId];
 
   return autoActions
     .filter((a) => a.success)
     .map((a) =>
       makeEntry({
         logType: "action",
-        card,
+        holder,
         config,
         executedAt,
         action: { id: a.actionDefinitionId, name: a.actionName },
@@ -221,7 +221,7 @@ function actionEntries(
         scanLogId,
         // Each action row shows the state ITS OWN execution produced. The log
         // row it mirrors points at exactly this snapshot.
-        snapshotPayload: snapshotPayloadFor(snapshots, a.result?.log.cardSnapshotId),
+        snapshotPayload: snapshotPayloadFor(snapshots, a.result?.log.holderSnapshotId),
         // The server reads this from metadata.after_value; the client already
         // holds the same number in the execution result it was handed.
         presenceAfterValue:
@@ -238,7 +238,7 @@ function actionEntries(
 function snapshotPayloadFor(
   snapshots: SnapshotPayloadMap,
   snapshotId: string | null | undefined,
-): CardSnapshotPayload | null {
+): HolderSnapshotPayload | null {
   if (!snapshotId) return null;
   return snapshots[snapshotId] ?? null;
 }
@@ -255,7 +255,7 @@ function applyVisibility(
 }
 
 export interface ScanEntriesArgs {
-  card: CardWithFields;
+  holder: HolderWithFields;
   autoActions: AutoActionResult[];
   config: FeedBuilderConfig;
   visibility: FeedVisibility;
@@ -270,14 +270,14 @@ export interface ScanEntriesArgs {
    */
   scanLogId?: string | null;
   /**
-   * `card_snapshots.id` the SCAN row points at, from
+   * `holder_snapshots.id` the SCAN row points at, from
    * `ScanWithAutoActionsResult.scanSnapshotId` — the state the scan observed,
    * BEFORE the auto-actions ran.
    */
   scanSnapshotId?: string | null;
   /**
    * The payloads the scan action returned, keyed by snapshot id. Every row this
-   * call builds looks its own state up here rather than reading `card`.
+   * call builds looks its own state up here rather than reading `holder`.
    */
   snapshots?: SnapshotPayloadMap;
   /** Injectable for tests; defaults to now. */
@@ -289,7 +289,7 @@ export interface ScanEntriesArgs {
  * ran (last one first), then the scan itself.
  */
 export function buildScanEntries({
-  card,
+  holder,
   autoActions,
   config,
   visibility,
@@ -300,10 +300,10 @@ export function buildScanEntries({
 }: ScanEntriesArgs): ActivityFeedEntry[] {
   const scanRow = makeEntry({
     logType: "scan",
-    card,
+    holder,
     config,
     executedAt,
-    // The pre-auto-action state. `card` here is the FINAL state — using it
+    // The pre-auto-action state. `holder` here is the FINAL state — using it
     // would show 9 where the next Refrescar shows the 10 that was scanned.
     snapshotPayload: snapshotPayloadFor(snapshots, scanSnapshotId),
   });
@@ -315,7 +315,7 @@ export function buildScanEntries({
   return applyVisibility(
     [
       ...actionEntries(
-        card,
+        holder,
         autoActions,
         config,
         executedAt,
@@ -330,7 +330,7 @@ export function buildScanEntries({
 }
 
 export interface ActionEntriesArgs {
-  card: CardWithFields;
+  holder: HolderWithFields;
   autoActions: AutoActionResult[];
   config: FeedBuilderConfig;
   visibility: FeedVisibility;
@@ -356,7 +356,7 @@ export interface ActionEntriesArgs {
  * manual action button. Newest first. No scan row: no scan was logged.
  */
 export function buildActionEntries({
-  card,
+  holder,
   autoActions,
   config,
   visibility,
@@ -367,7 +367,7 @@ export function buildActionEntries({
 }: ActionEntriesArgs): ActivityFeedEntry[] {
   return applyVisibility(
     actionEntries(
-      card,
+      holder,
       autoActions,
       config,
       executedAt,

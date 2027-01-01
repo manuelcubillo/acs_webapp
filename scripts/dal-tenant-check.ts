@@ -9,8 +9,8 @@
  * Rules, for every exported function in `src/lib/dal/*.ts`:
  *
  *   1. If it references a table whose tenant is only reachable through
- *      `card_type_id` (or whose denormalised `tenant_id` can disagree with its
- *      `card_type_id`), it must take `tenantId` and use it in a predicate
+ *      `holder_type_id` (or whose denormalised `tenant_id` can disagree with its
+ *      `holder_type_id`), it must take `tenantId` and use it in a predicate
  *      position: a Drizzle `where` / join / `eq`-family call, a `sql`
  *      template, or directly as an argument to a tenant-scoped loader
  *      (`getX(id, tenantId)`, `assertX(...)`, …) or to another exported DAL
@@ -24,8 +24,8 @@
  *      to `updateX(id, …)`). Handing `tenantId` to a non-exported helper counts
  *      only when that helper passes the same checks.
  *
- * A table counts only under its imported name, so a local `cards` array is
- * not the `cards` table.
+ * A table counts only under its imported name, so a local `holders` array is
+ * not the `holders` table.
  *
  * Functions that are safe because of their callers are listed, with the
  * evidence, in `scripts/dal-tenant-check.allow`.
@@ -50,18 +50,18 @@ const INDIRECT_TENANT_TABLES = new Set([
   "actionDefinitions",
   "scanValidations",
   "fieldValues",
-  "cardTypeSummaryFields",
-  "cardTypeDesigns",
+  "holderTypeSummaryFields",
+  "holderTypeDesigns",
 ]);
 
 /**
  * Tables whose `tenant_id` is a denormalised copy on rows read by a parent id
- * (card, card type), so a read by that id alone crosses tenants (rule 2).
+ * (holder, holder type), so a read by that id alone crosses tenants (rule 2).
  */
 const DENORMALISED_TENANT_TABLES = new Set([
   "actionLogs",
-  "cardSnapshots",
-  "cardTypeActiveZoneFields",
+  "holderSnapshots",
+  "holderTypeActiveZoneFields",
 ]);
 
 /** Callees whose arguments are predicate positions. */
@@ -138,7 +138,7 @@ function forEachDescendant(root: ts.Node, fn: (n: ts.Node) => void): void {
 
 /**
  * True when an identifier is a value reference, not a property name, an
- * object-literal key, or the name of a new declaration. `cardTypes.tenantId`
+ * object-literal key, or the name of a new declaration. `holderTypes.tenantId`
  * is a column, and `data.fieldDefinitions` is not the table.
  */
 function isValueReference(id: ts.Identifier): boolean {
@@ -227,8 +227,8 @@ function isInPredicatePosition(node: ts.Node, boundary: ts.Node): boolean {
 }
 
 /**
- * The key a parameter mention is tracked under: `cardTypeId` for a bare
- * parameter, `input.cardId` for a property of one. Undefined for anything
+ * The key a parameter mention is tracked under: `holderTypeId` for a bare
+ * parameter, `input.holderId` for a property of one. Undefined for anything
  * that is not derived directly from a parameter.
  */
 function paramKey(node: ts.Node, unit: Unit): string | undefined {
@@ -553,19 +553,19 @@ const FIXTURES: Fixture[] = [
   {
     label: "table referenced without a tenantId parameter",
     source: `
-      export async function listFields(cardTypeId: string) {
+      export async function listFields(holderTypeId: string) {
         return db.select().from(fieldDefinitions)
-          .where(eq(fieldDefinitions.cardTypeId, cardTypeId));
+          .where(eq(fieldDefinitions.holderTypeId, holderTypeId));
       }`,
     expect: { listFields: NO_TENANT_PARAM },
   },
   {
     label: "tenantId only written into .values()",
     source: `
-      export async function setSummary(cardTypeId: string, tenantId: string) {
-        await db.delete(cardTypeSummaryFields)
-          .where(eq(cardTypeSummaryFields.cardTypeId, cardTypeId));
-        return db.insert(cardTypeSummaryFields).values({ tenantId, cardTypeId });
+      export async function setSummary(holderTypeId: string, tenantId: string) {
+        await db.delete(holderTypeSummaryFields)
+          .where(eq(holderTypeSummaryFields.holderTypeId, holderTypeId));
+        return db.insert(holderTypeSummaryFields).values({ tenantId, holderTypeId });
       }`,
     expect: { setSummary: NO_PREDICATE },
   },
@@ -574,8 +574,8 @@ const FIXTURES: Fixture[] = [
     source: `
       export async function getField(id: string, tenantId: string) {
         return db.select().from(fieldDefinitions)
-          .innerJoin(cardTypes, eq(cardTypes.id, fieldDefinitions.cardTypeId))
-          .where(and(eq(x.id, id), eq(cardTypes.tenantId, tenantId)));
+          .innerJoin(holderTypes, eq(holderTypes.id, fieldDefinitions.holderTypeId))
+          .where(and(eq(x.id, id), eq(holderTypes.tenantId, tenantId)));
       }`,
     expect: { getField: null },
   },
@@ -585,19 +585,19 @@ const FIXTURES: Fixture[] = [
       export const deactivateRule = async (tenantId: string, id: string) =>
         db.update(scanValidations).set({ isActive: false }).where(and(
           eq(scanValidations.id, id),
-          exists(db.select().from(cardTypes).where(and(
-            eq(cardTypes.id, scanValidations.cardTypeId),
-            eq(cardTypes.tenantId, tenantId),
+          exists(db.select().from(holderTypes).where(and(
+            eq(holderTypes.id, scanValidations.holderTypeId),
+            eq(holderTypes.tenantId, tenantId),
           ))),
         ));`,
     expect: { deactivateRule: null },
   },
   {
-    label: "the column cardTypes.tenantId is not the tenant expression",
+    label: "the column holderTypes.tenantId is not the tenant expression",
     source: `
-      export async function relink(tenantId: string, cardTypeId: string, other: string) {
-        await db.select().from(cardTypeDesigns).where(eq(cardTypes.tenantId, other));
-        return db.insert(cardTypeDesigns).values({ tenantId, cardTypeId });
+      export async function relink(tenantId: string, holderTypeId: string, other: string) {
+        await db.select().from(holderTypeDesigns).where(eq(holderTypes.tenantId, other));
+        return db.insert(holderTypeDesigns).values({ tenantId, holderTypeId });
       }`,
     expect: { relink: NO_PREDICATE },
   },
@@ -611,7 +611,7 @@ const FIXTURES: Fixture[] = [
         return db.select().from(departureFeedback).where(eq(departureFeedback.id, id));
       }
       export async function propertyNamedLikeTable(tenantId: string, data: Input) {
-        await db.insert(cardTypes).values({ tenantId, name: data.name });
+        await db.insert(holderTypes).values({ tenantId, name: data.name });
         return { fieldDefinitions: data.fieldDefinitions };
       }
       async function notExported(id: string) {
@@ -627,24 +627,24 @@ const FIXTURES: Fixture[] = [
   {
     label: "a loader vouches only for the ids passed with the tenant",
     source: `
-      export async function withLoader(cardTypeId: string, tenantId: string) {
-        await getCardTypeById(cardTypeId, tenantId);
-        return db.select().from(fieldDefinitions).where(eq(fieldDefinitions.cardTypeId, cardTypeId));
+      export async function withLoader(holderTypeId: string, tenantId: string) {
+        await getHolderTypeById(holderTypeId, tenantId);
+        return db.select().from(fieldDefinitions).where(eq(fieldDefinitions.holderTypeId, holderTypeId));
       }
-      export async function insertAfterAssert(cardTypeId: string, tenantId: string, data: Input) {
-        await assertCardTypeInTenant(cardTypeId, tenantId);
-        return db.insert(fieldDefinitions).values({ cardTypeId, name: data.name });
+      export async function insertAfterAssert(holderTypeId: string, tenantId: string, data: Input) {
+        await assertHolderTypeInTenant(holderTypeId, tenantId);
+        return db.insert(fieldDefinitions).values({ holderTypeId, name: data.name });
       }
-      export async function loaderForAnotherId(tenantId: string, designId: string, cardTypeId: string) {
+      export async function loaderForAnotherId(tenantId: string, designId: string, holderTypeId: string) {
         const design = await getCardDesignById(tenantId, designId);
-        await db.select().from(cardTypeDesigns)
-          .where(and(eq(cardTypeDesigns.cardTypeId, cardTypeId), eq(cardTypeDesigns.kind, design.kind)));
-        return db.insert(cardTypeDesigns).values({ tenantId, cardTypeId, cardDesignId: designId });
+        await db.select().from(holderTypeDesigns)
+          .where(and(eq(holderTypeDesigns.holderTypeId, holderTypeId), eq(holderTypeDesigns.kind, design.kind)));
+        return db.insert(holderTypeDesigns).values({ tenantId, holderTypeId, cardDesignId: designId });
       }`,
     expect: {
       withLoader: null,
       insertAfterAssert: null,
-      loaderForAnotherId: "cardTypeId used in a predicate without tenantId",
+      loaderForAnotherId: "holderTypeId used in a predicate without tenantId",
     },
   },
   {
@@ -658,13 +658,13 @@ const FIXTURES: Fixture[] = [
       }
       export async function updateRule(id: string, tenantId: string, data: Patch) {
         return db.update(scanValidations).set(data)
-          .where(and(eq(scanValidations.id, id), cardTypeScope(tenantId)));
+          .where(and(eq(scanValidations.id, id), holderTypeScope(tenantId)));
       }
       export async function deactivateRule(id: string, tenantId: string) {
         return updateRule(id, tenantId, { isActive: false });
       }
       export async function createType(tenantId: string, data: Input) {
-        const [type] = await db.insert(cardTypes).values({ tenantId, name: data.name }).returning();
+        const [type] = await db.insert(holderTypes).values({ tenantId, name: data.name }).returning();
         await updateField(type.id, {});
         return type;
       }`,
@@ -679,10 +679,10 @@ const FIXTURES: Fixture[] = [
   {
     label: "a parameter named like a table is not the table",
     source: `
-      export function countCards(cards: Card[], fieldValues: Value[]) {
-        return cards.length + fieldValues.length;
+      export function countHolders(holders: Holder[], fieldValues: Value[]) {
+        return holders.length + fieldValues.length;
       }`,
-    expect: { countCards: null },
+    expect: { countHolders: null },
   },
   {
     label: "handing tenantId to a non-exported helper counts only if the helper passes",
@@ -690,26 +690,26 @@ const FIXTURES: Fixture[] = [
       function whereTenant(tenantId: string) {
         return eq(actionLogs.tenantId, tenantId);
       }
-      function leakyHelper(tenantId: string, cardTypeId: string) {
-        return db.insert(cardTypeSummaryFields).values({ tenantId, cardTypeId });
+      function leakyHelper(tenantId: string, holderTypeId: string) {
+        return db.insert(holderTypeSummaryFields).values({ tenantId, holderTypeId });
       }
-      export async function history(tenantId: string, cardTypeId: string) {
+      export async function history(tenantId: string, holderTypeId: string) {
         await db.select().from(fieldDefinitions).where(whereTenant(tenantId));
-        return getSummaryRows(cardTypeId);
+        return getSummaryRows(holderTypeId);
       }
-      export async function replaceSummary(tenantId: string, cardTypeId: string) {
-        return leakyHelper(tenantId, cardTypeId);
+      export async function replaceSummary(tenantId: string, holderTypeId: string) {
+        return leakyHelper(tenantId, holderTypeId);
       }`,
     expect: { history: null, replaceSummary: NO_PREDICATE },
   },
   {
     label: "a table with its own tenant_id needs the parameter only",
     source: `
-      export async function getLogs(cardId: string) {
-        return db.select().from(actionLogs).where(eq(actionLogs.cardId, cardId));
+      export async function getLogs(holderId: string) {
+        return db.select().from(actionLogs).where(eq(actionLogs.holderId, holderId));
       }
       export async function logEntry(input: LogInput) {
-        return db.insert(actionLogs).values({ tenantId: input.tenantId, cardId: input.cardId });
+        return db.insert(actionLogs).values({ tenantId: input.tenantId, holderId: input.holderId });
       }`,
     expect: { getLogs: NO_TENANT_PARAM, logEntry: null },
   },
@@ -719,8 +719,8 @@ const FIXTURES: Fixture[] = [
 const FIXTURE_IMPORTS = `import { ${[
   ...INDIRECT_TENANT_TABLES,
   ...DENORMALISED_TENANT_TABLES,
-  "cardTypes",
-  "cards",
+  "holderTypes",
+  "holders",
   "departureFeedback",
 ].join(", ")} } from "@/lib/db/schema";`;
 

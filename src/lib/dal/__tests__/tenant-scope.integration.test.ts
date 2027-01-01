@@ -1,17 +1,17 @@
 /**
- * Integration tests for the card-type child-table tenant scope.
+ * Integration tests for the holder-type child-table tenant scope.
  *
- * `cardTypeInTenant` and `assertCardTypeInTenant` are the one predicate every
+ * `holderTypeInTenant` and `assertHolderTypeInTenant` are the one predicate every
  * tenant fix on `field_definitions`, `action_definitions` and
  * `scan_validations` relies on, so they run against the dedicated `acs_test`
  * Postgres rather than a mock.
  *
  * Covered:
- *  1. assertCardTypeInTenant resolves for the owning tenant.
- *  2. assertCardTypeInTenant refuses another tenant's card type with
+ *  1. assertHolderTypeInTenant resolves for the owning tenant.
+ *  2. assertHolderTypeInTenant refuses another tenant's holder type with
  *     NotFoundError, without naming either tenant.
- *  3. An archived card type still belongs to its tenant.
- *  4. cardTypeInTenant returns exactly the tenant's field definitions,
+ *  3. An archived holder type still belongs to its tenant.
+ *  4. holderTypeInTenant returns exactly the tenant's field definitions,
  *     archived types included, and none of the other tenant's.
  *
  * WARNING: creates and deletes real data, prefixed `__test_tenantscope_`.
@@ -21,14 +21,14 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cardTypes, fieldDefinitions, user } from "@/lib/db/schema";
-import { archiveCardType } from "@/lib/server/lifecycle";
+import { tenants, holderTypes, fieldDefinitions, user } from "@/lib/db/schema";
+import { archiveHolderType } from "@/lib/server/lifecycle";
 
 import { createTenant } from "../tenants";
-import { createCardType } from "../card-types";
-import { cardTypeInTenant, assertCardTypeInTenant } from "../tenant-scope";
+import { createHolderType } from "../holder-types";
+import { holderTypeInTenant, assertHolderTypeInTenant } from "../tenant-scope";
 import { NotFoundError } from "../errors";
-import type { Tenant, CardTypeWithFields } from "../types";
+import type { Tenant, HolderTypeWithFields } from "../types";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
@@ -37,12 +37,12 @@ const USER_ID = `${TEST_PREFIX}user`;
 
 let tenantA: Tenant;
 let tenantB: Tenant;
-let typeA: CardTypeWithFields;
-let archivedTypeA: CardTypeWithFields;
-let typeB: CardTypeWithFields;
+let typeA: HolderTypeWithFields;
+let archivedTypeA: HolderTypeWithFields;
+let typeB: HolderTypeWithFields;
 
 beforeAll(async () => {
-  // Archiving a card type records who did it, so the actor must exist.
+  // Archiving a holder type records who did it, so the actor must exist.
   await db
     .insert(user)
     .values({
@@ -59,8 +59,8 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  typeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
+  typeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre", fieldType: "text", position: 0 },
       { name: "saldo", label: "Saldo", fieldType: "number", position: 1 },
@@ -68,19 +68,19 @@ beforeAll(async () => {
   });
 
   // A second tenant-A type, moved to the trash through the lifecycle service.
-  archivedTypeA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A_Archived`,
+  archivedTypeA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A_Archived`,
     fieldDefinitions: [
       { name: "antiguo", label: "Antiguo", fieldType: "text", position: 0 },
     ],
   });
-  await archiveCardType(archivedTypeA.id, {
+  await archiveHolderType(archivedTypeA.id, {
     userId: USER_ID,
     tenantId: tenantA.id,
   });
 
-  typeB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  typeB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       { name: "nombre", label: "Nombre", fieldType: "text", position: 0 },
     ],
@@ -93,17 +93,17 @@ afterAll(async () => {
   await db.delete(user).where(eq(user.id, USER_ID));
 });
 
-// ─── assertCardTypeInTenant ─────────────────────────────────────────────────
+// ─── assertHolderTypeInTenant ─────────────────────────────────────────────────
 
-describe("assertCardTypeInTenant", () => {
-  it("resolves for a card type of the same tenant", async () => {
+describe("assertHolderTypeInTenant", () => {
+  it("resolves for a holder type of the same tenant", async () => {
     await expect(
-      assertCardTypeInTenant(typeA.id, tenantA.id),
+      assertHolderTypeInTenant(typeA.id, tenantA.id),
     ).resolves.toBeUndefined();
   });
 
-  it("rejects another tenant's card type with NotFoundError", async () => {
-    const error = await assertCardTypeInTenant(typeB.id, tenantA.id).catch(
+  it("rejects another tenant's holder type with NotFoundError", async () => {
+    const error = await assertHolderTypeInTenant(typeB.id, tenantA.id).catch(
       (e: unknown) => e,
     );
 
@@ -113,27 +113,27 @@ describe("assertCardTypeInTenant", () => {
     expect((error as NotFoundError).message).not.toContain(tenantB.id);
   });
 
-  it("resolves for an archived card type of the same tenant", async () => {
+  it("resolves for an archived holder type of the same tenant", async () => {
     const [row] = await db
-      .select({ status: cardTypes.status })
-      .from(cardTypes)
-      .where(eq(cardTypes.id, archivedTypeA.id));
+      .select({ status: holderTypes.status })
+      .from(holderTypes)
+      .where(eq(holderTypes.id, archivedTypeA.id));
     expect(row.status).toBe("archived");
 
     await expect(
-      assertCardTypeInTenant(archivedTypeA.id, tenantA.id),
+      assertHolderTypeInTenant(archivedTypeA.id, tenantA.id),
     ).resolves.toBeUndefined();
   });
 });
 
-// ─── cardTypeInTenant ───────────────────────────────────────────────────────
+// ─── holderTypeInTenant ───────────────────────────────────────────────────────
 
-describe("cardTypeInTenant", () => {
+describe("holderTypeInTenant", () => {
   it("selects the tenant's field definitions and none of another tenant's", async () => {
     const rows = await db
       .select()
       .from(fieldDefinitions)
-      .where(cardTypeInTenant(fieldDefinitions.cardTypeId, tenantA.id));
+      .where(holderTypeInTenant(fieldDefinitions.holderTypeId, tenantA.id));
     const ids = rows.map((r) => r.id).sort();
 
     const expected = [

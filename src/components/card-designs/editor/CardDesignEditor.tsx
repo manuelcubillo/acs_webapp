@@ -34,14 +34,14 @@ import {
   Eye,
   Sparkles,
 } from "lucide-react";
-import type { CardDesign, CardTypeWithFields, CommonFieldDefinition, FieldType } from "@/lib/dal";
+import type { CardDesign, HolderTypeWithFields, CommonFieldDefinition, FieldType } from "@/lib/dal";
 import type { CardDesignLayout, LayoutNode } from "@/lib/card-designs/types";
 import { isBindableNode } from "@/lib/card-designs/types";
 import { excludeSystemFields } from "@/lib/fields/system";
 import {
   updateCardDesignAction,
-  linkDesignToCardTypeAction,
-  unlinkDesignFromCardTypeAction,
+  linkDesignToHolderTypeAction,
+  unlinkDesignFromHolderTypeAction,
 } from "@/lib/actions/card-designs";
 import { createNode, getCenteredPosition } from "./nodeFactory";
 import ElementPalette from "./ElementPalette";
@@ -74,7 +74,7 @@ const LABELS = {
   templates: "Plantillas",
   bindingBannerTitle: "Vinculaciones rotas",
   bindingBannerMsg: (n: number) =>
-    `${n} elemento${n !== 1 ? "s" : ""} referencia${n === 1 ? "" : "n"} un campo que ya no existe en los tipos de tarjeta vinculados.`,
+    `${n} elemento${n !== 1 ? "s" : ""} referencia${n === 1 ? "" : "n"} un campo que ya no existe en los tipos de titular vinculados.`,
   bindingBannerDismiss: "Descartar",
   unsavedBadge: "Sin guardar",
 } as const;
@@ -84,13 +84,13 @@ const HISTORY_CAPACITY = 10;
 
 interface Props {
   design: CardDesign;
-  linkedCardTypes: CardTypeWithFields[];
+  linkedHolderTypes: HolderTypeWithFields[];
   initialStaticImageUrls: Record<string, string>;
 }
 
 export default function CardDesignEditor({
   design,
-  linkedCardTypes: initialLinkedCardTypes,
+  linkedHolderTypes: initialLinkedHolderTypes,
   initialStaticImageUrls,
 }: Props) {
   const router = useRouter();
@@ -118,10 +118,10 @@ export default function CardDesignEditor({
   );
 
   // ── Linked card types (mutable — user can link/unlink without page reload) ─
-  const [linkedCardTypes, setLinkedCardTypes] = useState(initialLinkedCardTypes);
+  const [linkedHolderTypes, setLinkedHolderTypes] = useState(initialLinkedHolderTypes);
 
   // ── Common available fields (intersection across all linked card types) ────
-  const availableFields = computeCommonFields(linkedCardTypes);
+  const availableFields = computeCommonFields(linkedHolderTypes);
 
   // ── Editor state ───────────────────────────────────────────────────────────
   const [layoutHistory, setLayoutHistory] = useState<CardDesignLayout[]>([parsedLayout]);
@@ -412,22 +412,22 @@ export default function CardDesignEditor({
   }
 
   // ── Link / Unlink card types ───────────────────────────────────────────────
-  async function handleLink(cardTypeId: string): Promise<string | null> {
-    const linkResult = await linkDesignToCardTypeAction(design.id, cardTypeId);
+  async function handleLink(holderTypeId: string): Promise<string | null> {
+    const linkResult = await linkDesignToHolderTypeAction(design.id, holderTypeId);
     if (!linkResult.success) return linkResult.error ?? "Error al vincular";
     // Fetch full card type (with field defs) so availableFields updates correctly
-    const { getCardTypeAction } = await import("@/lib/actions/card-types");
-    const ctResult = await getCardTypeAction(cardTypeId);
+    const { getHolderTypeAction } = await import("@/lib/actions/holder-types");
+    const ctResult = await getHolderTypeAction(holderTypeId);
     if (ctResult.success) {
-      setLinkedCardTypes((prev) => [...prev, ctResult.data]);
+      setLinkedHolderTypes((prev) => [...prev, ctResult.data]);
     }
     return null;
   }
 
-  async function handleUnlink(cardTypeId: string): Promise<string | null> {
-    const result = await unlinkDesignFromCardTypeAction(design.id, cardTypeId);
+  async function handleUnlink(holderTypeId: string): Promise<string | null> {
+    const result = await unlinkDesignFromHolderTypeAction(design.id, holderTypeId);
     if (!result.success) return result.error ?? "Error al desvincular";
-    setLinkedCardTypes((prev) => prev.filter((ct) => ct.id !== cardTypeId));
+    setLinkedHolderTypes((prev) => prev.filter((ct) => ct.id !== holderTypeId));
     return null;
   }
 
@@ -618,7 +618,7 @@ export default function CardDesignEditor({
           selectedNodeId={selectedNodeId}
           unit={layout.canvas.unit}
           availableFields={availableFields}
-          linkedCardTypes={linkedCardTypes}
+          linkedHolderTypes={linkedHolderTypes}
           designId={design.id}
           description={metaDescription}
           onDescriptionChange={updateMetaDescription}
@@ -696,19 +696,19 @@ export { COMPATIBLE_FIELD_TYPES };
  * Compute the intersection of field definitions across all linked card types.
  * Two fields are considered the same if they share the same `name` and `fieldType`.
  */
-function computeCommonFields(rawCardTypes: CardTypeWithFields[]): CommonFieldDefinition[] {
+function computeCommonFields(rawHolderTypes: HolderTypeWithFields[]): CommonFieldDefinition[] {
   // A design binds nodes to fields, so this is a configuration surface: the
   // operator picks from this list. Drop system fields before the intersection
   // is computed, not after — a system field present in every linked type would
   // otherwise survive into `availableFields` and offer itself as a binding.
-  const cardTypes = rawCardTypes.map((ct) => ({
+  const holderTypes = rawHolderTypes.map((ct) => ({
     ...ct,
     fieldDefinitions: excludeSystemFields(ct.fieldDefinitions),
   }));
 
-  if (cardTypes.length === 0) return [];
-  if (cardTypes.length === 1) {
-    return cardTypes[0].fieldDefinitions.map((fd) => ({
+  if (holderTypes.length === 0) return [];
+  if (holderTypes.length === 1) {
+    return holderTypes[0].fieldDefinitions.map((fd) => ({
       name: fd.name,
       label: fd.label,
       fieldType: fd.fieldType,
@@ -718,11 +718,11 @@ function computeCommonFields(rawCardTypes: CardTypeWithFields[]): CommonFieldDef
     }));
   }
   const result: CommonFieldDefinition[] = [];
-  for (const fd of cardTypes[0].fieldDefinitions) {
+  for (const fd of holderTypes[0].fieldDefinitions) {
     const ids: string[] = [fd.id];
     let ok = true;
-    for (let i = 1; i < cardTypes.length; i++) {
-      const match = cardTypes[i].fieldDefinitions.find(
+    for (let i = 1; i < holderTypes.length; i++) {
+      const match = holderTypes[i].fieldDefinitions.find(
         (f) => f.name === fd.name && f.fieldType === fd.fieldType,
       );
       if (!match) { ok = false; break; }

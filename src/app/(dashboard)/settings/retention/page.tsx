@@ -1,7 +1,7 @@
 /**
  * /settings/retention — Trash retention settings
  *
- * Lets the master set how many days archived cards / card types stay in the
+ * Lets the master set how many days archived holders / holder types stay in the
  * trash before the daily purge job (`/api/cron/purge-archived`) physically
  * deletes them. The value is `tenants.archive_retention_days` (range 1–365).
  *

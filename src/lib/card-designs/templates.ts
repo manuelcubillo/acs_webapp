@@ -30,7 +30,7 @@ const tid = (prefix: string) => `tpl-${prefix}-${++_counter}`;
 // ─── Template 1 — Card with photo + QR (CR80 mm) ────────────────────────────
 
 const photoCardTemplate: DesignTemplate = {
-  id: "card-photo-id",
+  id: "holder-photo-id",
   name: "Carnet con Foto",
   description:
     "Tarjeta CR80 con franja superior de marca, foto del titular, nombre, cargo y código QR.",

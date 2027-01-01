@@ -5,10 +5,10 @@
  *
  * Dynamic field-level filter builder.
  * Receives already-fetched CommonFieldDefinition[] as a prop (no internal fetching).
- * Used by both the cards listing page and the history page.
+ * Used by both the holders listing page and the history page.
  *
- * Each filter stores fieldDefinitionIds (one per card type) so that EXISTS
- * subqueries can use IN clauses when filtering across multiple card types.
+ * Each filter stores fieldDefinitionIds (one per holder type) so that EXISTS
+ * subqueries can use IN clauses when filtering across multiple holder types.
  */
 
 import { Plus, X } from "lucide-react";

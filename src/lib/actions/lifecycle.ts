@@ -1,10 +1,10 @@
 /**
- * Server Actions — Card / CardType lifecycle
+ * Server Actions — Holder / HolderType lifecycle
  *
  * Role matrix (deliberately asymmetric, matching the project's existing rules):
- *   Cards      → ADMIN  (card CRUD is already admin-level)
- *   CardTypes  → MASTER (every card type mutation is master-only, and archiving
- *                        one cascades to every card of that type)
+ *   Holders      → ADMIN  (holder CRUD is already admin-level)
+ *   HolderTypes  → MASTER (every holder type mutation is master-only, and archiving
+ *                        one cascades to every holder of that type)
  *
  * The `override` permission is unrelated to these actions: it governs scanning,
  * which is phase 2.
@@ -20,145 +20,145 @@ import {
   type ActionResult,
 } from "@/lib/api";
 import {
-  activateCard,
-  deactivateCard,
-  archiveCard,
-  restoreCard,
-  activateCardType,
-  deactivateCardType,
-  archiveCardType,
-  restoreCardType,
-  hardDeleteArchivedCard,
-  hardDeleteArchivedCardType,
+  activateHolder,
+  deactivateHolder,
+  archiveHolder,
+  restoreHolder,
+  activateHolderType,
+  deactivateHolderType,
+  archiveHolderType,
+  restoreHolderType,
+  hardDeleteArchivedHolder,
+  hardDeleteArchivedHolderType,
   hardDeleteAllArchived,
-  type CardTypeCascadeResult,
+  type HolderTypeCascadeResult,
   type EmptyTrashResult,
 } from "@/lib/server/lifecycle";
 import { NotFoundError } from "@/lib/dal";
-import type { Card, CardType } from "@/lib/dal";
+import type { Holder, HolderType } from "@/lib/dal";
 
 // ─── Zod schemas ─────────────────────────────────────────────────────────────
 
-const CardIdSchema = z.string().uuid();
-const CardTypeIdSchema = z.string().uuid();
+const HolderIdSchema = z.string().uuid();
+const HolderTypeIdSchema = z.string().uuid();
 
-// ─── Card lifecycle (admin) ──────────────────────────────────────────────────
+// ─── Holder lifecycle (admin) ──────────────────────────────────────────────────
 
 /**
- * Switch a card back on: inactive | expired → active.
+ * Switch a holder back on: inactive | expired → active.
  * @role admin | master
  */
-export async function activateCardAction(
-  cardId: unknown,
-): Promise<ActionResult<Card>> {
+export async function activateHolderAction(
+  holderId: unknown,
+): Promise<ActionResult<Holder>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireAdmin();
-    const id = CardIdSchema.parse(cardId);
-    return activateCard(id, { userId, tenantId });
+    const id = HolderIdSchema.parse(holderId);
+    return activateHolder(id, { userId, tenantId });
   });
 }
 
 /**
- * Switch a card off: active → inactive. Not a delete — the card is kept forever
+ * Switch a holder off: active → inactive. Not a delete — the holder is kept forever
  * and never enters the trash.
  * @role admin | master
  */
-export async function deactivateCardAction(
-  cardId: unknown,
-): Promise<ActionResult<Card>> {
+export async function deactivateHolderAction(
+  holderId: unknown,
+): Promise<ActionResult<Holder>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireAdmin();
-    const id = CardIdSchema.parse(cardId);
-    return deactivateCard(id, { userId, tenantId });
+    const id = HolderIdSchema.parse(holderId);
+    return deactivateHolder(id, { userId, tenantId });
   });
 }
 
 /**
- * Move a card to the trash. It stops appearing in management lists and starts
+ * Move a holder to the trash. It stops appearing in management lists and starts
  * counting down to physical deletion.
  * @role admin | master
  */
-export async function archiveCardAction(
-  cardId: unknown,
-): Promise<ActionResult<Card>> {
+export async function archiveHolderAction(
+  holderId: unknown,
+): Promise<ActionResult<Holder>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireAdmin();
-    const id = CardIdSchema.parse(cardId);
-    return archiveCard(id, { userId, tenantId });
+    const id = HolderIdSchema.parse(holderId);
+    return archiveHolder(id, { userId, tenantId });
   });
 }
 
 /**
- * Restore a card from the trash to its pre-archive status.
- * Fails if the card's type is still archived.
+ * Restore a holder from the trash to its pre-archive status.
+ * Fails if the holder's type is still archived.
  * @role admin | master
  */
-export async function restoreCardAction(
-  cardId: unknown,
-): Promise<ActionResult<Card>> {
+export async function restoreHolderAction(
+  holderId: unknown,
+): Promise<ActionResult<Holder>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireAdmin();
-    const id = CardIdSchema.parse(cardId);
-    return restoreCard(id, { userId, tenantId });
+    const id = HolderIdSchema.parse(holderId);
+    return restoreHolder(id, { userId, tenantId });
   });
 }
 
-// ─── CardType lifecycle (master) ─────────────────────────────────────────────
+// ─── HolderType lifecycle (master) ─────────────────────────────────────────────
 
 /**
- * Switch a card type back on: inactive → active. Does not touch its cards.
+ * Switch a holder type back on: inactive → active. Does not touch its holders.
  * @role master
  */
-export async function activateCardTypeAction(
-  cardTypeId: unknown,
-): Promise<ActionResult<CardType>> {
+export async function activateHolderTypeAction(
+  holderTypeId: unknown,
+): Promise<ActionResult<HolderType>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireMaster();
-    const id = CardTypeIdSchema.parse(cardTypeId);
-    return activateCardType(id, { userId, tenantId });
-  });
-}
-
-/**
- * Switch a card type off: active → inactive. Does not touch its cards.
- * @role master
- */
-export async function deactivateCardTypeAction(
-  cardTypeId: unknown,
-): Promise<ActionResult<CardType>> {
-  return actionHandler(async () => {
-    const { userId, tenantId } = await requireMaster();
-    const id = CardTypeIdSchema.parse(cardTypeId);
-    return deactivateCardType(id, { userId, tenantId });
+    const id = HolderTypeIdSchema.parse(holderTypeId);
+    return activateHolderType(id, { userId, tenantId });
   });
 }
 
 /**
- * Move a card type to the trash, cascading to every one of its live cards.
+ * Switch a holder type off: active → inactive. Does not touch its holders.
  * @role master
  */
-export async function archiveCardTypeAction(
-  cardTypeId: unknown,
-): Promise<ActionResult<CardTypeCascadeResult>> {
+export async function deactivateHolderTypeAction(
+  holderTypeId: unknown,
+): Promise<ActionResult<HolderType>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireMaster();
-    const id = CardTypeIdSchema.parse(cardTypeId);
-    return archiveCardType(id, { userId, tenantId });
+    const id = HolderTypeIdSchema.parse(holderTypeId);
+    return deactivateHolderType(id, { userId, tenantId });
   });
 }
 
 /**
- * Restore a card type and exactly the cards it dragged into the trash.
- * Cards archived individually stay archived.
+ * Move a holder type to the trash, cascading to every one of its live holders.
  * @role master
  */
-export async function restoreCardTypeAction(
-  cardTypeId: unknown,
-): Promise<ActionResult<CardTypeCascadeResult>> {
+export async function archiveHolderTypeAction(
+  holderTypeId: unknown,
+): Promise<ActionResult<HolderTypeCascadeResult>> {
   return actionHandler(async () => {
     const { userId, tenantId } = await requireMaster();
-    const id = CardTypeIdSchema.parse(cardTypeId);
-    return restoreCardType(id, { userId, tenantId });
+    const id = HolderTypeIdSchema.parse(holderTypeId);
+    return archiveHolderType(id, { userId, tenantId });
+  });
+}
+
+/**
+ * Restore a holder type and exactly the holders it dragged into the trash.
+ * Holders archived individually stay archived.
+ * @role master
+ */
+export async function restoreHolderTypeAction(
+  holderTypeId: unknown,
+): Promise<ActionResult<HolderTypeCascadeResult>> {
+  return actionHandler(async () => {
+    const { userId, tenantId } = await requireMaster();
+    const id = HolderTypeIdSchema.parse(holderTypeId);
+    return restoreHolderType(id, { userId, tenantId });
   });
 }
 
@@ -170,42 +170,42 @@ export async function restoreCardTypeAction(
 // another tenant.
 
 /**
- * Permanently delete one archived card and everything that cascades from it.
- * Irreversible. Fails if the card is not an archived row of the caller's tenant.
+ * Permanently delete one archived holder and everything that cascades from it.
+ * Irreversible. Fails if the holder is not an archived row of the caller's tenant.
  * @role master
  */
-export async function purgeArchivedCardNowAction(
-  cardId: unknown,
+export async function purgeArchivedHolderNowAction(
+  holderId: unknown,
 ): Promise<ActionResult<{ deleted: true }>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
-    const id = CardIdSchema.parse(cardId);
-    const removed = await hardDeleteArchivedCard(id, tenantId);
-    if (removed === 0) throw new NotFoundError("Archived card", id);
+    const id = HolderIdSchema.parse(holderId);
+    const removed = await hardDeleteArchivedHolder(id, tenantId);
+    if (removed === 0) throw new NotFoundError("Archived holder", id);
     return { deleted: true as const };
   });
 }
 
 /**
- * Permanently delete one archived card type and its whole cascade (every card of
+ * Permanently delete one archived holder type and its whole cascade (every holder of
  * the type and all its schema). Irreversible. Fails if the type is not an
  * archived row of the caller's tenant.
  * @role master
  */
-export async function purgeArchivedCardTypeNowAction(
-  cardTypeId: unknown,
+export async function purgeArchivedHolderTypeNowAction(
+  holderTypeId: unknown,
 ): Promise<ActionResult<{ deleted: true }>> {
   return actionHandler(async () => {
     const { tenantId } = await requireMaster();
-    const id = CardTypeIdSchema.parse(cardTypeId);
-    const removed = await hardDeleteArchivedCardType(id, tenantId);
-    if (removed === 0) throw new NotFoundError("Archived card type", id);
+    const id = HolderTypeIdSchema.parse(holderTypeId);
+    const removed = await hardDeleteArchivedHolderType(id, tenantId);
+    if (removed === 0) throw new NotFoundError("Archived holder type", id);
     return { deleted: true as const };
   });
 }
 
 /**
- * Empty the entire trash: permanently delete every archived card type and card
+ * Empty the entire trash: permanently delete every archived holder type and holder
  * of the caller's tenant. Irreversible.
  * @role master
  */

@@ -1,4 +1,4 @@
 # <relative path>#<function>  # reason. Only functions that are safe BY CALLER, with the evidence.
-src/lib/dal/field-definitions.ts#addFieldDefinition  # safe by caller: addFieldDefinitionAction pre-checks getCardTypeById(cardTypeId, tenantId) (tenant audit 2026-09-18)
-src/lib/dal/field-definitions.ts#reorderFieldDefinitions  # safe by caller: reorderFieldDefinitionsAction pre-checks getCardTypeById (tenant audit 2026-09-18)
-src/lib/dal/actions.ts#getAutoExecuteActions  # safe by caller: both callers pass the scanned card's own card_type_id (tenant audit 2026-09-18)
+src/lib/dal/field-definitions.ts#addFieldDefinition  # safe by caller: addFieldDefinitionAction pre-checks getHolderTypeById(holderTypeId, tenantId) (tenant audit 2026-09-18)
+src/lib/dal/field-definitions.ts#reorderFieldDefinitions  # safe by caller: reorderFieldDefinitionsAction pre-checks getHolderTypeById (tenant audit 2026-09-18)
+src/lib/dal/actions.ts#getAutoExecuteActions  # safe by caller: both callers pass the scanned holder's own holder_type_id (tenant audit 2026-09-18)

@@ -1,20 +1,20 @@
 /**
- * Card snapshot payload shape and canonical hash.
+ * Holder snapshot payload shape and canonical hash.
  *
  * Pure module, so these are the real contract — no DB, no clock. The hash is
  * what deduplicates snapshots, so every case here is really asking one
- * question: does this difference count as a different card state?
+ * question: does this difference count as a different holder state?
  */
 
 import { describe, it, expect } from "vitest";
 import {
-  buildCardSnapshotPayload,
-  buildCardSnapshot,
-  hashCardSnapshotPayload,
+  buildHolderSnapshotPayload,
+  buildHolderSnapshot,
+  hashHolderSnapshotPayload,
   canonicalPayloadJson,
-  CARD_SNAPSHOT_PAYLOAD_VERSION,
-  type CardSnapshotFieldInput,
-  type CardSnapshotSource,
+  HOLDER_SNAPSHOT_PAYLOAD_VERSION,
+  type HolderSnapshotFieldInput,
+  type HolderSnapshotSource,
 } from "../payload";
 
 // UUID-ish ids chosen so that sorted order (a < b < c) differs from the order
@@ -25,8 +25,8 @@ const FD_B = "55555555-5555-5555-5555-555555555555";
 const FD_C = "99999999-9999-9999-9999-999999999999";
 
 function field(
-  over: Partial<CardSnapshotFieldInput> & { fieldDefinitionId: string },
-): CardSnapshotFieldInput {
+  over: Partial<HolderSnapshotFieldInput> & { fieldDefinitionId: string },
+): HolderSnapshotFieldInput {
   return {
     name: "nombre",
     label: "Nombre",
@@ -37,7 +37,7 @@ function field(
   };
 }
 
-function source(over: Partial<CardSnapshotSource> = {}): CardSnapshotSource {
+function source(over: Partial<HolderSnapshotSource> = {}): HolderSnapshotSource {
   return {
     code: "C001",
     cardTypeId: "ct-1",
@@ -51,34 +51,34 @@ function source(over: Partial<CardSnapshotSource> = {}): CardSnapshotSource {
   };
 }
 
-describe("buildCardSnapshotPayload", () => {
+describe("buildHolderSnapshotPayload", () => {
   it("stamps the schema version", () => {
-    expect(buildCardSnapshotPayload(source()).v).toBe(CARD_SNAPSHOT_PAYLOAD_VERSION);
+    expect(buildHolderSnapshotPayload(source()).v).toBe(HOLDER_SNAPSHOT_PAYLOAD_VERSION);
   });
 
   it("sorts fields ascending by fieldDefinitionId", () => {
-    const payload = buildCardSnapshotPayload(source());
+    const payload = buildHolderSnapshotPayload(source());
     expect(payload.fields.map((f) => f.fieldDefinitionId)).toEqual([FD_A, FD_B, FD_C]);
   });
 
-  it("carries the card identity and the card type name", () => {
-    const payload = buildCardSnapshotPayload(source());
+  it("carries the holder identity and the holder type name", () => {
+    const payload = buildHolderSnapshotPayload(source());
     expect(payload.code).toBe("C001");
     expect(payload.cardTypeId).toBe("ct-1");
     expect(payload.cardTypeName).toBe("Residente");
   });
 });
 
-describe("hashCardSnapshotPayload", () => {
+describe("hashHolderSnapshotPayload", () => {
   it("is identical across two independent constructions of the same state", () => {
-    const a = buildCardSnapshotPayload(source());
-    const b = buildCardSnapshotPayload(source());
+    const a = buildHolderSnapshotPayload(source());
+    const b = buildHolderSnapshotPayload(source());
     expect(a).not.toBe(b); // genuinely two objects
-    expect(hashCardSnapshotPayload(a)).toBe(hashCardSnapshotPayload(b));
+    expect(hashHolderSnapshotPayload(a)).toBe(hashHolderSnapshotPayload(b));
   });
 
   it("is a 64-character lowercase hex sha256", () => {
-    expect(hashCardSnapshotPayload(buildCardSnapshotPayload(source()))).toMatch(
+    expect(hashHolderSnapshotPayload(buildHolderSnapshotPayload(source()))).toMatch(
       /^[0-9a-f]{64}$/,
     );
   });
@@ -87,14 +87,14 @@ describe("hashCardSnapshotPayload", () => {
     const forwards = source();
     const backwards = source({ fields: [...forwards.fields].reverse() });
 
-    expect(hashCardSnapshotPayload(buildCardSnapshotPayload(forwards))).toBe(
-      hashCardSnapshotPayload(buildCardSnapshotPayload(backwards)),
+    expect(hashHolderSnapshotPayload(buildHolderSnapshotPayload(forwards))).toBe(
+      hashHolderSnapshotPayload(buildHolderSnapshotPayload(backwards)),
     );
   });
 
   it("changes when one value changes", () => {
-    const before = buildCardSnapshotPayload(source());
-    const after = buildCardSnapshotPayload(
+    const before = buildHolderSnapshotPayload(source());
+    const after = buildHolderSnapshotPayload(
       source({
         fields: [
           field({ fieldDefinitionId: FD_B, name: "saldo", label: "Saldo", type: "number", value: 4 }),
@@ -104,12 +104,12 @@ describe("hashCardSnapshotPayload", () => {
       }),
     );
 
-    expect(hashCardSnapshotPayload(after)).not.toBe(hashCardSnapshotPayload(before));
+    expect(hashHolderSnapshotPayload(after)).not.toBe(hashHolderSnapshotPayload(before));
   });
 
   it("changes when only a field's label changes — labels are part of the frozen state", () => {
-    const before = buildCardSnapshotPayload(source());
-    const renamed = buildCardSnapshotPayload(
+    const before = buildHolderSnapshotPayload(source());
+    const renamed = buildHolderSnapshotPayload(
       source({
         fields: source().fields.map((f) =>
           f.fieldDefinitionId === FD_A ? { ...f, label: "Nombre completo" } : f,
@@ -117,12 +117,12 @@ describe("hashCardSnapshotPayload", () => {
       }),
     );
 
-    expect(hashCardSnapshotPayload(renamed)).not.toBe(hashCardSnapshotPayload(before));
+    expect(hashHolderSnapshotPayload(renamed)).not.toBe(hashHolderSnapshotPayload(before));
   });
 
   it("changes when only a field's internal name changes", () => {
-    const before = buildCardSnapshotPayload(source());
-    const renamed = buildCardSnapshotPayload(
+    const before = buildHolderSnapshotPayload(source());
+    const renamed = buildHolderSnapshotPayload(
       source({
         fields: source().fields.map((f) =>
           f.fieldDefinitionId === FD_A ? { ...f, name: "nombre_completo" } : f,
@@ -130,17 +130,17 @@ describe("hashCardSnapshotPayload", () => {
       }),
     );
 
-    expect(hashCardSnapshotPayload(renamed)).not.toBe(hashCardSnapshotPayload(before));
+    expect(hashHolderSnapshotPayload(renamed)).not.toBe(hashHolderSnapshotPayload(before));
   });
 
-  it("changes when the card type is renamed", () => {
+  it("changes when the holder type is renamed", () => {
     expect(
-      hashCardSnapshotPayload(buildCardSnapshotPayload(source({ cardTypeName: "Invitado" }))),
-    ).not.toBe(hashCardSnapshotPayload(buildCardSnapshotPayload(source())));
+      hashHolderSnapshotPayload(buildHolderSnapshotPayload(source({ cardTypeName: "Invitado" }))),
+    ).not.toBe(hashHolderSnapshotPayload(buildHolderSnapshotPayload(source())));
   });
 
   it("does not depend on the key order of the payload object it is given", () => {
-    const payload = buildCardSnapshotPayload(source());
+    const payload = buildHolderSnapshotPayload(source());
     // Same data, keys shuffled — as a payload read back out of jsonb might be.
     const shuffled = {
       fields: payload.fields.map((f) => ({
@@ -157,40 +157,40 @@ describe("hashCardSnapshotPayload", () => {
       v: payload.v,
     } as typeof payload;
 
-    expect(hashCardSnapshotPayload(shuffled)).toBe(hashCardSnapshotPayload(payload));
+    expect(hashHolderSnapshotPayload(shuffled)).toBe(hashHolderSnapshotPayload(payload));
   });
 });
 
 describe("absent vs empty", () => {
   it("a field present with null and a field absent produce the same payload", () => {
-    const withNull = buildCardSnapshotPayload(
+    const withNull = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, value: null })] }),
     );
-    const withUndefined = buildCardSnapshotPayload(
+    const withUndefined = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, value: undefined })] }),
     );
 
     expect(withNull).toEqual(withUndefined);
     expect(withNull.fields[0].value).toBeNull();
-    expect(hashCardSnapshotPayload(withNull)).toBe(hashCardSnapshotPayload(withUndefined));
+    expect(hashHolderSnapshotPayload(withNull)).toBe(hashHolderSnapshotPayload(withUndefined));
   });
 
   it("a null value and an empty string are different states", () => {
-    const empty = buildCardSnapshotPayload(
+    const empty = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, value: "" })] }),
     );
-    const missing = buildCardSnapshotPayload(
+    const missing = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, value: null })] }),
     );
 
-    expect(hashCardSnapshotPayload(empty)).not.toBe(hashCardSnapshotPayload(missing));
+    expect(hashHolderSnapshotPayload(empty)).not.toBe(hashHolderSnapshotPayload(missing));
   });
 });
 
 describe("value serialisation", () => {
   it("stores a photo's object key verbatim", () => {
-    const key = "tenant-1/cards/card-1/9f3a2b.webp";
-    const payload = buildCardSnapshotPayload(
+    const key = "tenant-1/holders/holder-1/9f3a2b.webp";
+    const payload = buildHolderSnapshotPayload(
       source({
         fields: [field({ fieldDefinitionId: FD_A, name: "foto", label: "Foto", type: "photo", value: key })],
       }),
@@ -202,7 +202,7 @@ describe("value serialisation", () => {
   });
 
   it("serialises a date as ISO 8601", () => {
-    const payload = buildCardSnapshotPayload(
+    const payload = buildHolderSnapshotPayload(
       source({
         fields: [
           field({
@@ -220,22 +220,22 @@ describe("value serialisation", () => {
   });
 
   it("hashes a Date and its ISO string identically", () => {
-    const asDate = buildCardSnapshotPayload(
+    const asDate = buildHolderSnapshotPayload(
       source({
         fields: [field({ fieldDefinitionId: FD_A, type: "date", value: new Date("2026-08-28T09:30:00.000Z") })],
       }),
     );
-    const asString = buildCardSnapshotPayload(
+    const asString = buildHolderSnapshotPayload(
       source({
         fields: [field({ fieldDefinitionId: FD_A, type: "date", value: "2026-08-28T09:30:00.000Z" })],
       }),
     );
 
-    expect(hashCardSnapshotPayload(asDate)).toBe(hashCardSnapshotPayload(asString));
+    expect(hashHolderSnapshotPayload(asDate)).toBe(hashHolderSnapshotPayload(asString));
   });
 
   it("keeps a non-finite number out of the payload rather than emitting invalid JSON", () => {
-    const payload = buildCardSnapshotPayload(
+    const payload = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, type: "number", value: Number.NaN })] }),
     );
 
@@ -244,14 +244,14 @@ describe("value serialisation", () => {
   });
 
   it("preserves boolean false rather than collapsing it to null", () => {
-    const payload = buildCardSnapshotPayload(
+    const payload = buildHolderSnapshotPayload(
       source({ fields: [field({ fieldDefinitionId: FD_A, type: "boolean", value: false })] }),
     );
 
     expect(payload.fields[0].value).toBe(false);
-    expect(hashCardSnapshotPayload(payload)).not.toBe(
-      hashCardSnapshotPayload(
-        buildCardSnapshotPayload(
+    expect(hashHolderSnapshotPayload(payload)).not.toBe(
+      hashHolderSnapshotPayload(
+        buildHolderSnapshotPayload(
           source({ fields: [field({ fieldDefinitionId: FD_A, type: "boolean", value: null })] }),
         ),
       ),
@@ -259,7 +259,7 @@ describe("value serialisation", () => {
   });
 
   it("keeps system fields in the payload", () => {
-    const payload = buildCardSnapshotPayload(
+    const payload = buildHolderSnapshotPayload(
       source({
         fields: [
           field({ fieldDefinitionId: FD_A, name: "__presence", label: "Presencia", type: "boolean", isSystem: true, value: true }),
@@ -272,9 +272,9 @@ describe("value serialisation", () => {
   });
 });
 
-describe("buildCardSnapshot", () => {
+describe("buildHolderSnapshot", () => {
   it("returns the payload alongside its own hash", () => {
-    const { payload, contentHash } = buildCardSnapshot(source());
-    expect(contentHash).toBe(hashCardSnapshotPayload(payload));
+    const { payload, contentHash } = buildHolderSnapshot(source());
+    expect(contentHash).toBe(hashHolderSnapshotPayload(payload));
   });
 });

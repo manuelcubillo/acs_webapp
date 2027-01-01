@@ -3,25 +3,25 @@
 /**
  * SummaryFieldsSection
  *
- * Per-card-type configuration of which fields are shown inline on
- * activity feed entries (up to 3 fields per card type).
+ * Per-holder-type configuration of which fields are shown inline on
+ * activity feed entries (up to 3 fields per holder type).
  *
- * Each card type has its own independent ordered list of summary fields.
- * Changes are saved immediately on submit (one server action call per card type).
+ * Each holder type has its own independent ordered list of summary fields.
+ * Changes are saved immediately on submit (one server action call per holder type).
  */
 
 import { useState, useTransition } from "react";
 import { Save, Check, ChevronDown, ChevronUp } from "lucide-react";
-import { setCardTypeSummaryFieldsAction } from "@/lib/actions/dashboard-settings";
+import { setHolderTypeSummaryFieldsAction } from "@/lib/actions/dashboard-settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import type { CardType, FieldDefinition, CardTypeSummaryField } from "@/lib/dal";
+import type { HolderType, FieldDefinition, HolderTypeSummaryField } from "@/lib/dal";
 
 const TEXT = {
-  TITLE:    "Campos de resumen por tipo de tarjeta",
-  EMPTY:    "No hay tipos de tarjeta activos.",
-  NO_FIELDS: "Este tipo de tarjeta no tiene campos activos.",
+  TITLE:    "Campos de resumen por tipo de titular",
+  EMPTY:    "No hay tipos de titular activos.",
+  NO_FIELDS: "Este tipo de titular no tiene campos activos.",
   NO_SUMMARY: "Sin campos de resumen configurados",
   SHOWING:  "Mostrando:",
   SAVING:   "Guardando…",
@@ -31,19 +31,19 @@ const TEXT = {
 } as const;
 
 interface SummaryFieldsSectionProps {
-  cardTypes: CardType[];
-  /** Active field definitions keyed by cardTypeId. */
-  fieldsByCardType: Record<string, FieldDefinition[]>;
-  /** Current summary field config keyed by cardTypeId. */
-  summaryByCardType: Record<string, CardTypeSummaryField[]>;
+  holderTypes: HolderType[];
+  /** Active field definitions keyed by holderTypeId. */
+  fieldsByHolderType: Record<string, FieldDefinition[]>;
+  /** Current summary field config keyed by holderTypeId. */
+  summaryByHolderType: Record<string, HolderTypeSummaryField[]>;
 }
 
 const MAX_SUMMARY_FIELDS = 3;
 
 export default function SummaryFieldsSection({
-  cardTypes,
-  fieldsByCardType,
-  summaryByCardType,
+  holderTypes,
+  fieldsByHolderType,
+  summaryByHolderType,
 }: SummaryFieldsSectionProps) {
   return (
     <section className="rounded-xl border bg-card p-6">
@@ -53,20 +53,20 @@ export default function SummaryFieldsSection({
         </div>
         <div className="mt-1 text-sm text-muted-foreground">
           Selecciona hasta {MAX_SUMMARY_FIELDS} campos de cada tipo que se mostrarán en el feed
-          para identificar rápidamente las tarjetas.
+          para identificar rápidamente los titulares.
         </div>
       </div>
 
       <div className="flex flex-col gap-3">
-        {cardTypes.map((ct) => (
-          <CardTypeSummaryEditor
+        {holderTypes.map((ct) => (
+          <HolderTypeSummaryEditor
             key={ct.id}
-            cardType={ct}
-            fields={fieldsByCardType[ct.id] ?? []}
-            currentSummary={summaryByCardType[ct.id] ?? []}
+            holderType={ct}
+            fields={fieldsByHolderType[ct.id] ?? []}
+            currentSummary={summaryByHolderType[ct.id] ?? []}
           />
         ))}
-        {cardTypes.length === 0 && (
+        {holderTypes.length === 0 && (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {TEXT.EMPTY}
           </div>
@@ -76,15 +76,15 @@ export default function SummaryFieldsSection({
   );
 }
 
-// ─── Per-card-type editor ─────────────────────────────────────────────────────
+// ─── Per-holder-type editor ─────────────────────────────────────────────────────
 
-interface CardTypeSummaryEditorProps {
-  cardType: CardType;
+interface HolderTypeSummaryEditorProps {
+  holderType: HolderType;
   fields: FieldDefinition[];
-  currentSummary: CardTypeSummaryField[];
+  currentSummary: HolderTypeSummaryField[];
 }
 
-function CardTypeSummaryEditor({ cardType, fields, currentSummary }: CardTypeSummaryEditorProps) {
+function HolderTypeSummaryEditor({ holderType, fields, currentSummary }: HolderTypeSummaryEditorProps) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(
     currentSummary.sort((a, b) => a.position - b.position).map((s) => s.fieldDefinitionId),
@@ -105,7 +105,7 @@ function CardTypeSummaryEditor({ cardType, fields, currentSummary }: CardTypeSum
     setError(null);
     setSaved(false);
     startTransition(async () => {
-      const result = await setCardTypeSummaryFieldsAction(cardType.id, { fieldDefinitionIds: selected });
+      const result = await setHolderTypeSummaryFieldsAction(holderType.id, { fieldDefinitionIds: selected });
       if (result.success) {
         setSaved(true);
         setTimeout(() => setSaved(false), 3000);
@@ -131,7 +131,7 @@ function CardTypeSummaryEditor({ cardType, fields, currentSummary }: CardTypeSum
       >
         <div>
           <div className="text-sm font-semibold text-foreground">
-            {cardType.name}
+            {holderType.name}
           </div>
           <div className="mt-0.5 text-xs text-muted-foreground">
             {selected.length === 0

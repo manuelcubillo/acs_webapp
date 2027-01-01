@@ -15,7 +15,7 @@ export type MessageMap = Record<string, string>;
  * Default message templates, in Spanish — the language of every operator-facing
  * surface in this system. {{label}} → field label, {{value}} → rule parameter.
  *
- * Entries exist for rules that no longer appear in the card-type wizard
+ * Entries exist for rules that no longer appear in the holder-type wizard
  * (`mustBeTrue`, `pastOnly`, `futureOnly`, `maxSizeKb`, `allowedFormats`).
  * That is deliberate: those rules were hidden from the configurator, not
  * unregistered, so a field definition that already stores one still needs its
@@ -93,21 +93,21 @@ function formatRuleValue(value: unknown): string {
 // ─── Lifecycle scan messages ──────────────────────────────────────────────────
 
 /**
- * Field label used for the synthetic lifecycle scan-validation check. The card
+ * Field label used for the synthetic lifecycle scan-validation check. The holder
  * lifecycle status is not a real field, but it surfaces through the same
  * ScanValidationResult channel at scan time, so it needs a label.
  */
-export const LIFECYCLE_SCAN_FIELD_LABEL = "Estado del carnet";
+export const LIFECYCLE_SCAN_FIELD_LABEL = "Estado del titular";
 
 /**
- * Reason shown when a card is refused — or requires an override — at scan /
+ * Reason shown when a holder is refused — or requires an override — at scan /
  * action time because of its lifecycle status. Displayed in the override modal,
  * stored in the action-log override reason, and returned as the external API
  * denial body. `expired` behaves exactly like `inactive`; the wording differs
  * only to stay informative if a future auto-expiry mechanism ever sets it.
  */
 export const LIFECYCLE_SCAN_MESSAGES = {
-  inactive: "El carnet está inactivo",
-  expired: "El carnet ha expirado",
-  archived: "El carnet está archivado",
+  inactive: "El titular está inactivo",
+  expired: "La vigencia del titular ha caducado",
+  archived: "El titular está archivado",
 } as const;

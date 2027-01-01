@@ -11,7 +11,7 @@
  *  2. confirmPhotoUploadAction(...)    — HEAD the uploaded object, validate
  *     size/content type, and return a signed read URL the UI can render now.
  *
- * Persistence (writing the object key into a card / user / tenant / design)
+ * Persistence (writing the object key into a holder / user / tenant / design)
  * is handled by the surface that owns the kind. This action only mints and
  * verifies the upload — never writes domain state.
  */

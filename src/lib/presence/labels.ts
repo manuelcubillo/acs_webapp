@@ -23,7 +23,7 @@ export const PRESENCE_EXIT_LABEL = "Salida" as const;
  * The direction label for the value a presence toggle settled on.
  *
  * @param afterValue - The target field's value AFTER the toggle. `true` means
- *                     the card is now inside.
+ *                     the holder is now inside.
  * @returns "Entrada" when now inside, "Salida" when now outside.
  */
 export function presenceDirectionLabel(afterValue: boolean): PresenceDirection {

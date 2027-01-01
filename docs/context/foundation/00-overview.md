@@ -4,11 +4,11 @@
 
 ## What this is
 
-Web-based, multi-tenant access-control system. Each tenant defines its own card types (badge templates) with fields, actions and scan validations; forms, views and actions are rendered from that data. A new card type, field or action rule is data, not code.
+Web-based, multi-tenant access-control system. Each tenant defines its own holder types (templates) with fields, actions and scan validations; forms, views and actions are rendered from that data. A new holder type, field or action rule is data, not code.
 
 ## Scope
 
-In: card-type wizard and card CRUD; QR/barcode scanning by camera and USB/Bluetooth HID readers; per-tenant roles (`operator` / `admin` / `master`); dashboard with activity feed, last-scanned-card panel and presence view; history with CSV export; operational scans vs informational consultations.
+In: holder-type wizard and holder CRUD; QR/barcode scanning by camera and USB/Bluetooth HID readers; per-tenant roles (`operator` / `admin` / `master`); dashboard with activity feed, last-scanned-holder panel and presence view; history with CSV export; operational scans vs informational consultations.
 
 Out (by design): hardware beyond HID-class readers; billing, subscriptions or tenant-provisioning UI; native mobile apps (responsive web only).
 

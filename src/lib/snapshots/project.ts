@@ -12,7 +12,7 @@
  */
 
 import type { FieldType } from "@/lib/dal/types";
-import type { CardSnapshotPayload } from "./payload";
+import type { HolderSnapshotPayload } from "./payload";
 
 /** One configured summary field, as both surfaces already load it. */
 export interface SummaryFieldConfig {
@@ -28,7 +28,7 @@ export interface DisplayField {
   fieldType: FieldType;
   /**
    * The frozen value. For a `photo` field this is a boolean presence flag,
-   * never the object key: the thumbnail is addressed by route from the card
+   * never the object key: the thumbnail is addressed by route from the holder
    * code plus the field id, exactly as the live path does it. See ADR
    * `2026-08-02-card-list-photos-stable-route.md`.
    */
@@ -44,16 +44,16 @@ export interface DisplayField {
  * values stay those of the moment the row was written.
  *
  * Matched by field definition id. A configured field that is absent from the
- * payload is OMITTED rather than rendered blank — its absence means the card
+ * payload is OMITTED rather than rendered blank — its absence means the holder
  * type did not have that field when the row was written, which is not the same
  * statement as "it was empty".
  *
- * @param payload - The frozen card state.
+ * @param payload - The frozen holder state.
  * @param config  - The surface's ordered summary-field configuration.
  * @returns Display fields in configuration order.
  */
 export function projectSnapshotFields(
-  payload: CardSnapshotPayload,
+  payload: HolderSnapshotPayload,
   config: SummaryFieldConfig[],
 ): DisplayField[] {
   const byFieldId = new Map(
@@ -88,7 +88,7 @@ export function projectSnapshotFields(
  *
  * A photo's stored value is a storage OBJECT KEY. This codebase deliberately
  * keeps those keys server-side — the browser addresses an image through
- * `/api/photos/cards/[code]`, which signs per request (ADR
+ * `/api/photos/holders/[code]`, which signs per request (ADR
  * `2026-08-02-card-list-photos-stable-route.md`). A payload handed to the feed
  * builder would otherwise carry one key per photo field.
  *
@@ -104,8 +104,8 @@ export function projectSnapshotFields(
  * @returns The same payload with every `photo` value replaced by null.
  */
 export function sanitizePayloadForClient(
-  payload: CardSnapshotPayload,
-): CardSnapshotPayload {
+  payload: HolderSnapshotPayload,
+): HolderSnapshotPayload {
   return {
     ...payload,
     fields: payload.fields.map((f) =>

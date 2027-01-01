@@ -2,9 +2,9 @@
  * Demo tenant seed — "Comunidad de vecinos".
  *
  * Builds the whole commercial demo from nothing: the tenant itself, its two
- * accounts, its two card types with their fields, actions, scan validations and
+ * accounts, its two holder types with their fields, actions, scan validations and
  * presence control, the dashboard configuration, a printable card design per
- * type, 50 cards of each type with their photos in object storage, and
+ * type, 50 holders of each type with their photos in object storage, and
  * ~two and a half months of plausible access history.
  *
  * Given an empty database this is the only command that has to run.
@@ -18,9 +18,9 @@
  *
  * Local by default, like every command in this project:
  *
- *   pnpm demo:seed              # tops up what is missing; refuses to touch existing cards
+ *   pnpm demo:seed              # tops up what is missing; refuses to touch existing holders
  *   pnpm demo:seed --reset      # DROPS the demo tenant and its accounts, then rebuilds
- *   pnpm demo:seed --designs    # only rewrites the two card designs
+ *   pnpm demo:seed --designs    # only rewrites the two holder designs
  *
  * The demo is also shown from the deployed site, so the same script reaches the
  * Neon branch and production through their own commands, which layer the env
@@ -50,8 +50,8 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "../../src/lib/db";
 import * as schema from "../../src/lib/db/schema";
-import { createCard } from "../../src/lib/dal/cards";
-import { captureCardSnapshot } from "../../src/lib/snapshots";
+import { createHolder } from "../../src/lib/dal/holders";
+import { captureHolderSnapshot } from "../../src/lib/snapshots";
 import { mapValueToColumn } from "../../src/lib/dal/field-values";
 import { SCAN_LOG_ID_METADATA_KEY } from "../../src/lib/dal/metadata-keys";
 
@@ -74,19 +74,19 @@ import {
   ensureTenantSchema,
   requireField,
   selectOptions,
-  type CardTypeContext,
+  type HolderTypeContext,
   type FieldDef,
 } from "./tenant";
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
-const CARDS_PER_TYPE = 50;
+const HOLDERS_PER_TYPE = 50;
 /** How far back the invented access history reaches. */
 const HISTORY_DAYS = 75;
-/** Cards left "inside" at the end, so /presence has occupants. */
-const CARDS_LEFT_INSIDE = 11;
-/** Cards that end up with no passes left, to demo the blocking validation. */
-const BONO_CARDS_EXHAUSTED = 6;
+/** Holders left "inside" at the end, so /presence has occupants. */
+const HOLDERS_LEFT_INSIDE = 11;
+/** Holders that end up with no passes left, to demo the blocking validation. */
+const BONO_HOLDERS_EXHAUSTED = 6;
 
 /** Fixed so a rebuilt demo is the same demo. */
 const RNG_SEED = 20260908;
@@ -103,16 +103,16 @@ const FORCE_REMOTE = argv.has("--force-remote");
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-interface SeededCard {
+interface SeededHolder {
   id: string;
   code: string;
-  cardTypeId: string;
+  holderTypeId: string;
 }
 
-/** One simulated moment in a card's life, replayed in chronological order. */
+/** One simulated moment in a holder's life, replayed in chronological order. */
 interface DemoEvent {
   at: Date;
-  card: SeededCard;
+  holder: SeededHolder;
   run: (at: Date) => Promise<void>;
 }
 
@@ -151,7 +151,7 @@ async function loadOperatorUserId(): Promise<string> {
  * trigger the rest of the system depends on.
  */
 async function writeFieldValue(
-  cardId: string,
+  holderId: string,
   field: FieldDef,
   value: unknown,
   at: Date,
@@ -162,13 +162,13 @@ async function writeFieldValue(
     .delete(schema.fieldValues)
     .where(
       and(
-        eq(schema.fieldValues.cardId, cardId),
+        eq(schema.fieldValues.holderId, holderId),
         eq(schema.fieldValues.fieldDefinitionId, field.id),
       ),
     );
 
   await db.insert(schema.fieldValues).values({
-    cardId,
+    holderId,
     fieldDefinitionId: field.id,
     ...typed,
     createdAt: at,
@@ -176,23 +176,23 @@ async function writeFieldValue(
   });
 }
 
-/** Freeze the card's current state and date the snapshot at the event's time. */
+/** Freeze the holder's current state and date the snapshot at the event's time. */
 async function snapshotAt(
-  cardId: string,
+  holderId: string,
   at: Date,
 ): Promise<{ snapshotId: string; created: boolean }> {
-  const snapshot = await captureCardSnapshot(TENANT_ID, cardId);
+  const snapshot = await captureHolderSnapshot(TENANT_ID, holderId);
   if (snapshot.created) {
     await db
-      .update(schema.cardSnapshots)
+      .update(schema.holderSnapshots)
       .set({ createdAt: at })
-      .where(eq(schema.cardSnapshots.id, snapshot.snapshotId));
+      .where(eq(schema.holderSnapshots.id, snapshot.snapshotId));
   }
   return snapshot;
 }
 
 interface LogRowInput {
-  cardId: string;
+  holderId: string;
   logType: "scan" | "action" | "lifecycle" | "card_edit";
   at: Date;
   executedBy: string;
@@ -207,13 +207,13 @@ async function insertLog(input: LogRowInput): Promise<string> {
     .insert(schema.actionLogs)
     .values({
       tenantId: TENANT_ID,
-      cardId: input.cardId,
+      holderId: input.holderId,
       actionDefinitionId: input.actionDefinitionId ?? null,
       logType: input.logType,
       executedAt: input.at,
       executedBy: input.executedBy,
       metadata: input.metadata ?? null,
-      cardSnapshotId: input.snapshotId ?? null,
+      holderSnapshotId: input.snapshotId ?? null,
       snapshotCreated: input.snapshotCreated ?? false,
     })
     .returning({ id: schema.actionLogs.id });
@@ -308,7 +308,7 @@ async function preflight(): Promise<Target> {
 /**
  * Drop the demo tenant entirely, then its accounts.
  *
- * Deleting the tenant row cascades to card types, fields, cards, field values,
+ * Deleting the tenant row cascades to holder types, fields, holders, field values,
  * snapshots, action logs, designs, dashboard settings and memberships — the
  * whole demo in one statement. `user` rows are the exception: they carry no FK
  * to `tenants` (the schema avoids a circular import), so they are removed
@@ -327,11 +327,11 @@ async function resetTenant(): Promise<{ tenants: number; users: number }> {
   return { tenants: deleted.length, users };
 }
 
-async function countCards(): Promise<number> {
+async function countHolders(): Promise<number> {
   const rows = await db
-    .select({ id: schema.cards.id })
-    .from(schema.cards)
-    .where(eq(schema.cards.tenantId, TENANT_ID));
+    .select({ id: schema.holders.id })
+    .from(schema.holders)
+    .where(eq(schema.holders.tenantId, TENANT_ID));
   return rows.length;
 }
 
@@ -369,17 +369,17 @@ function dayOffsets(): number[] {
   return Array.from({ length: HISTORY_DAYS - 1 }, (_, i) => i + 1);
 }
 
-// ─── Card creation ───────────────────────────────────────────────────────────
+// ─── Holder creation ───────────────────────────────────────────────────────────
 
 interface PersonalPlan {
-  card: SeededCard;
+  holder: SeededHolder;
   person: Person;
   /** Sessions are entry/exit pairs; a null exit means the holder is still in. */
   sessions: Array<{ enter: Date; exit: Date | null }>;
 }
 
-async function createPersonalCards(
-  ct: CardTypeContext,
+async function createPersonalHolders(
+  ct: HolderTypeContext,
   people: Person[],
   photoKeys: string[],
   rng: Rng,
@@ -401,7 +401,7 @@ async function createPersonalCards(
   const order = shuffled(rng, [...Array(people.length).keys()]);
   const expired = new Set(order.slice(0, 5));
   const notYetValid = new Set(order.slice(5, 8));
-  const stillInside = new Set(order.slice(8, 8 + CARDS_LEFT_INSIDE));
+  const stillInside = new Set(order.slice(8, 8 + HOLDERS_LEFT_INSIDE));
 
   for (let i = 0; i < people.length; i++) {
     const person = people[i];
@@ -417,7 +417,7 @@ async function createPersonalCards(
         ? null
         : isoDate(randomDateBetween(rng, daysAgo(-500), daysAgo(-180)));
 
-    const created = await createCard(ct.id, TENANT_ID, null, {
+    const created = await createHolder(ct.id, TENANT_ID, null, {
       [fPhoto.id]: photoKeys[i],
       [fName.id]: person.name,
       [fSurname.id]: person.surname,
@@ -430,7 +430,7 @@ async function createPersonalCards(
     });
 
     plans.push({
-      card: { id: created.id, code: created.code, cardTypeId: ct.id },
+      holder: { id: created.id, code: created.code, holderTypeId: ct.id },
       person,
       sessions: buildSessions(rng, stillInside.has(i)),
     });
@@ -465,7 +465,7 @@ function buildSessions(
 }
 
 interface BonoPlan {
-  card: SeededCard;
+  holder: SeededHolder;
   /** Passes bought at issue time. */
   initial: number;
   /** Instants at which one pass was spent, oldest first. */
@@ -476,11 +476,11 @@ interface BonoPlan {
 
 /**
  * A bono is issued to a dwelling, not to a person: it carries no name, and its
- * photo is the same guest graphic on every card, so this takes a count where
- * the personal cards take people.
+ * photo is the same guest graphic on every holder, so this takes a count where
+ * the personal holders take people.
  */
-async function createBonoCards(
-  ct: CardTypeContext,
+async function createBonoHolders(
+  ct: HolderTypeContext,
   count: number,
   photoKey: string,
   rng: Rng,
@@ -493,7 +493,7 @@ async function createBonoCards(
 
   const streets = selectOptions(fStreet);
   const order = shuffled(rng, [...Array(count).keys()]);
-  const exhausted = new Set(order.slice(0, BONO_CARDS_EXHAUSTED));
+  const exhausted = new Set(order.slice(0, BONO_HOLDERS_EXHAUSTED));
 
   const plans: BonoPlan[] = [];
 
@@ -506,7 +506,7 @@ async function createBonoCards(
       ? initial
       : intBetween(rng, 0, Math.min(initial - 1, 12));
 
-    const created = await createCard(ct.id, TENANT_ID, null, {
+    const created = await createHolder(ct.id, TENANT_ID, null, {
       [fPhoto.id]: photoKey,
       [fStreet.id]: pick(rng, streets),
       [fNum.id]: dwelling.floor,
@@ -518,7 +518,7 @@ async function createBonoCards(
     days.sort((a, b) => b - a);
 
     plans.push({
-      card: { id: created.id, code: created.code, cardTypeId: ct.id },
+      holder: { id: created.id, code: created.code, holderTypeId: ct.id },
       initial,
       uses: days.map((d) => timeOfDay(rng, daysAgo(d), chance(rng, 0.5) ? "morning" : "evening")),
       delays: days.map(() => intBetween(rng, 6, 25)),
@@ -531,13 +531,13 @@ async function createBonoCards(
 // ─── History simulation ──────────────────────────────────────────────────────
 
 /**
- * One operational scan of a presence-controlled card: the scan row is logged
+ * One operational scan of a presence-controlled holder: the scan row is logged
  * against the state it observed, then the auto-executed toggle flips the
  * presence flag and logs its own row carrying `scanLogId`, which is what makes
  * the feed render the pair as a single entry.
  */
 function presenceScanEvent(args: {
-  card: SeededCard;
+  holder: SeededHolder;
   at: Date;
   presenceField: FieldDef;
   actionDefinitionId: string;
@@ -546,25 +546,25 @@ function presenceScanEvent(args: {
 }): DemoEvent {
   return {
     at: args.at,
-    card: args.card,
+    holder: args.holder,
     run: async (at) => {
-      const observed = await snapshotAt(args.card.id, at);
+      const observed = await snapshotAt(args.holder.id, at);
       const scanLogId = await insertLog({
-        cardId: args.card.id,
+        holderId: args.holder.id,
         logType: "scan",
         at,
         executedBy: args.operatorId,
-        metadata: { method: "operational_scan", cardCode: args.card.code },
+        metadata: { method: "operational_scan", cardCode: args.holder.code },
         snapshotId: observed.snapshotId,
         snapshotCreated: observed.created,
       });
 
       const actionAt = new Date(at.getTime() + 900);
-      await writeFieldValue(args.card.id, args.presenceField, args.entering, actionAt);
-      const after = await snapshotAt(args.card.id, actionAt);
+      await writeFieldValue(args.holder.id, args.presenceField, args.entering, actionAt);
+      const after = await snapshotAt(args.holder.id, actionAt);
 
       await insertLog({
-        cardId: args.card.id,
+        holderId: args.holder.id,
         logType: "action",
         at: actionAt,
         executedBy: args.operatorId,
@@ -584,12 +584,12 @@ function presenceScanEvent(args: {
 }
 
 /**
- * One pass spent on a bono card. "Registrar entrada" is not auto-executed, so
+ * One pass spent on a bono holder. "Registrar entrada" is not auto-executed, so
  * the operator scans (one row) and then presses the button (a second row with
  * no `scanLogId` — that absence is what marks an action as manual).
  */
 function bonoUseEvent(args: {
-  card: SeededCard;
+  holder: SeededHolder;
   at: Date;
   accessField: FieldDef;
   actionDefinitionId: string;
@@ -600,26 +600,26 @@ function bonoUseEvent(args: {
 }): DemoEvent {
   return {
     at: args.at,
-    card: args.card,
+    holder: args.holder,
     run: async (at) => {
-      const observed = await snapshotAt(args.card.id, at);
+      const observed = await snapshotAt(args.holder.id, at);
       await insertLog({
-        cardId: args.card.id,
+        holderId: args.holder.id,
         logType: "scan",
         at,
         executedBy: args.operatorId,
-        metadata: { method: "operational_scan", cardCode: args.card.code },
+        metadata: { method: "operational_scan", cardCode: args.holder.code },
         snapshotId: observed.snapshotId,
         snapshotCreated: observed.created,
       });
 
       const actionAt = new Date(at.getTime() + args.delaySeconds * 1000);
       const after = args.before - 1;
-      await writeFieldValue(args.card.id, args.accessField, after, actionAt);
-      const snap = await snapshotAt(args.card.id, actionAt);
+      await writeFieldValue(args.holder.id, args.accessField, after, actionAt);
+      const snap = await snapshotAt(args.holder.id, actionAt);
 
       await insertLog({
-        cardId: args.card.id,
+        holderId: args.holder.id,
         logType: "action",
         at: actionAt,
         executedBy: args.operatorId,
@@ -638,8 +638,8 @@ function bonoUseEvent(args: {
 }
 
 /** An administrator correcting or extending one field — a `card_edit` row. */
-function cardEditEvent(args: {
-  card: SeededCard;
+function holderEditEvent(args: {
+  holder: SeededHolder;
   at: Date;
   field: FieldDef;
   value: unknown;
@@ -647,14 +647,14 @@ function cardEditEvent(args: {
 }): DemoEvent {
   return {
     at: args.at,
-    card: args.card,
+    holder: args.holder,
     run: async (at) => {
-      await writeFieldValue(args.card.id, args.field, args.value, at);
-      const snap = await snapshotAt(args.card.id, at);
+      await writeFieldValue(args.holder.id, args.field, args.value, at);
+      const snap = await snapshotAt(args.holder.id, at);
       if (!snap.created) return;
 
       await insertLog({
-        cardId: args.card.id,
+        holderId: args.holder.id,
         logType: "card_edit",
         at,
         executedBy: args.operatorId,
@@ -668,8 +668,8 @@ function cardEditEvent(args: {
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 /**
- * Deactivate or archive a handful of cards so the status filter and the trash
- * view have something to show. Mirrors what `src/lib/server/lifecycle/cards.ts`
+ * Deactivate or archive a handful of holders so the status filter and the trash
+ * view have something to show. Mirrors what `src/lib/server/lifecycle/holders.ts`
  * writes, with the timestamp supplied.
  */
 async function applyLifecycle(
@@ -684,11 +684,11 @@ async function applyLifecycle(
   for (const plan of toDeactivate) {
     const at = daysAgo(intBetween(rng, 2, 30));
     await db
-      .update(schema.cards)
+      .update(schema.holders)
       .set({ status: "inactive", updatedAt: at })
-      .where(eq(schema.cards.id, plan.card.id));
+      .where(eq(schema.holders.id, plan.holder.id));
     await insertLog({
-      cardId: plan.card.id,
+      holderId: plan.holder.id,
       logType: "lifecycle",
       at,
       executedBy: operatorId,
@@ -699,7 +699,7 @@ async function applyLifecycle(
   for (const plan of toArchive) {
     const at = daysAgo(intBetween(rng, 1, 14));
     await db
-      .update(schema.cards)
+      .update(schema.holders)
       .set({
         status: "archived",
         archivedAt: at,
@@ -707,9 +707,9 @@ async function applyLifecycle(
         statusBeforeArchive: "active",
         updatedAt: at,
       })
-      .where(eq(schema.cards.id, plan.card.id));
+      .where(eq(schema.holders.id, plan.holder.id));
     await insertLog({
-      cardId: plan.card.id,
+      holderId: plan.holder.id,
       logType: "lifecycle",
       at,
       executedBy: operatorId,
@@ -723,12 +723,12 @@ async function applyLifecycle(
 // ─── Designs ─────────────────────────────────────────────────────────────────
 
 async function writeDesigns(
-  personal: CardTypeContext,
-  bono: CardTypeContext,
+  personal: HolderTypeContext,
+  bono: HolderTypeContext,
 ): Promise<void> {
   await writeDesign({
     tenantId: TENANT_ID,
-    cardTypeId: personal.id,
+    holderTypeId: personal.id,
     name: DESIGN_PERSONAL_NAME,
     description:
       "Carnet CR80 del acceso personal: cabecera de comunidad, foto del titular, vivienda, vigencia y código de barras.",
@@ -747,7 +747,7 @@ async function writeDesigns(
 
   await writeDesign({
     tenantId: TENANT_ID,
-    cardTypeId: bono.id,
+    holderTypeId: bono.id,
     name: DESIGN_BONO_NAME,
     description:
       "Carnet CR80 del bono de accesos: vivienda, contador de pases y código de barras.",
@@ -794,17 +794,17 @@ async function main(): Promise<void> {
     `Cuentas: ${DEMO_ACCOUNTS.map((a) => `${a.username}/${a.password} (${a.role})`).join(" · ")}`,
   );
 
-  const existing = await countCards();
+  const existing = await countHolders();
   if (existing > 0) {
     throw new Error(
-      `El tenant demo ya tiene ${existing} carnets. Vuelve a ejecutar con --reset para reconstruirlo desde cero.`,
+      `El tenant demo ya tiene ${existing} titulares. Vuelve a ejecutar con --reset para reconstruirlo desde cero.`,
     );
   }
 
   const operatorId = await loadOperatorUserId();
 
-  // ── Cards ──────────────────────────────────────────────────────────────────
-  const people = buildPeople(rng, CARDS_PER_TYPE);
+  // ── Holders ──────────────────────────────────────────────────────────────────
+  const people = buildPeople(rng, HOLDERS_PER_TYPE);
 
   console.log(`Descargando y subiendo ${people.length} avatares…`);
   const photoKeys = await uploadDemoAvatars(
@@ -817,12 +817,12 @@ async function main(): Promise<void> {
   const guestPhotoKey = await uploadGuestPhoto(TENANT_ID);
   console.log("Subida la foto fija de los bonos (acceso invitado).");
 
-  const personalPlans = await createPersonalCards(personal, people, photoKeys, rng);
-  const bonoPlans = await createBonoCards(bono, CARDS_PER_TYPE, guestPhotoKey, rng);
-  console.log(`Creados ${personalPlans.length + bonoPlans.length} carnets.`);
+  const personalPlans = await createPersonalHolders(personal, people, photoKeys, rng);
+  const bonoPlans = await createBonoHolders(bono, HOLDERS_PER_TYPE, guestPhotoKey, rng);
+  console.log(`Creados ${personalPlans.length + bonoPlans.length} titulares.`);
 
-  // Age the cards so they predate the history they are about to accumulate.
-  await backdateCards([...personalPlans.map((p) => p.card), ...bonoPlans.map((p) => p.card)], rng);
+  // Age the holders so they predate the history they are about to accumulate.
+  await backdateHolders([...personalPlans.map((p) => p.holder), ...bonoPlans.map((p) => p.holder)], rng);
 
   // ── History ────────────────────────────────────────────────────────────────
   const presenceField = requireField(personal, "__presence");
@@ -836,7 +836,7 @@ async function main(): Promise<void> {
     for (const session of plan.sessions) {
       events.push(
         presenceScanEvent({
-          card: plan.card,
+          holder: plan.holder,
           at: session.enter,
           presenceField,
           actionDefinitionId: presenceActionId,
@@ -847,7 +847,7 @@ async function main(): Promise<void> {
       if (session.exit) {
         events.push(
           presenceScanEvent({
-            card: plan.card,
+            holder: plan.holder,
             at: session.exit,
             presenceField,
             actionDefinitionId: presenceActionId,
@@ -864,7 +864,7 @@ async function main(): Promise<void> {
     plan.uses.forEach((at, i) => {
       events.push(
         bonoUseEvent({
-          card: plan.card,
+          holder: plan.holder,
           at,
           accessField,
           actionDefinitionId: bonoActionId,
@@ -889,8 +889,8 @@ async function main(): Promise<void> {
     if (processed % 250 === 0) console.log(`  eventos ${processed}/${events.length}`);
   }
 
-  // The card's updated_at should reflect its last event, not the seed run.
-  await syncCardUpdatedAt();
+  // The holder's updated_at should reflect its last event, not the seed run.
+  await syncHolderUpdatedAt();
 
   const lifecycle = await applyLifecycle(personalPlans, operatorId, rng);
   console.log(
@@ -904,44 +904,44 @@ async function main(): Promise<void> {
   await report(target);
 }
 
-/** Push each card's creation date behind the history it will accumulate. */
-async function backdateCards(cards: SeededCard[], rng: Rng): Promise<void> {
-  for (const card of cards) {
+/** Push each holder's creation date behind the history it will accumulate. */
+async function backdateHolders(holders: SeededHolder[], rng: Rng): Promise<void> {
+  for (const holder of holders) {
     const at = daysAgo(intBetween(rng, HISTORY_DAYS + 5, HISTORY_DAYS + 400));
     await db
-      .update(schema.cards)
+      .update(schema.holders)
       .set({ createdAt: at, updatedAt: at })
-      .where(eq(schema.cards.id, card.id));
-    // Only the V0 exists at this point, so this dates the card's birth state.
+      .where(eq(schema.holders.id, holder.id));
+    // Only the V0 exists at this point, so this dates the holder's birth state.
     await db
-      .update(schema.cardSnapshots)
+      .update(schema.holderSnapshots)
       .set({ createdAt: at })
-      .where(eq(schema.cardSnapshots.cardId, card.id));
+      .where(eq(schema.holderSnapshots.holderId, holder.id));
     await db
       .update(schema.fieldValues)
       .set({ createdAt: at })
-      .where(eq(schema.fieldValues.cardId, card.id));
+      .where(eq(schema.fieldValues.holderId, holder.id));
   }
 }
 
-/** Align `cards.updated_at` with the newest log row each card carries. */
-async function syncCardUpdatedAt(): Promise<void> {
+/** Align `holders.updated_at` with the newest log row each holder carries. */
+async function syncHolderUpdatedAt(): Promise<void> {
   await db.execute(sql`
-    UPDATE cards c
+    UPDATE holders c
     SET updated_at = latest.at
     FROM (
-      SELECT card_id, max(executed_at) AS at
+      SELECT card_id AS holder_id, max(executed_at) AS at
       FROM action_logs
       WHERE tenant_id = ${TENANT_ID}::uuid
       GROUP BY card_id
     ) AS latest
-    WHERE c.id = latest.card_id
+    WHERE c.id = latest.holder_id
       AND c.tenant_id = ${TENANT_ID}::uuid
   `);
 }
 
 async function loadActionDefinitionId(
-  cardTypeId: string,
+  holderTypeId: string,
   actionType: "toggle" | "decrement",
 ): Promise<string> {
   const [row] = await db
@@ -949,7 +949,7 @@ async function loadActionDefinitionId(
     .from(schema.actionDefinitions)
     .where(
       and(
-        eq(schema.actionDefinitions.cardTypeId, cardTypeId),
+        eq(schema.actionDefinitions.holderTypeId, holderTypeId),
         eq(schema.actionDefinitions.actionType, actionType),
         eq(schema.actionDefinitions.isActive, true),
       ),
@@ -957,14 +957,14 @@ async function loadActionDefinitionId(
     .limit(1);
 
   if (!row) {
-    throw new Error(`No hay acción "${actionType}" activa en el tipo ${cardTypeId}.`);
+    throw new Error(`No hay acción "${actionType}" activa en el tipo ${holderTypeId}.`);
   }
   return row.id;
 }
 
 /** A few administrative corrections, so `/history` is not only scans. */
 function buildEditEvents(
-  ct: CardTypeContext,
+  ct: HolderTypeContext,
   plans: PersonalPlan[],
   operatorId: string,
   rng: Rng,
@@ -978,8 +978,8 @@ function buildEditEvents(
   return chosen.map((plan, i) => {
     const at = daysAgo(intBetween(rng, 1, HISTORY_DAYS - 5));
     if (i % 3 === 0) {
-      return cardEditEvent({
-        card: plan.card,
+      return holderEditEvent({
+        holder: plan.holder,
         at,
         field: fDateEnd,
         value: isoDate(randomDateBetween(rng, daysAgo(-900), daysAgo(-600))),
@@ -987,16 +987,16 @@ function buildEditEvents(
       });
     }
     if (i % 3 === 1) {
-      return cardEditEvent({
-        card: plan.card,
+      return holderEditEvent({
+        holder: plan.holder,
         at,
         field: fSpecial,
         value: true,
         operatorId,
       });
     }
-    return cardEditEvent({
-      card: plan.card,
+    return holderEditEvent({
+      holder: plan.holder,
       at,
       field: fLetter,
       value: pick(rng, ["A", "B", "C", "D"]),
@@ -1008,14 +1008,14 @@ function buildEditEvents(
 /** Final counts, so a run can be checked at a glance. */
 async function report(target: Target): Promise<void> {
   const rows = await db.execute<{ label: string; total: number }>(sql`
-    SELECT 'carnets' AS label, count(*)::int AS total FROM cards WHERE tenant_id = ${TENANT_ID}::uuid
+    SELECT 'titulares' AS label, count(*)::int AS total FROM holders WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'valores', count(*)::int FROM field_values fv
-      JOIN cards c ON c.id = fv.card_id WHERE c.tenant_id = ${TENANT_ID}::uuid
-    UNION ALL SELECT 'instantáneas', count(*)::int FROM card_snapshots WHERE tenant_id = ${TENANT_ID}::uuid
+      JOIN holders c ON c.id = fv.card_id WHERE c.tenant_id = ${TENANT_ID}::uuid
+    UNION ALL SELECT 'instantáneas', count(*)::int FROM holder_snapshots WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'registros', count(*)::int FROM action_logs WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'dentro ahora', count(*)::int FROM field_values fv
-      JOIN cards c ON c.id = fv.card_id
-      JOIN card_types ct ON ct.id = c.card_type_id
+      JOIN holders c ON c.id = fv.card_id
+      JOIN holder_types ct ON ct.id = c.holder_type_id
       WHERE c.tenant_id = ${TENANT_ID}::uuid
         AND fv.field_definition_id = ct.presence_field_definition_id
         AND fv.value_boolean IS TRUE

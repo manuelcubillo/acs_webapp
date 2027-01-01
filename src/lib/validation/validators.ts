@@ -329,7 +329,7 @@ export const validateOptions: ValidatorFn = (
  *
  * Accepts a lone string as well as an array: turning `allowMultiple` on for a
  * field that already holds single values must not invalidate every existing
- * card. The empty case never reaches here — the engine skips all rules for an
+ * holder. The empty case never reaches here — the engine skips all rules for an
  * empty value, and `[]` counts as empty.
  *
  * @param ruleValue - true to enforce multi-select, false to skip.

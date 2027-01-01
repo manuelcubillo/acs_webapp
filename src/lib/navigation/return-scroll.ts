@@ -13,7 +13,7 @@
  * longer there.
  *
  * Each surface takes its own memory (its own storage key) from the factory, so
- * a `/cards` offset can never be restored into `/history`.
+ * a `/holders` offset can never be restored into `/history`.
  */
 
 /**

@@ -96,13 +96,13 @@ echo "Reading both sides..."
 
 LOCAL_SUMMARY="$(psql_local -tAc "
   SELECT (SELECT count(*) FROM tenants) || ' tenants, ' ||
-         (SELECT count(*) FROM cards) || ' cards, ' ||
+         (SELECT count(*) FROM holders) || ' holders, ' ||
          (SELECT count(*) FROM \"user\") || ' users, ' ||
          (SELECT count(*) FROM action_logs) || ' action logs'")"
 
 if ! PROD_SUMMARY="$(psql_prod -tAc "
   SELECT (SELECT count(*) FROM tenants) || ' tenants, ' ||
-         (SELECT count(*) FROM cards) || ' cards, ' ||
+         (SELECT count(*) FROM holders) || ' holders, ' ||
          (SELECT count(*) FROM \"user\") || ' users, ' ||
          (SELECT count(*) FROM action_logs) || ' action logs'" 2>/dev/null)"; then
   PROD_SUMMARY="(could not be read — empty or unreachable)"
@@ -183,11 +183,11 @@ fi
 echo "Verifying..."
 psql_prod -c "
   SELECT (SELECT count(*) FROM tenants) tenants,
-         (SELECT count(*) FROM cards) cards,
+         (SELECT count(*) FROM holders) holders,
          (SELECT count(*) FROM \"user\") users,
          (SELECT count(*) FROM field_values) field_values,
          (SELECT count(*) FROM action_logs) action_logs,
-         (SELECT count(*) FROM card_snapshots) snapshots,
+         (SELECT count(*) FROM holder_snapshots) snapshots,
          (SELECT count(*) FROM drizzle.__drizzle_migrations) migrations;"
 
 cat <<DONE

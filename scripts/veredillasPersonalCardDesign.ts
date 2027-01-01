@@ -23,7 +23,7 @@
  * importer created — see scripts/legacyDBMigration/import.ts.)
  *
  * Re-running is safe: the design is looked up by name and its layout is
- * rewritten in place, the card-type link is created only if missing, and the
+ * rewritten in place, the holder-type link is created only if missing, and the
  * logo is re-uploaded only when the current layout has no image key.
  *
  * Run against the Dockerized local Postgres:
@@ -45,7 +45,7 @@ import { getPhotoStorage } from "../src/lib/storage";
 import { buildObjectKey } from "../src/lib/storage/keys";
 import {
   createCardDesign,
-  linkDesignToCardType,
+  linkDesignToHolderType,
   listCardDesigns,
   updateCardDesign,
 } from "../src/lib/dal/card-designs";
@@ -58,7 +58,7 @@ import type {
 // ─── Config ──────────────────────────────────────────────────────────────────
 
 const TENANT_NAME = "Veredillas II";
-const CARD_TYPE_NAME = "Carnet Personal";
+const HOLDER_TYPE_NAME = "Carnet Personal";
 const DESIGN_NAME = "Carnet Personal Veredillas II";
 const DESIGN_DESCRIPTION =
   "Reproducción del carnet personal impreso del sistema anterior: cabecera con logo, foto enmarcada, datos de vivienda y código de barras.";
@@ -395,32 +395,32 @@ async function resolveTenantId(): Promise<string> {
   return tenant.id;
 }
 
-async function resolveCardTypeId(tenantId: string): Promise<string> {
-  const [cardType] = await db
+async function resolveHolderTypeId(tenantId: string): Promise<string> {
+  const [holderType] = await db
     .select()
-    .from(schema.cardTypes)
+    .from(schema.holderTypes)
     .where(
       and(
-        eq(schema.cardTypes.tenantId, tenantId),
-        eq(schema.cardTypes.name, CARD_TYPE_NAME),
+        eq(schema.holderTypes.tenantId, tenantId),
+        eq(schema.holderTypes.name, HOLDER_TYPE_NAME),
       ),
     )
     .limit(1);
-  if (!cardType) {
+  if (!holderType) {
     throw new Error(
-      `Tipo de tarjeta "${CARD_TYPE_NAME}" no encontrado en ${TENANT_NAME}.`,
+      `Tipo de tarjeta "${HOLDER_TYPE_NAME}" no encontrado en ${TENANT_NAME}.`,
     );
   }
-  return cardType.id;
+  return holderType.id;
 }
 
-async function resolveFieldIds(cardTypeId: string): Promise<FieldIds> {
+async function resolveFieldIds(holderTypeId: string): Promise<FieldIds> {
   const rows = await db
     .select()
     .from(schema.fieldDefinitions)
     .where(
       and(
-        eq(schema.fieldDefinitions.cardTypeId, cardTypeId),
+        eq(schema.fieldDefinitions.holderTypeId, holderTypeId),
         eq(schema.fieldDefinitions.isActive, true),
       ),
     );
@@ -429,7 +429,7 @@ async function resolveFieldIds(cardTypeId: string): Promise<FieldIds> {
   const missing = FIELD_NAMES.filter((n) => !byName.has(n));
   if (missing.length > 0) {
     throw new Error(
-      `Faltan campos en "${CARD_TYPE_NAME}": ${missing.join(", ")}.`,
+      `Faltan campos en "${HOLDER_TYPE_NAME}": ${missing.join(", ")}.`,
     );
   }
 
@@ -479,9 +479,9 @@ async function uploadLogo(tenantId: string, designId: string): Promise<string> {
 
 async function main() {
   const tenantId = await resolveTenantId();
-  const cardTypeId = await resolveCardTypeId(tenantId);
-  const fields = await resolveFieldIds(cardTypeId);
-  console.log(`Tenant ${TENANT_NAME} · tipo ${CARD_TYPE_NAME} · campos OK`);
+  const holderTypeId = await resolveHolderTypeId(tenantId);
+  const fields = await resolveFieldIds(holderTypeId);
+  console.log(`Tenant ${TENANT_NAME} · tipo ${HOLDER_TYPE_NAME} · campos OK`);
 
   const existing = (await listCardDesigns(tenantId, { kind: "card" })).find(
     (d) => d.name === DESIGN_NAME,
@@ -514,24 +514,24 @@ async function main() {
 
   const [link] = await db
     .select()
-    .from(schema.cardTypeDesigns)
+    .from(schema.holderTypeDesigns)
     .where(
       and(
-        eq(schema.cardTypeDesigns.cardTypeId, cardTypeId),
-        eq(schema.cardTypeDesigns.kind, "card"),
+        eq(schema.holderTypeDesigns.holderTypeId, holderTypeId),
+        eq(schema.holderTypeDesigns.kind, "card"),
       ),
     )
     .limit(1);
 
   if (!link) {
-    await linkDesignToCardType(tenantId, design.id, cardTypeId);
-    console.log(`Vinculado a "${CARD_TYPE_NAME}".`);
+    await linkDesignToHolderType(tenantId, design.id, holderTypeId);
+    console.log(`Vinculado a "${HOLDER_TYPE_NAME}".`);
   } else if (link.cardDesignId !== design.id) {
     console.warn(
-      `⚠️  "${CARD_TYPE_NAME}" ya tiene otro diseño de tipo card vinculado (${link.cardDesignId}). Desvincúlalo para usar este.`,
+      `⚠️  "${HOLDER_TYPE_NAME}" ya tiene otro diseño de tipo card vinculado (${link.cardDesignId}). Desvincúlalo para usar este.`,
     );
   } else {
-    console.log(`Ya estaba vinculado a "${CARD_TYPE_NAME}".`);
+    console.log(`Ya estaba vinculado a "${HOLDER_TYPE_NAME}".`);
   }
 
   console.log(`\nListo → /card-designs/${design.id}/edit`);

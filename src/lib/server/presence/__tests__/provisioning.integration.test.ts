@@ -6,9 +6,9 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { eq, and, like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cardTypes, fieldDefinitions, actionDefinitions, cards, fieldValues } from "@/lib/db/schema";
+import { tenants, holderTypes, fieldDefinitions, actionDefinitions, holders, fieldValues } from "@/lib/db/schema";
 import { createTenant, deleteTenant } from "@/lib/dal/tenants";
-import { createCardType } from "@/lib/dal/card-types";
+import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
 import { enablePresenceControl, disablePresenceControl } from "@/lib/server/presence/provisioning";
 import { PRESENCE_FIELD_NAME } from "@/lib/server/presence/constants";
@@ -23,7 +23,7 @@ let ctId = "";
 beforeAll(async () => {
   const t = await createTenant({ name: `${PREFIX}T` });
   tenantId = t.id;
-  const ct = await createCardType(tenantId, { name: `${PREFIX}CT` });
+  const ct = await createHolderType(tenantId, { name: `${PREFIX}CT` });
   ctId = ct.id;
   // A pre-existing user field, so `position = last` is actually exercised.
   await addFieldDefinition(ctId, { name: "nombre", label: "Nombre", fieldType: "text", isRequired: false });
@@ -37,10 +37,10 @@ afterAll(async () => {
 
 async function systemRows() {
   const fds = await db.select().from(fieldDefinitions)
-    .where(and(eq(fieldDefinitions.cardTypeId, ctId), eq(fieldDefinitions.isSystem, true)));
+    .where(and(eq(fieldDefinitions.holderTypeId, ctId), eq(fieldDefinitions.isSystem, true)));
   const ads = await db.select().from(actionDefinitions)
-    .where(and(eq(actionDefinitions.cardTypeId, ctId), eq(actionDefinitions.isSystem, true)));
-  const [ct] = await db.select().from(cardTypes).where(eq(cardTypes.id, ctId));
+    .where(and(eq(actionDefinitions.holderTypeId, ctId), eq(actionDefinitions.isSystem, true)));
+  const [ct] = await db.select().from(holderTypes).where(eq(holderTypes.id, ctId));
   return { fds, ads, ct };
 }
 
@@ -80,11 +80,11 @@ describe("presence provisioning", () => {
   });
 
   it("disable clears the designation and soft-deletes both rows, keeping field_values", async () => {
-    // Give a card a presence value first, so we can prove it survives.
-    const [card] = await db.insert(cards)
-      .values({ code: `${PREFIX}c1`, cardTypeId: ctId, tenantId }).returning();
+    // Give a holder a presence value first, so we can prove it survives.
+    const [holder] = await db.insert(holders)
+      .values({ code: `${PREFIX}c1`, holderTypeId: ctId, tenantId }).returning();
     await db.insert(fieldValues)
-      .values({ cardId: card.id, fieldDefinitionId: firstFieldId, valueBoolean: true });
+      .values({ holderId: holder.id, fieldDefinitionId: firstFieldId, valueBoolean: true });
 
     const r = await disablePresenceControl(tenantId, ctId);
     expect(r.changed).toBe(true);
@@ -136,7 +136,7 @@ describe("presence provisioning", () => {
     expect(fds[0].isActive).toBe(true);
   });
 
-  it("refuses a card type from another tenant", async () => {
+  it("refuses a holder type from another tenant", async () => {
     const other = await createTenant({ name: `${PREFIX}Other` });
     await expect(enablePresenceControl(other.id, ctId)).rejects.toThrow(/no encontrado|not found/i);
     await expect(disablePresenceControl(other.id, ctId)).rejects.toThrow(/no encontrado|not found/i);

@@ -1,5 +1,5 @@
 /**
- * Card code generation.
+ * Holder code generation.
  *
  * Self-contained and side-effect free: no database access, no session, no
  * environment reads. The caller supplies the insert attempt; this module owns

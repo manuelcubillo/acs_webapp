@@ -1,14 +1,14 @@
 /**
  * Integration tests for the phase-4 trash listings.
  *
- * `listArchivedCards` and `listArchivedCardTypes` are pure SQL (scope + joins +
+ * `listArchivedHolders` and `listArchivedHolderTypes` are pure SQL (scope + joins +
  * a grouped count), so they run against the real Dockerized Postgres, like the
  * other lifecycle tests.
  *
  * Covered:
- *  1. listArchivedCards returns only archived cards of the tenant, newest first,
+ *  1. listArchivedHolders returns only archived holders of the tenant, newest first,
  *     resolving the archiver's name and the archived-via-type flag.
- *  2. listArchivedCardTypes returns only archived types with the cascade card
+ *  2. listArchivedHolderTypes returns only archived types with the cascade holder
  *     count and the archiver's name.
  *  3. Neither leaks live rows nor another tenant's rows.
  *
@@ -19,13 +19,13 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 
 import { eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { tenants, cardTypes, cards, user } from "@/lib/db/schema";
+import { tenants, holderTypes, holders, user } from "@/lib/db/schema";
 import { createTenant } from "@/lib/dal/tenants";
-import { createCardType, listArchivedCardTypes } from "@/lib/dal/card-types";
-import { createCard, listArchivedCards } from "@/lib/dal/cards";
-import { archiveCard, archiveCardType } from "@/lib/server/lifecycle";
+import { createHolderType, listArchivedHolderTypes } from "@/lib/dal/holder-types";
+import { createHolder, listArchivedHolders } from "@/lib/dal/holders";
+import { archiveHolder, archiveHolderType } from "@/lib/server/lifecycle";
 import type { Tenant } from "@/lib/dal/types";
-import type { LifecycleActor } from "@/lib/server/lifecycle/cards";
+import type { LifecycleActor } from "@/lib/server/lifecycle/holders";
 
 const PREFIX = "__test_archlist_";
 const USER_ID = `${PREFIX}user`;
@@ -35,10 +35,10 @@ let tenant: Tenant;
 let actor: LifecycleActor;
 
 async function makeType(name: string) {
-  return createCardType(tenant.id, { name: `${PREFIX}${name}` });
+  return createHolderType(tenant.id, { name: `${PREFIX}${name}` });
 }
-async function makeCard(typeId: string, code: string) {
-  return createCard(typeId, tenant.id, `${PREFIX}${code}`, {});
+async function makeHolder(typeId: string, code: string) {
+  return createHolder(typeId, tenant.id, `${PREFIX}${code}`, {});
 }
 
 beforeAll(async () => {
@@ -59,8 +59,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.delete(cards).where(eq(cards.tenantId, tenant.id));
-  await db.delete(cardTypes).where(eq(cardTypes.tenantId, tenant.id));
+  await db.delete(holders).where(eq(holders.tenantId, tenant.id));
+  await db.delete(holderTypes).where(eq(holderTypes.tenantId, tenant.id));
 });
 
 afterAll(async () => {
@@ -68,30 +68,30 @@ afterAll(async () => {
   await db.delete(user).where(eq(user.id, USER_ID));
 });
 
-// ─── Cards ────────────────────────────────────────────────────────────────────
+// ─── Holders ────────────────────────────────────────────────────────────────────
 
-describe("listArchivedCards", () => {
-  it("returns only archived cards, resolving type name and archiver", async () => {
+describe("listArchivedHolders", () => {
+  it("returns only archived holders, resolving type name and archiver", async () => {
     const type = await makeType("T");
-    const archived = await makeCard(type.id, "A1");
-    await makeCard(type.id, "LIVE"); // active — must not appear
-    await archiveCard(archived.id, actor);
+    const archived = await makeHolder(type.id, "A1");
+    await makeHolder(type.id, "LIVE"); // active — must not appear
+    await archiveHolder(archived.id, actor);
 
-    const rows = await listArchivedCards(tenant.id);
+    const rows = await listArchivedHolders(tenant.id);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].code).toBe(`${PREFIX}A1`);
-    expect(rows[0].cardTypeName).toBe(`${PREFIX}T`);
+    expect(rows[0].holderTypeName).toBe(`${PREFIX}T`);
     expect(rows[0].archivedByName).toBe(USER_NAME);
     expect(rows[0].archivedViaType).toBe(false);
   });
 
-  it("flags cards dragged in by a card type cascade", async () => {
+  it("flags holders dragged in by a holder type cascade", async () => {
     const type = await makeType("Casc");
-    await makeCard(type.id, "CV1");
-    await archiveCardType(type.id, actor); // cascades the card
+    await makeHolder(type.id, "CV1");
+    await archiveHolderType(type.id, actor); // cascades the holder
 
-    const rows = await listArchivedCards(tenant.id);
+    const rows = await listArchivedHolders(tenant.id);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].code).toBe(`${PREFIX}CV1`);
@@ -100,81 +100,81 @@ describe("listArchivedCards", () => {
 
   it("orders by archive time, most recent first", async () => {
     const type = await makeType("Ord");
-    const first = await makeCard(type.id, "OLD");
-    const second = await makeCard(type.id, "NEW");
-    await archiveCard(first.id, actor);
-    await archiveCard(second.id, actor);
+    const first = await makeHolder(type.id, "OLD");
+    const second = await makeHolder(type.id, "NEW");
+    await archiveHolder(first.id, actor);
+    await archiveHolder(second.id, actor);
 
     // Pin distinct archive times so ordering is deterministic.
     await db
-      .update(cards)
+      .update(holders)
       .set({ archivedAt: new Date("2026-01-01T00:00:00Z") })
-      .where(eq(cards.id, first.id));
+      .where(eq(holders.id, first.id));
     await db
-      .update(cards)
+      .update(holders)
       .set({ archivedAt: new Date("2026-02-01T00:00:00Z") })
-      .where(eq(cards.id, second.id));
+      .where(eq(holders.id, second.id));
 
-    const rows = await listArchivedCards(tenant.id);
+    const rows = await listArchivedHolders(tenant.id);
 
     expect(rows.map((r) => r.code)).toEqual([`${PREFIX}NEW`, `${PREFIX}OLD`]);
   });
 
-  it("does not leak another tenant's archived cards", async () => {
+  it("does not leak another tenant's archived holders", async () => {
     const type = await makeType("Mine");
-    const mine = await makeCard(type.id, "M1");
-    await archiveCard(mine.id, actor);
+    const mine = await makeHolder(type.id, "M1");
+    await archiveHolder(mine.id, actor);
 
     const other = await createTenant({ name: `${PREFIX}Other` });
-    const otherType = await createCardType(other.id, { name: `${PREFIX}OtherT` });
-    const otherCard = await createCard(otherType.id, other.id, `${PREFIX}O1`, {});
-    await archiveCard(otherCard.id, { userId: USER_ID, tenantId: other.id });
+    const otherType = await createHolderType(other.id, { name: `${PREFIX}OtherT` });
+    const otherHolder = await createHolder(otherType.id, other.id, `${PREFIX}O1`, {});
+    await archiveHolder(otherHolder.id, { userId: USER_ID, tenantId: other.id });
 
-    const rows = await listArchivedCards(tenant.id);
+    const rows = await listArchivedHolders(tenant.id);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].code).toBe(`${PREFIX}M1`);
   });
 });
 
-// ─── Card types ───────────────────────────────────────────────────────────────
+// ─── Holder types ───────────────────────────────────────────────────────────────
 
-describe("listArchivedCardTypes", () => {
+describe("listArchivedHolderTypes", () => {
   it("returns only archived types with cascade count and archiver", async () => {
     const type = await makeType("Arch");
-    await makeCard(type.id, "AT1");
-    await makeCard(type.id, "AT2");
-    await archiveCardType(type.id, actor);
+    await makeHolder(type.id, "AT1");
+    await makeHolder(type.id, "AT2");
+    await archiveHolderType(type.id, actor);
 
     await makeType("Alive"); // active type — must not appear
 
-    const rows = await listArchivedCardTypes(tenant.id);
+    const rows = await listArchivedHolderTypes(tenant.id);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe(`${PREFIX}Arch`);
-    expect(rows[0].cardCount).toBe(2);
+    expect(rows[0].holderCount).toBe(2);
     expect(rows[0].archivedByName).toBe(USER_NAME);
   });
 
-  it("reports zero cards for an archived type that had none", async () => {
+  it("reports zero holders for an archived type that had none", async () => {
     const type = await makeType("Empty");
-    await archiveCardType(type.id, actor);
+    await archiveHolderType(type.id, actor);
 
-    const rows = await listArchivedCardTypes(tenant.id);
+    const rows = await listArchivedHolderTypes(tenant.id);
 
     expect(rows).toHaveLength(1);
-    expect(rows[0].cardCount).toBe(0);
+    expect(rows[0].holderCount).toBe(0);
   });
 
   it("does not leak another tenant's archived types", async () => {
     const mine = await makeType("MineT");
-    await archiveCardType(mine.id, actor);
+    await archiveHolderType(mine.id, actor);
 
     const other = await createTenant({ name: `${PREFIX}OtherTt` });
-    const otherType = await createCardType(other.id, { name: `${PREFIX}TheirT` });
-    await archiveCardType(otherType.id, { userId: USER_ID, tenantId: other.id });
+    const otherType = await createHolderType(other.id, { name: `${PREFIX}TheirT` });
+    await archiveHolderType(otherType.id, { userId: USER_ID, tenantId: other.id });
 
-    const rows = await listArchivedCardTypes(tenant.id);
+    const rows = await listArchivedHolderTypes(tenant.id);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe(`${PREFIX}MineT`);

@@ -20,7 +20,7 @@ import { db } from "../../src/lib/db";
 import * as schema from "../../src/lib/db/schema";
 import {
   createCardDesign,
-  linkDesignToCardType,
+  linkDesignToHolderType,
   listCardDesigns,
   updateCardDesign,
 } from "../../src/lib/dal/card-designs";
@@ -430,14 +430,14 @@ function layout(nodes: LayoutNode[]): CardDesignLayout {
 
 /**
  * Create (or rewrite) a design by name and make sure it is the card design
- * linked to `cardTypeId`.
+ * linked to `holderTypeId`.
  *
  * Re-runnable: the design is looked up by name, its layout is replaced in
  * place, and the link is only created when the slot is free.
  */
 export async function writeDesign(args: {
   tenantId: string;
-  cardTypeId: string;
+  holderTypeId: string;
   name: string;
   description: string;
   layout: CardDesignLayout;
@@ -471,22 +471,22 @@ export async function writeDesign(args: {
 
   const [link] = await db
     .select()
-    .from(schema.cardTypeDesigns)
+    .from(schema.holderTypeDesigns)
     .where(
       and(
-        eq(schema.cardTypeDesigns.cardTypeId, args.cardTypeId),
-        eq(schema.cardTypeDesigns.kind, "card"),
+        eq(schema.holderTypeDesigns.holderTypeId, args.holderTypeId),
+        eq(schema.holderTypeDesigns.kind, "card"),
       ),
     )
     .limit(1);
 
   if (!link) {
-    await linkDesignToCardType(args.tenantId, design.id, args.cardTypeId);
+    await linkDesignToHolderType(args.tenantId, design.id, args.holderTypeId);
   } else if (link.cardDesignId !== design.id) {
     await db
-      .delete(schema.cardTypeDesigns)
-      .where(eq(schema.cardTypeDesigns.id, link.id));
-    await linkDesignToCardType(args.tenantId, design.id, args.cardTypeId);
+      .delete(schema.holderTypeDesigns)
+      .where(eq(schema.holderTypeDesigns.id, link.id));
+    await linkDesignToHolderType(args.tenantId, design.id, args.holderTypeId);
   }
 
   return design.id;

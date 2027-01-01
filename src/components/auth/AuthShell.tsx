@@ -54,7 +54,7 @@ export function AuthShell({
         />
       </div>
 
-      {/* Card column */}
+      {/* Holder column */}
       <div className={cn("animate-fadein relative z-10 w-full px-4", maxWidthClassName)}>
         <div className="rounded-2xl border border-primary/15 bg-card/85 px-9 pt-10 pb-8 shadow-xl backdrop-blur-xl">
           {children}

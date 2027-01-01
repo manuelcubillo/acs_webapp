@@ -5,7 +5,7 @@
  *
  * Client component for the /settings/retention sub-page. Lets the master set the
  * trash retention window (`tenants.archive_retention_days`, range 1–365): how
- * long an archived card / card type stays recoverable before the daily purge job
+ * long an archived holder / holder type stays recoverable before the daily purge job
  * deletes it permanently.
  *
  * Validation runs on the client (bounds passed as props) for immediate feedback,
@@ -25,9 +25,9 @@ const TEXT = {
   SECTION_TITLE: "Retención de la papelera",
   SECTION_SUB:
     "Controla cuánto tiempo se conservan los elementos archivados antes de borrarse definitivamente.",
-  CARD_TITLE: "Días de retención",
-  CARD_SUB:
-    "Los carnets y tipos de carnet archivados permanecen en la papelera y pueden restaurarse durante este periodo. Al cumplirse, se eliminan de forma permanente y no se pueden recuperar.",
+  HOLDER_TITLE: "Días de retención",
+  HOLDER_SUB:
+    "Los titulares y tipos de titular archivados permanecen en la papelera y pueden restaurarse durante este periodo. Al cumplirse, se eliminan de forma permanente y no se pueden recuperar.",
   FIELD_LABEL: "Días en la papelera",
   UNIT: "días",
   SAVING: "Guardando…",
@@ -99,8 +99,8 @@ export default function RetentionSettings({
   return (
     <SettingsSection title={TEXT.SECTION_TITLE} description={TEXT.SECTION_SUB}>
       <SettingsCard
-        title={TEXT.CARD_TITLE}
-        description={TEXT.CARD_SUB}
+        title={TEXT.HOLDER_TITLE}
+        description={TEXT.HOLDER_SUB}
         footer={
           <>
             <Button onClick={handleSave} disabled={saving || !isValid || !changed}>

@@ -2,11 +2,11 @@
  * Current on/off state of the boolean field a `toggle` action targets.
  *
  * A toggle renders as a switch, so it has to show the value it would flip. The
- * value lives on the card, the target field id lives on the action, and only
+ * value lives on the holder, the target field id lives on the action, and only
  * the parent holds both — hence a pure helper the parents call, rather than a
  * lookup inside the button/switch renderers.
  *
- * Dependency-free so both the dashboard (client) and the card detail (client)
+ * Dependency-free so both the dashboard (client) and the holder detail (client)
  * can use it without pulling in the DAL.
  */
 
@@ -17,7 +17,7 @@ interface ToggleActionLike {
   targetFieldDefinitionId: string;
 }
 
-/** The minimum a card's enriched value must expose. */
+/** The minimum a holder's enriched value must expose. */
 interface FieldValueLike {
   fieldDefinitionId: string;
   value: unknown;
@@ -28,7 +28,7 @@ interface FieldValueLike {
  *
  * Non-toggle actions are omitted — they render as buttons and have no state to
  * show. A missing `field_values` row (or a null value) reads as `false`, which
- * matches `computeNewValue`'s `!(current ?? false)`: a card that has never been
+ * matches `computeNewValue`'s `!(current ?? false)`: a holder that has never been
  * toggled is off, and its first toggle turns it on.
  */
 export function buildToggleStates(

@@ -1,5 +1,5 @@
 /**
- * Unit tests for the ActiveCardZone 3×3 grid geometry.
+ * Unit tests for the ActiveHolderZone 3×3 grid geometry.
  *
  * Pure logic, no database. These rules run in two places — the settings editor
  * and the Server Action — so a regression here silently lets an invalid layout

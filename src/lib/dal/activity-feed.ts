@@ -4,10 +4,10 @@
  * Retrieves the operational dashboard activity feed for a tenant.
  *
  * Each feed entry is a unified view of:
- *   - Scan-only log entries (log_type = "scan") — card was scanned, no field mutation.
+ *   - Scan-only log entries (log_type = "scan") — holder was scanned, no field mutation.
  *   - Action log entries (log_type = "action") — a named action was executed.
  *
- * Field values configured as "summary fields" for the card's type come from the
+ * Field values configured as "summary fields" for the holder's type come from the
  * FROZEN SNAPSHOT each log row points at, so a row keeps reading as it did when
  * it was written. The live `field_values` join remains for rows written before
  * migration 0022, which have no snapshot and are never backfilled.
@@ -18,19 +18,19 @@
  * display value independently one said "Presencia" where the other said
  * "Entrada".
  *
- * The card CODE and card type name stay live here, unlike `/history`. The feed
+ * The holder CODE and holder type name stay live here, unlike `/history`. The feed
  * is a twenty-row operational window answering "what is at the door now", and
- * the code is what the operator reads off the card in their hand.
+ * the code is what the operator reads off the holder in their hand.
  */
 
 import { eq, and, desc, inArray, or, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   actionLogs,
-  cards,
-  cardTypes,
+  holders,
+  holderTypes,
   actionDefinitions,
-  cardTypeSummaryFields,
+  holderTypeSummaryFields,
   fieldValues,
   fieldDefinitions,
 } from "@/lib/db/schema";
@@ -38,7 +38,7 @@ import type { ActivityFeedEntry, ActivityFeedOptions, ActivityFeedSummaryField }
 import { extractValue } from "./field-values";
 import { isPresenceRowSql } from "./presence";
 import { readScanLogId, readBooleanAfterValue } from "./metadata-keys";
-import { cardPhotoRoute } from "@/lib/storage/photo-routes";
+import { holderPhotoRoute } from "@/lib/storage/photo-routes";
 import { loadSnapshotsForLogRows, projectSnapshotFields } from "@/lib/snapshots";
 import type { SummaryFieldConfig } from "@/lib/snapshots";
 import type { FieldType } from "./types";
@@ -47,10 +47,10 @@ import type { FieldType } from "./types";
  * Get the activity feed for a tenant's operational dashboard.
  *
  * Returns unified log entries (scans + actions), newest first, enriched with:
- *   - card code and card type name (for display)
+ *   - holder code and holder type name (for display)
  *   - action name (for action entries)
- *   - summary field values (configured per card type)
- *   - a thumbnail route for cards that have a photo
+ *   - summary field values (configured per holder type)
+ *   - a thumbnail route for holders that have a photo
  *
  * Called on dashboard page load and on manual refresh only — the feed does not
  * poll. See `src/components/dashboard/ActivityFeed.tsx`.
@@ -90,19 +90,19 @@ export async function getActivityFeed(
       ? logTypeConditions[0]
       : or(...logTypeConditions)!;
 
-  // ── Step 1: Fetch log rows joined with card + cardType + actionDefinition ──
+  // ── Step 1: Fetch log rows joined with holder + holderType + actionDefinition ──
 
   const rows = await db
     .select({
       id: actionLogs.id,
       logType: actionLogs.logType,
-      cardId: actionLogs.cardId,
-      cardCode: cards.code,
-      cardTypeId: cards.cardTypeId,
-      cardTypeName: cardTypes.name,
-      // Cache-busting token for the photo route — the card's own timestamp,
+      holderId: actionLogs.holderId,
+      holderCode: holders.code,
+      holderTypeId: holders.holderTypeId,
+      holderTypeName: holderTypes.name,
+      // Cache-busting token for the photo route — the holder's own timestamp,
       // which an action never bumps and an edit always does.
-      cardUpdatedAt: cards.updatedAt,
+      holderUpdatedAt: holders.updatedAt,
       actionDefinitionId: actionLogs.actionDefinitionId,
       actionName: actionDefinitions.name,
       executedAt: actionLogs.executedAt,
@@ -110,12 +110,12 @@ export async function getActivityFeed(
       metadata: actionLogs.metadata,
       // Derived from the join, not stored — see `isPresenceRowSql`.
       isPresence: isPresenceRowSql,
-      // The frozen card state this row observed. Null before migration 0022.
-      cardSnapshotId: actionLogs.cardSnapshotId,
+      // The frozen holder state this row observed. Null before migration 0022.
+      holderSnapshotId: actionLogs.holderSnapshotId,
     })
     .from(actionLogs)
-    .innerJoin(cards, eq(actionLogs.cardId, cards.id))
-    .innerJoin(cardTypes, eq(cards.cardTypeId, cardTypes.id))
+    .innerJoin(holders, eq(actionLogs.holderId, holders.id))
+    .innerJoin(holderTypes, eq(holders.holderTypeId, holderTypes.id))
     .leftJoin(
       actionDefinitions,
       eq(actionLogs.actionDefinitionId, actionDefinitions.id),
@@ -131,18 +131,18 @@ export async function getActivityFeed(
 
   if (rows.length === 0) return [];
 
-  // ── Step 2: Collect unique cardTypeIds and cardIds for enrichment ──────────
+  // ── Step 2: Collect unique holderTypeIds and holderIds for enrichment ──────────
 
-  const cardTypeIds = [...new Set(rows.map((r) => r.cardTypeId))];
-  const cardIds = [...new Set(rows.map((r) => r.cardId))];
+  const holderTypeIds = [...new Set(rows.map((r) => r.holderTypeId))];
+  const holderIds = [...new Set(rows.map((r) => r.holderId))];
 
-  // ── Step 2b: Work out which cards have a primary photo ─────────────────────
-  // The photo identifies the card at a glance in the feed. The primary one is
-  // the lowest-position active photo field of the card's type; photo fields
+  // ── Step 2b: Work out which holders have a primary photo ─────────────────────
+  // The photo identifies the holder at a glance in the feed. The primary one is
+  // the lowest-position active photo field of the holder's type; photo fields
   // need not be configured as summary fields.
   //
   // We only resolve EXISTENCE here, not a URL: the thumbnail is served by the
-  // stable /api/photos/cards/[code] route, which signs per request. Signing
+  // stable /api/photos/holders/[code] route, which signs per request. Signing
   // here instead would hand the client a URL that both expires in 15 minutes
   // and busts its own browser cache on every load.
 
@@ -151,96 +151,96 @@ export async function getActivityFeed(
     .from(fieldDefinitions)
     .where(
       and(
-        inArray(fieldDefinitions.cardTypeId, cardTypeIds),
+        inArray(fieldDefinitions.holderTypeId, holderTypeIds),
         eq(fieldDefinitions.fieldType, "photo"),
         eq(fieldDefinitions.isActive, true),
       ),
     );
 
-  // "Has a photo" means: some active photo field of this card holds a key —
-  // exactly the condition under which /api/photos/cards/[code] finds one to
-  // serve. Do NOT narrow this to the lowest-position photo *definition*: a card
-  // carries no value row for a field left empty, so a card type whose first
+  // "Has a photo" means: some active photo field of this holder holds a key —
+  // exactly the condition under which /api/photos/holders/[code] finds one to
+  // serve. Do NOT narrow this to the lowest-position photo *definition*: a holder
+  // carries no value row for a field left empty, so a holder type whose first
   // photo field is blank and whose second is filled would be marked photo-less
   // here while the route happily served the second one.
-  const cardsWithPhoto = new Set<string>();
+  const holdersWithPhoto = new Set<string>();
   const photoDefIds = photoFieldDefs.map((d) => d.id);
 
-  if (photoDefIds.length > 0 && cardIds.length > 0) {
+  if (photoDefIds.length > 0 && holderIds.length > 0) {
     const photoRows = await db
       .select({
-        cardId: fieldValues.cardId,
+        holderId: fieldValues.holderId,
         valueText: fieldValues.valueText,
       })
       .from(fieldValues)
       .where(
         and(
-          inArray(fieldValues.cardId, cardIds),
+          inArray(fieldValues.holderId, holderIds),
           inArray(fieldValues.fieldDefinitionId, photoDefIds),
         ),
       );
 
     for (const row of photoRows) {
       if (typeof row.valueText === "string" && row.valueText.length > 0) {
-        cardsWithPhoto.add(row.cardId);
+        holdersWithPhoto.add(row.holderId);
       }
     }
   }
 
-  // ── Step 3: Load configured summary field definitions per card type ─────────
+  // ── Step 3: Load configured summary field definitions per holder type ─────────
   // Photo fields are excluded: a photo's value is an object key, which the row
-  // would print as raw text. The card's photo is already shown as a thumbnail.
+  // would print as raw text. The holder's photo is already shown as a thumbnail.
   // `getFeedSummaryFieldConfig` applies the same rule for the client-built
   // rows — the two must agree or a refresh will reshuffle the feed.
 
   const summaryFieldDefs = await db
     .select({
-      cardTypeId: cardTypeSummaryFields.cardTypeId,
-      fieldDefinitionId: cardTypeSummaryFields.fieldDefinitionId,
+      holderTypeId: holderTypeSummaryFields.holderTypeId,
+      fieldDefinitionId: holderTypeSummaryFields.fieldDefinitionId,
       label: fieldDefinitions.label,
       fieldType: fieldDefinitions.fieldType,
-      position: cardTypeSummaryFields.position,
+      position: holderTypeSummaryFields.position,
     })
-    .from(cardTypeSummaryFields)
+    .from(holderTypeSummaryFields)
     .innerJoin(
       fieldDefinitions,
-      eq(cardTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
+      eq(holderTypeSummaryFields.fieldDefinitionId, fieldDefinitions.id),
     )
     .where(
       and(
-        eq(cardTypeSummaryFields.tenantId, tenantId),
-        inArray(cardTypeSummaryFields.cardTypeId, cardTypeIds),
+        eq(holderTypeSummaryFields.tenantId, tenantId),
+        inArray(holderTypeSummaryFields.holderTypeId, holderTypeIds),
         ne(fieldDefinitions.fieldType, "photo"),
       ),
     )
-    .orderBy(cardTypeSummaryFields.position);
+    .orderBy(holderTypeSummaryFields.position);
 
-  // Build map: cardTypeId → ordered summary field config. Same shape the client
+  // Build map: holderTypeId → ordered summary field config. Same shape the client
   // mirror receives from `getFeedSummaryFieldConfig`, so both feed the SAME
   // `projectSnapshotFields`.
-  const summaryDefsByCardType = new Map<string, SummaryFieldConfig[]>();
+  const summaryDefsByHolderType = new Map<string, SummaryFieldConfig[]>();
   for (const def of summaryFieldDefs) {
-    const existing = summaryDefsByCardType.get(def.cardTypeId) ?? [];
+    const existing = summaryDefsByHolderType.get(def.holderTypeId) ?? [];
     existing.push({
       fieldDefinitionId: def.fieldDefinitionId,
       label: def.label,
       fieldType: def.fieldType as FieldType,
     });
-    summaryDefsByCardType.set(def.cardTypeId, existing);
+    summaryDefsByHolderType.set(def.holderTypeId, existing);
   }
 
   // ── Step 3b: Resolve the frozen state of every row, in ONE query ───────────
-  // Distinct snapshots, not one per row: a card scanned twenty times in this
+  // Distinct snapshots, not one per row: a holder scanned twenty times in this
   // window points at one snapshot, which is fetched once.
   const snapshots = await loadSnapshotsForLogRows(tenantId, rows);
 
-  // ── Step 4: Load field values for all cards that have summary fields ────────
+  // ── Step 4: Load field values for all holders that have summary fields ────────
 
-  // Collect all fieldDefinitionIds needed across all card types
+  // Collect all fieldDefinitionIds needed across all holder types
   const allFieldDefIds = [...new Set(summaryFieldDefs.map((d) => d.fieldDefinitionId))];
 
-  let cardFieldValues: {
-    cardId: string;
+  let holderFieldValues: {
+    holderId: string;
     fieldDefinitionId: string;
     valueText: string | null;
     valueNumber: number | null;
@@ -249,20 +249,20 @@ export async function getActivityFeed(
     valueJson: unknown;
   }[] = [];
 
-  // Only the cards whose rows resolved NO snapshot — i.e. rows written before
+  // Only the holders whose rows resolved NO snapshot — i.e. rows written before
   // migration 0022. On a feed built entirely after it, this query never runs.
-  const fallbackCardIds = [
+  const fallbackHolderIds = [
     ...new Set(
       rows
-        .filter((r) => !r.cardSnapshotId || !snapshots.has(r.cardSnapshotId))
-        .map((r) => r.cardId),
+        .filter((r) => !r.holderSnapshotId || !snapshots.has(r.holderSnapshotId))
+        .map((r) => r.holderId),
     ),
   ];
 
-  if (allFieldDefIds.length > 0 && fallbackCardIds.length > 0) {
-    cardFieldValues = await db
+  if (allFieldDefIds.length > 0 && fallbackHolderIds.length > 0) {
+    holderFieldValues = await db
       .select({
-        cardId: fieldValues.cardId,
+        holderId: fieldValues.holderId,
         fieldDefinitionId: fieldValues.fieldDefinitionId,
         valueText: fieldValues.valueText,
         valueNumber: fieldValues.valueNumber,
@@ -273,30 +273,30 @@ export async function getActivityFeed(
       .from(fieldValues)
       .where(
         and(
-          inArray(fieldValues.cardId, fallbackCardIds),
+          inArray(fieldValues.holderId, fallbackHolderIds),
           inArray(fieldValues.fieldDefinitionId, allFieldDefIds),
         ),
       );
   }
 
-  // Build lookup map: "cardId:fieldDefId" → raw value row
-  const fvMap = new Map<string, typeof cardFieldValues[0]>();
-  for (const fv of cardFieldValues) {
-    fvMap.set(`${fv.cardId}:${fv.fieldDefinitionId}`, fv);
+  // Build lookup map: "holderId:fieldDefId" → raw value row
+  const fvMap = new Map<string, typeof holderFieldValues[0]>();
+  for (const fv of holderFieldValues) {
+    fvMap.set(`${fv.holderId}:${fv.fieldDefinitionId}`, fv);
   }
 
   // ── Step 5: Assemble ActivityFeedEntry array ──────────────────────────────
 
   return rows.map((row): ActivityFeedEntry => {
-    const defs = summaryDefsByCardType.get(row.cardTypeId) ?? [];
-    const resolved = row.cardSnapshotId
-      ? (snapshots.get(row.cardSnapshotId) ?? null)
+    const defs = summaryDefsByHolderType.get(row.holderTypeId) ?? [];
+    const resolved = row.holderSnapshotId
+      ? (snapshots.get(row.holderSnapshotId) ?? null)
       : null;
 
     /** The live join, unchanged — the only thing serving pre-0022 rows. */
     const liveSummaryFields = (): ActivityFeedSummaryField[] =>
       defs.map((def) => {
-        const fv = fvMap.get(`${row.cardId}:${def.fieldDefinitionId}`);
+        const fv = fvMap.get(`${row.holderId}:${def.fieldDefinitionId}`);
         const value = fv
           ? extractValue(
               {
@@ -329,14 +329,14 @@ export async function getActivityFeed(
     return {
       id: row.id,
       logType: row.logType,
-      cardId: row.cardId,
-      cardCode: row.cardCode,
-      cardTypeName: row.cardTypeName,
-      cardTypeId: row.cardTypeId,
+      holderId: row.holderId,
+      holderCode: row.holderCode,
+      holderTypeName: row.holderTypeName,
+      holderTypeId: row.holderTypeId,
       actionDefinitionId: row.actionDefinitionId,
       actionName: row.actionName ?? null,
-      cardPhotoUrl: cardsWithPhoto.has(row.cardId)
-        ? cardPhotoRoute(row.cardCode, { updatedAt: row.cardUpdatedAt })
+      holderPhotoUrl: holdersWithPhoto.has(row.holderId)
+        ? holderPhotoRoute(row.holderCode, { updatedAt: row.holderUpdatedAt })
         : null,
       executedAt: row.executedAt,
       executedBy: row.executedBy,

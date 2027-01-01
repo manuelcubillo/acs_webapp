@@ -4,7 +4,7 @@
  * Constructs the `ActionStrategyContext` passed into a strategy's `handleAction`.
  * The read/write helpers are implemented here (plumbing, not tenant behavior) so
  * a strategy can lean on them with full autocomplete and without repeating the
- * card id on every call.
+ * holder id on every call.
  *
  * Imports are from the concrete DAL files (`field-values`, `types`), NOT the
  * `@/lib/dal` barrel, to avoid an import cycle with `dal/actions.ts` (which
@@ -15,11 +15,11 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { actionLogs, fieldDefinitions, fieldValues } from "@/lib/db/schema";
 import { extractValue, mapValueToColumn } from "@/lib/dal/field-values";
-import type { ActionType, Card, FieldType } from "@/lib/dal/types";
+import type { ActionType, Holder, FieldType } from "@/lib/dal/types";
 import type {
   ActionHistoryRecord,
   ActionStrategyContext,
-  GetCardActionHistoryOptions,
+  GetHolderActionHistoryOptions,
   StrategyAction,
 } from "./types";
 
@@ -30,7 +30,7 @@ function decodeLogRow(row: typeof actionLogs.$inferSelect): ActionHistoryRecord 
   const md = (row.metadata ?? null) as Record<string, unknown> | null;
   return {
     id: row.id,
-    // Safe: getCardActionHistory filters to scan|action before decoding.
+    // Safe: getHolderActionHistory filters to scan|action before decoding.
     logType: row.logType as "scan" | "action",
     actionDefinitionId: row.actionDefinitionId,
     actionType: (md?.action_type as ActionType | undefined) ?? null,
@@ -44,16 +44,16 @@ function decodeLogRow(row: typeof actionLogs.$inferSelect): ActionHistoryRecord 
   };
 }
 
-/** Read a card's action log (newest first), optionally filtered. */
-async function getCardActionHistory(
-  cardId: string,
-  options: GetCardActionHistoryOptions = {},
+/** Read a holder's action log (newest first), optionally filtered. */
+async function getHolderActionHistory(
+  holderId: string,
+  options: GetHolderActionHistoryOptions = {},
 ): Promise<ActionHistoryRecord[]> {
   // Strategies reason about scans and action executions only. Lifecycle rows
   // (activate / deactivate / archive / restore) are audit-only and would
   // corrupt answers to questions like "when did the last entry happen?".
   const conditions = [
-    eq(actionLogs.cardId, cardId),
+    eq(actionLogs.holderId, holderId),
     inArray(actionLogs.logType, ["scan", "action"]),
   ];
   if (options.logType) {
@@ -88,9 +88,9 @@ async function getFieldType(
   return fd ? (fd.fieldType as FieldType) : null;
 }
 
-/** Read the current value of a field on a card (null when unset/unknown). */
+/** Read the current value of a field on a holder (null when unset/unknown). */
 async function readField(
-  cardId: string,
+  holderId: string,
   fieldDefinitionId: string,
 ): Promise<unknown> {
   const fieldType = await getFieldType(fieldDefinitionId);
@@ -101,7 +101,7 @@ async function readField(
     .from(fieldValues)
     .where(
       and(
-        eq(fieldValues.cardId, cardId),
+        eq(fieldValues.holderId, holderId),
         eq(fieldValues.fieldDefinitionId, fieldDefinitionId),
       ),
     )
@@ -111,11 +111,11 @@ async function readField(
 }
 
 /**
- * Write a value to a field on a card. Standalone, non-transactional, and NOT
+ * Write a value to a field on a holder. Standalone, non-transactional, and NOT
  * logged — see the caveat on `ActionStrategyHelpers.setFieldValue`.
  */
 async function setFieldValue(
-  cardId: string,
+  holderId: string,
   fieldDefinitionId: string,
   value: unknown,
 ): Promise<void> {
@@ -129,9 +129,9 @@ async function setFieldValue(
   const typedPayload = mapValueToColumn(fieldType, value);
   await db
     .insert(fieldValues)
-    .values({ cardId, fieldDefinitionId, ...typedPayload })
+    .values({ holderId, fieldDefinitionId, ...typedPayload })
     .onConflictDoUpdate({
-      target: [fieldValues.cardId, fieldValues.fieldDefinitionId],
+      target: [fieldValues.holderId, fieldValues.fieldDefinitionId],
       set: { ...typedPayload, updatedAt: new Date() },
     });
 }
@@ -140,32 +140,32 @@ async function setFieldValue(
 
 /**
  * Build the per-dispatch context handed to `TenantActionStrategy.handleAction`.
- * The helpers are pre-bound to this card so the strategy never repeats the id.
+ * The helpers are pre-bound to this holder so the strategy never repeats the id.
  *
  * @param params.tenantId     - Tenant owning this execution (from the session).
- * @param params.card         - The card being acted on (base row).
+ * @param params.holder         - The holder being acted on (base row).
  * @param params.action       - The invoked action definition (the trigger).
  * @param params.currentValue - Current value of the target field.
  * @param params.executedBy   - Auth user id performing the action (optional).
  */
 export function createActionStrategyContext(params: {
   tenantId: string;
-  card: Card;
+  holder: Holder;
   action: StrategyAction;
   currentValue: unknown;
   executedBy?: string;
 }): ActionStrategyContext {
-  const { tenantId, card, action, currentValue, executedBy } = params;
+  const { tenantId, holder, action, currentValue, executedBy } = params;
 
   return {
     tenantId,
-    card,
+    holder,
     action,
     currentValue,
     executedBy,
-    getCardActionHistory: (options) => getCardActionHistory(card.id, options),
-    readField: (fieldDefinitionId) => readField(card.id, fieldDefinitionId),
+    getHolderActionHistory: (options) => getHolderActionHistory(holder.id, options),
+    readField: (fieldDefinitionId) => readField(holder.id, fieldDefinitionId),
     setFieldValue: (fieldDefinitionId, value) =>
-      setFieldValue(card.id, fieldDefinitionId, value),
+      setFieldValue(holder.id, fieldDefinitionId, value),
   };
 }

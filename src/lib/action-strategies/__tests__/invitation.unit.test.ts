@@ -14,11 +14,11 @@
  */
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import type { Card } from "@/lib/dal/types";
+import type { Holder } from "@/lib/dal/types";
 import type {
   ActionHistoryRecord,
   ActionStrategyContext,
-  GetCardActionHistoryOptions,
+  GetHolderActionHistoryOptions,
   StrategyAction,
 } from "../types";
 import { StandardActionStrategy } from "../standard-strategy";
@@ -100,7 +100,7 @@ interface FakeContextOptions {
   halfInvitations?: number | null;
   /**
    * The "compra invitaciones" flag. `null` is the DEFAULT and is not a
-   * placeholder: a card whose boolean field was never set has no `field_values`
+   * placeholder: a holder whose boolean field was never set has no `field_values`
    * row, so `readField` really does yield null there — which is exactly why
    * every pre-R4 test in this file keeps passing untouched.
    */
@@ -112,8 +112,8 @@ interface FakeContextOptions {
 interface FakeContext {
   ctx: ActionStrategyContext;
   writes: Array<{ fieldId: string; value: unknown }>;
-  /** Every `getCardActionHistory` call, so a test can assert none happened. */
-  historyCalls: GetCardActionHistoryOptions[];
+  /** Every `getHolderActionHistory` call, so a test can assert none happened. */
+  historyCalls: GetHolderActionHistoryOptions[];
 }
 
 /**
@@ -133,11 +133,11 @@ function fakeContext(options: FakeContextOptions): FakeContext {
   } = options;
 
   const writes: Array<{ fieldId: string; value: unknown }> = [];
-  const historyCalls: GetCardActionHistoryOptions[] = [];
+  const historyCalls: GetHolderActionHistoryOptions[] = [];
 
   const ctx: ActionStrategyContext = {
     tenantId: "tenant-1",
-    card: { id: "card-1", code: "C-001" } as Card,
+    holder: { id: "holder-1", code: "C-001" } as Holder,
     action: {
       id: actionId,
       actionType,
@@ -152,7 +152,7 @@ function fakeContext(options: FakeContextOptions): FakeContext {
     // executeAction passes the TARGET field's current value.
     currentValue: targetFieldId === INVITATIONS_FIELD ? invitations : 0,
     executedBy: "user-1",
-    getCardActionHistory: async (opts: GetCardActionHistoryOptions = {}) => {
+    getHolderActionHistory: async (opts: GetHolderActionHistoryOptions = {}) => {
       historyCalls.push(opts);
       return history.filter(
         (r) =>
@@ -485,7 +485,7 @@ describe("buildRefundCounters", () => {
     expect(counters).toEqual({ spent: 1, refunded: 0 });
   });
 
-  it("stays order-independent across several guests on one card", () => {
+  it("stays order-independent across several guests on one holder", () => {
     // Two entries inside the window, one refund already granted: exactly one
     // refund is still owed, whatever order the rows arrive in.
     const entries = [logRow(hoursAgo(1), "full_spent"), logRow(hoursAgo(3), "full_spent")];
@@ -701,7 +701,7 @@ describe("handleAction — GUEST_EXIT", () => {
     expect(result.metadata?.invitationSettlement).toBe("none");
   });
 
-  it("serves several guests on one card: one refund per in-window entry", async () => {
+  it("serves several guests on one holder: one refund per in-window entry", async () => {
     // A member walked two guests in, at −6h and −1h, and both are leaving now.
     // The log cannot say which guest is at the gate; the aggregate is what has
     // to be right — exactly one refund, then the cap.
@@ -886,7 +886,7 @@ describe("handleAction — R4 purchase mode", () => {
   });
 
   it("an absent flag behaves exactly as before R4 shipped", async () => {
-    // `purchaseMode` defaults to null — the value a card with no
+    // `purchaseMode` defaults to null — the value a holder with no
     // `field_values` row for the boolean actually reads back.
     vi.setSystemTime(NOW);
     const { ctx: entryCtx } = fakeContext({
@@ -911,7 +911,7 @@ describe("handleAction — R4 purchase mode", () => {
     expect(exitWrites).toEqual([{ fieldId: HALF_FIELD, value: 1 }]);
   });
 
-  it("is off for a card whose flag is explicitly false", async () => {
+  it("is off for a holder whose flag is explicitly false", async () => {
     const { ctx } = fakeContext({
       actionId: ENTRY_ACTION,
       invitations: 5,
@@ -1025,7 +1025,7 @@ describe("blast radius — every other action is untouched", () => {
     const historySpy = vi.fn(async () => []);
     const result = await InvitationActionStrategy.handleAction({
       ...ctx,
-      getCardActionHistory: historySpy,
+      getHolderActionHistory: historySpy,
     });
 
     expect(historySpy).not.toHaveBeenCalled();

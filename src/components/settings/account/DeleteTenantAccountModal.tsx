@@ -24,8 +24,8 @@ const LABELS = {
     `Eres el único master activo de ${tenantName}. Si eliminas tu cuenta, toda la información de la organización será eliminada de forma permanente e irrecuperable.`,
   warningListTitle: "Se eliminará permanentemente:",
   warningItems: [
-    "Todos los tipos de carnet y sus definiciones",
-    "Todos los carnets emitidos y sus datos",
+    "Todos los tipos de titular y sus definiciones",
+    "Todos los titulares y sus datos",
     "El historial completo de acciones",
     "La configuración del panel",
     "Todos los miembros del tenant",

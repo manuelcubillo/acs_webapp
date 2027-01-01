@@ -41,11 +41,11 @@ export class ForbiddenOperationError extends DalError {
   }
 }
 
-/** A card code already exists within the same tenant. */
+/** A holder code already exists within the same tenant. */
 export class DuplicateCodeError extends DalError {
   constructor(code: string, tenantId: string) {
     super(
-      `Card code "${code}" already exists for tenant ${tenantId}`,
+      `Holder code "${code}" already exists for tenant ${tenantId}`,
       "DUPLICATE_CODE",
     );
     this.name = "DuplicateCodeError";

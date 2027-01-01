@@ -6,10 +6,10 @@
  * DB state:
  *
  * 1. Cannot change field_type when field values exist
- * 2. Required fields must have values when creating a card
+ * 2. Required fields must have values when creating a holder
  * 3. Tenant isolation — data from one tenant is invisible to another
- * 4. Duplicate card code within a tenant is rejected
- * 5. Same card code across different tenants is allowed
+ * 4. Duplicate holder code within a tenant is rejected
+ * 5. Same holder code across different tenants is allowed
  *
  * WARNING: These tests create and delete real data. They use unique names
  * prefixed with "__test_" so they can be cleaned up safely.
@@ -23,29 +23,29 @@ import { tenants } from "@/lib/db/schema";
 
 import { createTenant } from "../tenants";
 import {
-  createCardType,
-  getCardTypeById,
-} from "../card-types";
+  createHolderType,
+  getHolderTypeById,
+} from "../holder-types";
 import {
   addFieldDefinition,
   updateFieldDefinition,
 } from "../field-definitions";
-import { createCard, getCardByCode, getCardById } from "../cards";
+import { createHolder, getHolderByCode, getHolderById } from "../holders";
 import {
   ForbiddenOperationError,
   ValidationError,
   DuplicateCodeError,
   NotFoundError,
 } from "../errors";
-import type { Tenant, CardType, FieldDefinition } from "../types";
+import type { Tenant, HolderType, FieldDefinition } from "../types";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
 const TEST_PREFIX = "__test_integration_";
 let tenantA: Tenant;
 let tenantB: Tenant;
-let cardTypeA: CardType;
-let cardTypeB: CardType;
+let holderTypeA: HolderType;
+let holderTypeB: HolderType;
 let fdText: FieldDefinition;
 let fdRequired: FieldDefinition;
 let fdNumber: FieldDefinition;
@@ -55,10 +55,10 @@ beforeAll(async () => {
   tenantA = await createTenant({ name: `${TEST_PREFIX}Tenant_A` });
   tenantB = await createTenant({ name: `${TEST_PREFIX}Tenant_B` });
 
-  // Card type in tenant A with field definitions.
-  const ctA = await createCardType(tenantA.id, {
-    name: `${TEST_PREFIX}CardType_A`,
-    description: "Test card type for tenant A",
+  // Holder type in tenant A with field definitions.
+  const ctA = await createHolderType(tenantA.id, {
+    name: `${TEST_PREFIX}HolderType_A`,
+    description: "Test holder type for tenant A",
     fieldDefinitions: [
       {
         name: "nombre",
@@ -76,13 +76,13 @@ beforeAll(async () => {
       },
     ],
   });
-  cardTypeA = ctA;
+  holderTypeA = ctA;
   fdRequired = ctA.fieldDefinitions[0]; // nombre — required
   fdNumber = ctA.fieldDefinitions[1]; // edad — optional
 
-  // Card type in tenant B with one text field.
-  const ctB = await createCardType(tenantB.id, {
-    name: `${TEST_PREFIX}CardType_B`,
+  // Holder type in tenant B with one text field.
+  const ctB = await createHolderType(tenantB.id, {
+    name: `${TEST_PREFIX}HolderType_B`,
     fieldDefinitions: [
       {
         name: "note",
@@ -93,7 +93,7 @@ beforeAll(async () => {
       },
     ],
   });
-  cardTypeB = ctB;
+  holderTypeB = ctB;
   fdText = ctB.fieldDefinitions[0];
 });
 
@@ -109,7 +109,7 @@ afterAll(async () => {
 describe("Rule: field_type immutability with existing values", () => {
   it("allows changing field_type when no values exist", async () => {
     // Create a fresh field definition with no values.
-    const fd = await addFieldDefinition(cardTypeA.id, {
+    const fd = await addFieldDefinition(holderTypeA.id, {
       name: `${TEST_PREFIX}empty_field`,
       label: "Empty field",
       fieldType: "text",
@@ -123,8 +123,8 @@ describe("Rule: field_type immutability with existing values", () => {
   });
 
   it("rejects changing field_type when values exist", async () => {
-    // Create a card with a value for fdRequired (text field).
-    await createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}IMMUT-001`, {
+    // Create a holder with a value for fdRequired (text field).
+    await createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}IMMUT-001`, {
       [fdRequired.id]: "María García",
     });
 
@@ -150,64 +150,64 @@ describe("Rule: field_type immutability with existing values", () => {
 // ─── 2. Required fields validation ──────────────────────────────────────────
 
 describe("Rule: required fields must have values", () => {
-  it("rejects card creation when a required field is missing", async () => {
+  it("rejects holder creation when a required field is missing", async () => {
     // fdRequired (nombre) is required — omit it entirely.
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-MISSING`, {}),
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-MISSING`, {}),
     ).rejects.toThrow(ValidationError);
 
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-MISSING`, {}),
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-MISSING`, {}),
     ).rejects.toThrow(/es obligatorio/);
   });
 
-  it("rejects card creation when required field is null", async () => {
+  it("rejects holder creation when required field is null", async () => {
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-NULL`, {
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-NULL`, {
         [fdRequired.id]: null,
       }),
     ).rejects.toThrow(ValidationError);
   });
 
-  it("rejects card creation when required field is empty string", async () => {
+  it("rejects holder creation when required field is empty string", async () => {
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-EMPTY`, {
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}REQ-EMPTY`, {
         [fdRequired.id]: "",
       }),
     ).rejects.toThrow(ValidationError);
   });
 
-  it("accepts card creation when required field has a value", async () => {
-    const card = await createCard(
-      cardTypeA.id,
+  it("accepts holder creation when required field has a value", async () => {
+    const holder = await createHolder(
+      holderTypeA.id,
       tenantA.id,
       `${TEST_PREFIX}REQ-OK`,
       { [fdRequired.id]: "Juan Pérez" },
     );
-    expect(card.code).toBe(`${TEST_PREFIX}REQ-OK`);
-    expect(card.fields.length).toBeGreaterThanOrEqual(1);
+    expect(holder.code).toBe(`${TEST_PREFIX}REQ-OK`);
+    expect(holder.fields.length).toBeGreaterThanOrEqual(1);
   });
 
   it("accepts optional fields being omitted", async () => {
-    // fdNumber (edad) is optional — card should be created with only the
+    // fdNumber (edad) is optional — holder should be created with only the
     // required field.
-    const card = await createCard(
-      cardTypeA.id,
+    const holder = await createHolder(
+      holderTypeA.id,
       tenantA.id,
       `${TEST_PREFIX}OPT-SKIP`,
       { [fdRequired.id]: "Ana López" },
     );
-    expect(card.code).toBe(`${TEST_PREFIX}OPT-SKIP`);
+    expect(holder.code).toBe(`${TEST_PREFIX}OPT-SKIP`);
   });
 });
 
 // ─── 3. Tenant isolation ────────────────────────────────────────────────────
 
 describe("Rule: tenant isolation", () => {
-  it("cannot find tenant A's card using tenant B's ID", async () => {
-    // Create card in tenant A.
-    const card = await createCard(
-      cardTypeA.id,
+  it("cannot find tenant A's holder using tenant B's ID", async () => {
+    // Create holder in tenant A.
+    const holder = await createHolder(
+      holderTypeA.id,
       tenantA.id,
       `${TEST_PREFIX}ISO-A`,
       { [fdRequired.id]: "Aislado" },
@@ -215,38 +215,38 @@ describe("Rule: tenant isolation", () => {
 
     // Lookup from tenant B should fail.
     await expect(
-      getCardByCode(`${TEST_PREFIX}ISO-A`, tenantB.id),
+      getHolderByCode(`${TEST_PREFIX}ISO-A`, tenantB.id),
     ).rejects.toThrow(NotFoundError);
 
     // Lookup by UUID from tenant B should also fail.
-    await expect(getCardById(card.id, tenantB.id)).rejects.toThrow(
+    await expect(getHolderById(holder.id, tenantB.id)).rejects.toThrow(
       NotFoundError,
     );
   });
 
-  it("card type from tenant A is invisible to tenant B", async () => {
+  it("holder type from tenant A is invisible to tenant B", async () => {
     await expect(
-      getCardTypeById(cardTypeA.id, tenantB.id),
+      getHolderTypeById(holderTypeA.id, tenantB.id),
     ).rejects.toThrow(NotFoundError);
   });
 
-  it("returns card when correct tenant is used", async () => {
-    const card = await getCardByCode(`${TEST_PREFIX}ISO-A`, tenantA.id);
-    expect(card.code).toBe(`${TEST_PREFIX}ISO-A`);
-    expect(card.tenantId).toBe(tenantA.id);
+  it("returns holder when correct tenant is used", async () => {
+    const holder = await getHolderByCode(`${TEST_PREFIX}ISO-A`, tenantA.id);
+    expect(holder.code).toBe(`${TEST_PREFIX}ISO-A`);
+    expect(holder.tenantId).toBe(tenantA.id);
   });
 });
 
 // ─── 4. Duplicate code within tenant ────────────────────────────────────────
 
-describe("Rule: unique card code per tenant", () => {
+describe("Rule: unique holder code per tenant", () => {
   it("rejects duplicate code within the same tenant", async () => {
-    await createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}DUP-001`, {
+    await createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}DUP-001`, {
       [fdRequired.id]: "Primero",
     });
 
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}DUP-001`, {
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}DUP-001`, {
         [fdRequired.id]: "Duplicado",
       }),
     ).rejects.toThrow(DuplicateCodeError);
@@ -255,21 +255,21 @@ describe("Rule: unique card code per tenant", () => {
   it("allows same code in different tenants", async () => {
     const code = `${TEST_PREFIX}CROSS-001`;
 
-    await createCard(cardTypeA.id, tenantA.id, code, {
+    await createHolder(holderTypeA.id, tenantA.id, code, {
       [fdRequired.id]: "Tenant A",
     });
 
     // Same code in tenant B — should succeed.
-    const cardB = await createCard(cardTypeB.id, tenantB.id, code, {
+    const holderB = await createHolder(holderTypeB.id, tenantB.id, code, {
       [fdText.id]: "Tenant B",
     });
 
-    expect(cardB.code).toBe(code);
-    expect(cardB.tenantId).toBe(tenantB.id);
+    expect(holderB.code).toBe(code);
+    expect(holderB.tenantId).toBe(tenantB.id);
 
-    // Verify each tenant sees its own card.
-    const fromA = await getCardByCode(code, tenantA.id);
-    const fromB = await getCardByCode(code, tenantB.id);
+    // Verify each tenant sees its own holder.
+    const fromA = await getHolderByCode(code, tenantA.id);
+    const fromB = await getHolderByCode(code, tenantB.id);
     expect(fromA.tenantId).toBe(tenantA.id);
     expect(fromB.tenantId).toBe(tenantB.id);
     expect(fromA.id).not.toBe(fromB.id);
@@ -281,7 +281,7 @@ describe("Rule: unique card code per tenant", () => {
 describe("Rule: field value type must match definition", () => {
   it("rejects a number value for a text field", async () => {
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}TYPE-BAD`, {
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}TYPE-BAD`, {
         [fdRequired.id]: 12345, // fdRequired is type "text"
       }),
     ).rejects.toThrow(ValidationError);
@@ -289,7 +289,7 @@ describe("Rule: field value type must match definition", () => {
 
   it("rejects a string value for a number field", async () => {
     await expect(
-      createCard(cardTypeA.id, tenantA.id, `${TEST_PREFIX}TYPE-BAD2`, {
+      createHolder(holderTypeA.id, tenantA.id, `${TEST_PREFIX}TYPE-BAD2`, {
         [fdRequired.id]: "Valid name",
         [fdNumber.id]: "not a number", // fdNumber is type "number"
       }),
@@ -297,8 +297,8 @@ describe("Rule: field value type must match definition", () => {
   });
 
   it("accepts correct types", async () => {
-    const card = await createCard(
-      cardTypeA.id,
+    const holder = await createHolder(
+      holderTypeA.id,
       tenantA.id,
       `${TEST_PREFIX}TYPE-OK`,
       {
@@ -306,9 +306,9 @@ describe("Rule: field value type must match definition", () => {
         [fdNumber.id]: 30,
       },
     );
-    expect(card.fields).toHaveLength(2);
-    const nombre = card.fields.find((f) => f.name === "nombre");
-    const edad = card.fields.find((f) => f.name === "edad");
+    expect(holder.fields).toHaveLength(2);
+    const nombre = holder.fields.find((f) => f.name === "nombre");
+    const edad = holder.fields.find((f) => f.name === "edad");
     expect(nombre?.value).toBe("Carlos Ruiz");
     expect(edad?.value).toBe(30);
   });

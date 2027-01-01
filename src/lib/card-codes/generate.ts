@@ -1,5 +1,5 @@
 /**
- * Random numeric card code generation.
+ * Random numeric holder code generation.
  *
  * Pure and side-effect free: the randomness source is a parameter, so tests can
  * feed a deterministic byte sequence and assert exact output.
@@ -41,10 +41,10 @@ function cryptoRandomBytes(buffer: Uint8Array): Uint8Array {
 }
 
 /**
- * Generate a card code of exactly `length` decimal digits.
+ * Generate a holder code of exactly `length` decimal digits.
  *
  * The result is a STRING and may start with zeros ("00042" is a perfectly valid
- * 5-digit code) — card codes are never numbers and must never be parsed as one.
+ * 5-digit code) — holder codes are never numbers and must never be parsed as one.
  *
  * @param length      - Number of digits. Must be a positive integer.
  * @param randomBytes - Randomness source. Defaults to `crypto.getRandomValues`.
@@ -59,7 +59,7 @@ export function generateNumericCode(
 ): string {
   if (!Number.isInteger(length) || length < 1) {
     throw new RangeError(
-      `Card code length must be a positive integer, received: ${length}`,
+      `Holder code length must be a positive integer, received: ${length}`,
     );
   }
 
@@ -69,7 +69,7 @@ export function generateNumericCode(
   while (digits.length < length) {
     if (rounds >= MAX_REFILL_ROUNDS) {
       throw new Error(
-        `Card code generation gave up after ${MAX_REFILL_ROUNDS} rounds: ` +
+        `Holder code generation gave up after ${MAX_REFILL_ROUNDS} rounds: ` +
           `the randomness source is not producing usable bytes.`,
       );
     }

@@ -1,7 +1,7 @@
 /**
  * Lifecycle scan gate — pure logic, no I/O.
  *
- * Single source of truth for what a card's lifecycle status means the moment it
+ * Single source of truth for what a holder's lifecycle status means the moment it
  * is scanned or acted upon. Reused by the operational scan pipeline, manual
  * action execution and the external device API so the semantics can never drift
  * between entry points. Testable without a database (status × flag matrix).
@@ -24,7 +24,7 @@ export type LifecycleGateOutcome =
   | "blocked"
   | "denied_archived";
 
-/** Result of evaluating the lifecycle gate for a card. */
+/** Result of evaluating the lifecycle gate for a holder. */
 export interface LifecycleGateResult {
   /** The verdict. */
   outcome: LifecycleGateOutcome;
@@ -43,7 +43,7 @@ export interface LifecycleGateResult {
 }
 
 /**
- * Resolve the lifecycle gate for a card being scanned or acted upon.
+ * Resolve the lifecycle gate for a holder being scanned or acted upon.
  *
  * Semantics:
  *   active            → allowed (normal flow)
@@ -53,7 +53,7 @@ export interface LifecycleGateResult {
  *
  * `expired` is treated exactly like `inactive` (see `OFF_STATUSES`).
  *
- * @param status               - The card's current lifecycle status.
+ * @param status               - The holder's current lifecycle status.
  * @param allowOverrideOnError - The tenant `allow_override_on_error` flag.
  * @returns The gate verdict, the reason, and whether it is overridable.
  */
@@ -82,16 +82,16 @@ export function resolveLifecycleGate(
 }
 
 /**
- * Build a synthetic error-level scan-validation check representing a card's
+ * Build a synthetic error-level scan-validation check representing a holder's
  * lifecycle status. Prepended to the real scan-validation results so the
  * existing override machinery (pause / block / audit) handles a switched-off
- * card without any special-casing in the auto-action loop.
+ * holder without any special-casing in the auto-action loop.
  *
  * Only meaningful for non-active statuses; `active` has no reason to surface.
  * The synthetic check carries no `fieldDefinitionId` (it is not a real field)
  * and a distinctive `rule` / `scanValidationId` so consumers can recognise it.
  *
- * @param status - The card's lifecycle status (inactive | expired | archived).
+ * @param status - The holder's lifecycle status (inactive | expired | archived).
  * @returns A failed, error-severity `ScanValidationCheck`.
  */
 export function buildLifecycleScanCheck(
