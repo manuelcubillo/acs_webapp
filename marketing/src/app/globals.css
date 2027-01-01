@@ -1,0 +1,100 @@
+/* ============================================================================
+ * Design tokens of the commercial site
+ *
+ * Inflatable toys in the sun: every section takes one full colour, with navy
+ * text. Components use these names only, never a literal colour. The 3D figures
+ * repeat these values in src/three/palette.ts: change both.
+ *
+ * Granted and denied are reserved for the outcome of a scan, as in the product.
+ * ========================================================================== */
+
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+
+  /* Text and quiet surfaces */
+  --color-ink: #10124a;
+  --color-ink-soft: #474a7d;
+  --color-tile: #e9edff;
+  --color-tile-line: #cdd4fb;
+  --color-field-line: #7377a8;
+
+  /* Full colours of the sections */
+  --color-aqua: #12c4f2;
+  --color-sun: #ffc400;
+  --color-sun-light: #ffd84d;
+  --color-flamingo: #ff4a8d;
+  --color-cobalt: #2c34f5;
+  --color-cobalt-deep: #1a20b8;
+
+  /* Scan outcomes */
+  --color-granted: #08723b;
+  --color-granted-soft: #d8fbe6;
+  --color-denied: #c00f27;
+  --color-denied-soft: #ffe3e6;
+
+  --font-sans: var(--font-onest), "Segoe UI", sans-serif;
+  --radius-lg: 1rem;
+  --radius-xl: 1.75rem;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    @apply bg-white text-ink antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-gabarito), var(--font-sans);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  /* Two rings, so that one of them shows on any section colour. */
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--color-white);
+  }
+
+  button,
+  summary {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+/* Light net that sunlight draws on the bottom of a pool. */
+@utility water-net {
+  background-image: url("/water.svg");
+  background-size: 420px 420px;
+}

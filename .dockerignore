@@ -28,6 +28,9 @@ yarn-error.log*
 .pnpm-debug.log*
 *.tsbuildinfo
 
+# commercial site: separate application, deployed on its own
+marketing
+
 # docs / non-runtime files not needed in the build context
 README.md
 docs

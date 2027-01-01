@@ -114,12 +114,34 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
+  # The commercial site is a separate application with its own lockfile.
+  marketing:
+    name: Commercial site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: marketing
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - name: Type check
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Unit tests
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
   # The only check `main` requires. `always()` is essential: without it a failed
   # job would leave the gate skipped, and GitHub counts skipped as passing.
   gate:
     name: CI gate
     if: ${{ always() }}
-    needs: [static, unit, integration]
+    needs: [static, unit, integration, marketing]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
