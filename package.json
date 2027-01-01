@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "docs:check": "bash scripts/docs-check.sh",
     "dal:check": "tsx scripts/dal-tenant-check.ts",
     "hooks:install": "git config core.hooksPath .githooks",
