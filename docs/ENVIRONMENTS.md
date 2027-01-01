@@ -15,6 +15,7 @@ llegar a producción por olvido.
 |---|---|---|---|---|---|
 | **Desarrollo** *(por defecto)* | `pnpm dev` | Docker `acs_dev` | MinIO local | consola | `.env` + `.env.development` + `.env.local` |
 | **Tests** | `pnpm test` | Docker `acs_test` ⚠️ borra filas | MinIO local | consola | `.env.test.local` + `.env` |
+| **CI** *(GitHub Actions)* | automático en cada pull request | Postgres 15 desechable | — | consola | ninguno (`TEST_DATABASE_URL` en `ci.yml`) |
 | **Docker** *(ensayo de prod)* | `docker compose --profile all up` | Docker `acs_db` | MinIO contenedor | consola | `.env.docker` |
 | **Rama de Neon** *(staging)* | `pnpm dev:branch` | Neon, rama `test` | según config | consola | `.env.neon-branch` |
 | **Producción** ⚠️ | `pnpm dev:prod` | **Neon producción** | **S3 real** | consola | `.env.prod` |
@@ -98,6 +99,23 @@ local, así que no hay nada más que configurar.
 Los de integración **crean y borran filas reales** en `acs_test`. Se niegan a
 arrancar si `TEST_DATABASE_URL` falta, si apunta a Neon, o si es la misma base
 que `DATABASE_URL` — ver `src/test/setup-integration.ts`.
+
+### Integración continua
+
+`.github/workflows/ci.yml` se ejecuta en cada pull request y en cada push a
+`main`. No usa secretos ni alcanza ninguna base de datos remota. Para reproducir
+un fallo en local:
+
+| Comprobación | Comando |
+|---|---|
+| Tipos | `pnpm typecheck` |
+| Estilo | `pnpm lint` |
+| Aislamiento entre comunidades | `pnpm dal:check --strict` |
+| Documentación de contexto | `pnpm docs:check` |
+| Pruebas unitarias | `pnpm test:unit` |
+| Migraciones e integración | `pnpm db:migrate:test && pnpm test:integration` |
+
+El resultado que cuenta es **CI gate**, que solo pasa si pasan todas.
 
 ### Migraciones
 
