@@ -1,6 +1,6 @@
+import { Swimmer } from "@/components/illustrations/figures";
 import { cn } from "@/lib/cn";
 import styles from "./PoolScene.module.css";
-import { Swimmer } from "./PoolScene";
 
 /** People already in the water, around the headline. Decorative. */
 const BATHERS = [

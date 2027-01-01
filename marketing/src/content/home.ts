@@ -66,11 +66,15 @@ export const POOL = {
   ],
   closing:
     "Y cuando quiera controlar otra zona, como la pista o el gimnasio, el sistema es el mismo.",
-  image: {
-    src: "/shots/presencia.webp",
-    width: 1153,
-    height: 530,
-    alt: "Pantalla con las diez personas que están dentro del recinto y la hora a la que entró cada una.",
+  /** People on the plan, each with the time they came in. */
+  illustration: {
+    description:
+      "Plano de la piscina con las personas que están dentro. Junto a cada una aparecen su nombre y la hora a la que entró.",
+    people: {
+      swimmer: { name: "Lucía Romero", since: "Desde las 11:05" },
+      guest: { name: "Invitado de Tomás", since: "Desde las 11:40" },
+      sunbather: { name: "Nuria Campos", since: "Desde las 10:32" },
+    },
   },
 } as const;
 
@@ -90,18 +94,24 @@ export const STEPS = {
       text: "El sistema valida el pase, aplica sus reglas y deja constancia del acceso.",
     },
   ],
-  passImage: {
-    src: "/shots/carnet.webp",
-    width: 989,
-    height: 621,
-    alt: "Carnet de ejemplo con foto, vivienda, vigencia y código de barras.",
+  passIllustration: {
+    description:
+      "Los datos que elige, como la foto, la vivienda, la vigencia y las invitaciones, ocupan su lugar en el pase.",
+    fields: ["Foto", "Vivienda", "Vigencia", "Invitaciones"],
+    pass: {
+      type: "Residente",
+      home: "Portal 3, 2.º B",
+      validity: "Hasta el 30/09",
+      guests: "10 invitaciones",
+    },
   },
   codes: { barcode: "Código de barras", qr: "QR", nfc: "NFC" },
-  resultImage: {
-    src: "/shots/sin-pases.webp",
-    width: 466,
-    height: 386,
-    alt: "Resultado de un escaneo en rojo: el pase de invitado está bloqueado porque no quedan pases.",
+  decisionIllustration: {
+    description:
+      "El sistema comprueba que el pase está activo, en fechas y con invitaciones disponibles. Si todo es correcto, registra la entrada con su hora.",
+    checks: ["Pase activo", "Dentro de las fechas", "Quedan invitaciones"],
+    result: "Entrada registrada",
+    time: "18:42",
   },
 } as const;
 
@@ -134,11 +144,12 @@ export const FEATURES = {
         text: "Pases temporales, bonos de invitaciones, aforos... el sistema comprueba la validez en cada escaneo.",
       },
     ],
-    image: {
-      src: "/shots/editor.webp",
-      width: 930,
-      height: 638,
-      alt: "Editor de carnets con el logotipo, los colores y los campos que se colocan sobre el diseño.",
+    illustration: {
+      description:
+        "Tres pases con diseños distintos: uno de residente con foto y vivienda, un bono del que quedan siete de diez invitaciones y uno temporal con fechas.",
+      resident: { type: "Residente", name: "Lucía Romero", home: "Portal 3, 2.º B" },
+      guests: { type: "Bono de invitados", total: 10, left: 7, text: "Quedan 7 de 10" },
+      temporary: { type: "Temporal", dates: "Del 1 al 15 de agosto" },
     },
   },
   control: {
@@ -165,11 +176,15 @@ export const FEATURES = {
         text: "Copias de seguridad automáticas de toda la información. Ante cualquier imprevisto, sus datos siguen a salvo.",
       },
     ],
-    image: {
-      src: "/shots/historial.webp",
-      width: 1116,
-      height: 536,
-      alt: "Historial de accesos con fecha, código, tipo de pase, acción, operador y datos de cada persona.",
+    illustration: {
+      description:
+        "Portería, piscina, garaje y pista envían sus accesos a un mismo registro, con la hora, la persona y el resultado. El último es un pase desactivado, del que el sistema avisa.",
+      entries: [
+        { place: "Piscina", time: "18:42", who: "Lucía Romero", outcome: "Entrada", granted: true },
+        { place: "Garaje", time: "18:40", who: "Tomás Gil", outcome: "Salida", granted: true },
+        { place: "Pista", time: "18:37", who: "Nuria Campos", outcome: "Entrada", granted: true },
+        { place: "Portería", time: "18:31", who: "Marcos Vidal", outcome: "Pase desactivado", granted: false },
+      ],
     },
   },
 } as const;

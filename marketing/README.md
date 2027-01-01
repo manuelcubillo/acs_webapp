@@ -23,7 +23,7 @@ Run them inside `marketing/`. They never touch a database.
 | Steps and timing of the animation | `src/components/hero/timeline.ts` |
 | Movement of the animation | `src/components/hero/PoolScene.module.css` |
 | Fields and limits of the forms | `src/lib/leads/schema.ts` |
-| Product screenshots | `public/shots/`, cropped from `demo/multimedia/shots/` |
+| Illustrations | `src/components/illustrations/` (drawn in code; the site uses no screenshots of the product, so it does not age when the product changes) |
 
 `src/app/opengraph-image.png` is a static capture of the cover. Take it again if the headline changes; it does not show the name.
 

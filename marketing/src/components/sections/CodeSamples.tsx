@@ -1,8 +1,6 @@
 import { Nfc } from "lucide-react";
+import { Barcode } from "@/components/illustrations/marks";
 import { STEPS } from "@/content/home";
-
-/** Widths of a decorative barcode: bar, gap, bar, gap... */
-const BARS = [3, 2, 1, 3, 2, 1, 4, 2, 1, 1, 3, 2, 2, 1, 1, 3, 4, 1, 2, 2, 1, 2, 3, 1, 2];
 
 /** Cells of a decorative 9 x 9 code. It is an illustration, not a readable QR. */
 const QR_ROWS = [
@@ -22,7 +20,9 @@ export function CodeSamples() {
   return (
     <ul className="grid h-full grid-cols-3 content-center gap-4 px-6 py-8 text-center text-base font-medium">
       <li>
-        <Barcode />
+        <svg viewBox="0 0 50 40" className="mx-auto h-16" aria-hidden="true">
+          <Barcode />
+        </svg>
         <span className="mt-4 block">{STEPS.codes.barcode}</span>
       </li>
       <li>
@@ -34,17 +34,6 @@ export function CodeSamples() {
         <span className="mt-4 block">{STEPS.codes.nfc}</span>
       </li>
     </ul>
-  );
-}
-
-function Barcode() {
-  const offsets = BARS.map((_, i) => BARS.slice(0, i).reduce((sum, width) => sum + width, 0));
-  return (
-    <svg viewBox="0 0 50 40" className="mx-auto h-16 fill-ink" aria-hidden="true">
-      {BARS.map((width, i) =>
-        i % 2 === 0 ? <rect key={i} x={offsets[i]} width={width} height="40" /> : null,
-      )}
-    </svg>
   );
 }
 

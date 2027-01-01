@@ -8,15 +8,15 @@
 }
 
 /* Steps of a walk, seen from above: shoulders rocking. */
-.shoulders {
+.person [data-part="shoulders"] {
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.scene[data-phase="arrive"] .resident .shoulders,
-.scene[data-phase="enter"] .resident .shoulders,
-.scene[data-phase="guest-arrive"] .guest .shoulders,
-.scene[data-phase="guest-leave"] .guest .shoulders {
+.scene[data-phase="arrive"] .resident [data-part="shoulders"],
+.scene[data-phase="enter"] .resident [data-part="shoulders"],
+.scene[data-phase="guest-arrive"] .guest [data-part="shoulders"],
+.scene[data-phase="guest-leave"] .guest .person [data-part="shoulders"] {
   animation: rock 0.42s ease-in-out infinite alternate;
 }
 

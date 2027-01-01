@@ -1,4 +1,5 @@
-import Image from "next/image";
+import { DecisionIllustration } from "@/components/illustrations/DecisionIllustration";
+import { PassFieldsIllustration } from "@/components/illustrations/PassFieldsIllustration";
 import { Container } from "@/components/ui/Container";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ANCHORS } from "@/config/site";
@@ -15,13 +16,13 @@ export function StepsSection() {
         <SectionTitle>{STEPS.title}</SectionTitle>
         <ol className="mt-12 grid gap-14 lg:grid-cols-3 lg:gap-10">
           <Step number={1} {...create}>
-            <StepImage image={STEPS.passImage} className="object-contain p-5" />
+            <PassFieldsIllustration />
           </Step>
           <Step number={2} {...scan}>
             <CodeSamples />
           </Step>
           <Step number={3} {...decide}>
-            <StepImage image={STEPS.resultImage} className="object-contain p-4" />
+            <DecisionIllustration />
           </Step>
         </ol>
       </Container>
@@ -49,23 +50,5 @@ function Step({ number, title, text, children }: StepProps) {
       </h3>
       <p className="mt-2 max-w-[30rem] text-ink-soft">{text}</p>
     </li>
-  );
-}
-
-function StepImage({
-  image,
-  className,
-}: {
-  image: { src: string; alt: string };
-  className: string;
-}) {
-  return (
-    <Image
-      src={image.src}
-      alt={image.alt}
-      fill
-      sizes="(min-width: 1024px) 400px, 100vw"
-      className={className}
-    />
   );
 }

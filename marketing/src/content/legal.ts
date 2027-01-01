@@ -39,7 +39,7 @@ export const LEGAL_NOTICE: LegalDocument = {
       title: "Uso de la web",
       paragraphs: [
         `Esta web informa sobre ${SITE.name}, un servicio de control de acceso para comunidades de vecinos, y permite solicitar una demostración o ponerse en contacto.`,
-        "Las pantallas y los nombres que aparecen en ella son ejemplos con datos inventados.",
+        "Las ilustraciones son orientativas, y los nombres y datos que aparecen en ellas son inventados.",
       ],
     },
     {

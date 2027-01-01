@@ -1,5 +1,6 @@
+import { PassesIllustration } from "@/components/illustrations/PassesIllustration";
+import { RegisterIllustration } from "@/components/illustrations/RegisterIllustration";
 import { Container } from "@/components/ui/Container";
-import { Screenshot } from "@/components/ui/Screenshot";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ANCHORS } from "@/config/site";
 import { FEATURES } from "@/content/home";
@@ -9,8 +10,8 @@ import { cn } from "@/lib/cn";
 export function FeaturesSection() {
   return (
     <div id={ANCHORS.features}>
-      <FeatureGroup group={FEATURES.daily} tone="light" />
-      <FeatureGroup group={FEATURES.control} tone="dark" />
+      <FeatureGroup group={FEATURES.daily} tone="light" illustration={<PassesIllustration />} />
+      <FeatureGroup group={FEATURES.control} tone="dark" illustration={<RegisterIllustration />} />
     </div>
   );
 }
@@ -18,9 +19,10 @@ export function FeaturesSection() {
 interface FeatureGroupProps {
   group: (typeof FEATURES)[keyof typeof FEATURES];
   tone: "light" | "dark";
+  illustration: React.ReactNode;
 }
 
-function FeatureGroup({ group, tone }: FeatureGroupProps) {
+function FeatureGroup({ group, tone, illustration }: FeatureGroupProps) {
   const isDark = tone === "dark";
 
   return (
@@ -30,11 +32,7 @@ function FeatureGroup({ group, tone }: FeatureGroupProps) {
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,7fr)] lg:gap-16">
         <div>
           <SectionTitle>{group.title}</SectionTitle>
-          <Screenshot
-            image={group.image}
-            sizes="(min-width: 1024px) 560px, 100vw"
-            className={cn("mt-10 lg:sticky lg:top-28", isDark && "ring-ink-soft")}
-          />
+          <div className="mt-10 lg:sticky lg:top-28">{illustration}</div>
         </div>
         <dl className={cn("divide-y", isDark ? "divide-ink-soft" : "divide-tile-line")}>
           {group.items.map(({ title, text }) => (

@@ -1,5 +1,5 @@
+import { PresenceIllustration } from "@/components/illustrations/PresenceIllustration";
 import { Container } from "@/components/ui/Container";
-import { Screenshot } from "@/components/ui/Screenshot";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { ANCHORS } from "@/config/site";
 import { POOL } from "@/content/home";
@@ -21,11 +21,7 @@ export function PoolSection() {
           </dl>
         </div>
         <div>
-          <Screenshot
-            image={POOL.image}
-            sizes="(min-width: 1024px) 640px, 100vw"
-            className="shadow-[0_24px_48px_-24px] shadow-water-deep/40"
-          />
+          <PresenceIllustration />
           <p className="mt-8 max-w-[38rem] text-xl leading-snug font-medium">{POOL.closing}</p>
         </div>
       </Container>
