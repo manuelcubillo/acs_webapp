@@ -26,6 +26,12 @@
  */
 export const SCAN_LOG_ID_METADATA_KEY = "scanLogId";
 
+/**
+ * Set to `true` on a scan row whose credential was blocked at that moment.
+ * Stored because the credential's status can change afterwards.
+ */
+export const CREDENTIAL_BLOCKED_METADATA_KEY = "credentialBlocked";
+
 /** Value the target field settled on. Written by `executeAction` (snake_case). */
 export const AFTER_VALUE_METADATA_KEY = "after_value";
 

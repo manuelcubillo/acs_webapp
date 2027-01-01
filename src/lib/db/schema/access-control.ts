@@ -43,6 +43,7 @@ import {
   smallint,
   index,
   unique,
+  foreignKey,
   check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -167,6 +168,22 @@ export const logTypeEnum = pgEnum("log_type", [
   "action",
   "lifecycle",
   "card_edit",
+]);
+
+/**
+ * What a credential physically is. Only `physical_card` is offered today; the
+ * others are reserved so the door lookup never has to change to support them.
+ */
+export const credentialTypeEnum = pgEnum("credential_type", [
+  "physical_card",
+  "mobile_pass",
+  "nfc",
+]);
+
+/** Whether a credential opens (`active`) or is refused at the door (`blocked`). */
+export const credentialStatusEnum = pgEnum("credential_status", [
+  "active",
+  "blocked",
 ]);
 
 /** Kind of visual design template: badge-sized card or passbook-style pass. */
@@ -418,6 +435,12 @@ export const holders = pgTable(
   (table) => [
     /** Primary lookup path — unique code per tenant */
     unique(HOLDERS_TENANT_CODE_UNIQUE).on(table.tenantId, table.code),
+    /**
+     * Redundant with the primary key on purpose: it is the target of the
+     * composite foreign key in `credentials`, which is what makes a credential
+     * pointing at another tenant's holder impossible to store.
+     */
+    unique("holders_id_tenant_unique").on(table.id, table.tenantId),
     /** Covers most queries: search by tenant + code */
     index("holders_tenant_code_idx").on(table.tenantId, table.code),
     index("holders_tenant_id_idx").on(table.tenantId),
@@ -437,6 +460,73 @@ export const holders = pgTable(
       sql`(${table.status} = 'archived') = (${table.archivedAt} IS NOT NULL)
           AND (${table.status} = 'archived') = (${table.statusBeforeArchive} IS NOT NULL)
           AND (${table.statusBeforeArchive} IS NULL OR ${table.statusBeforeArchive} <> 'archived')`,
+    ),
+  ],
+);
+
+// ─── Credentials ───────────────────────────────────────────────────────────────
+
+/**
+ * Name of the `(tenant_id, identifier)` unique constraint. Exported for the same
+ * reason as `HOLDERS_TENANT_CODE_UNIQUE`: code allocation recognises a taken
+ * code by the constraint it violates.
+ */
+export const CREDENTIALS_TENANT_IDENTIFIER_UNIQUE =
+  "credentials_tenant_identifier_unique";
+
+/**
+ * A credential: what a holder presents at the door.
+ *
+ * A holder has one or more. `identifier` is exactly the text a reader sends, and
+ * it is unique per tenant REGARDLESS of `type`: a USB reader only types text, it
+ * does not say what it read, so two credentials sharing one would be ambiguous.
+ *
+ * `holders.code` is a different thing: the holder's stable public number, used in
+ * URLs and history. An operational scan looks here and never at `holders.code`;
+ * otherwise a lost card would keep opening after being replaced.
+ */
+export const credentials = pgTable(
+  "credentials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    holderId: uuid("holder_id").notNull(),
+    type: credentialTypeEnum("type").notNull().default("physical_card"),
+    /** The exact text the reader sends. Never trimmed or reformatted. */
+    identifier: text("identifier").notNull(),
+    status: credentialStatusEnum("status").notNull().default("active"),
+    /** When it was blocked. Null unless status = 'blocked'. */
+    blockedAt: timestamp("blocked_at"),
+    /** Who blocked it. Null unless blocked, or when that user no longer exists. */
+    blockedBy: text("blocked_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    /** Free-text reason given when blocking (e.g. lost). */
+    blockReason: text("block_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    /** The door lookup path, and the arbiter of duplicate identifiers. */
+    unique(CREDENTIALS_TENANT_IDENTIFIER_UNIQUE).on(
+      table.tenantId,
+      table.identifier,
+    ),
+    index("credentials_holder_id_idx").on(table.holderId),
+    /**
+     * Composite on purpose: the credential's tenant must be its holder's tenant.
+     * Deleting a holder (only the purge does) takes its credentials with it.
+     */
+    foreignKey({
+      name: "credentials_holder_tenant_fk",
+      columns: [table.holderId, table.tenantId],
+      foreignColumns: [holders.id, holders.tenantId],
+    }).onDelete("cascade"),
+    /** Blocking metadata exists only while blocked, and always records when. */
+    check(
+      "credentials_block_metadata_ck",
+      sql`(${table.status} = 'blocked') = (${table.blockedAt} IS NOT NULL)
+          AND (${table.status} = 'blocked' OR (${table.blockedBy} IS NULL AND ${table.blockReason} IS NULL))`,
     ),
   ],
 );
@@ -794,6 +884,16 @@ export const actionLogs = pgTable(
      * written in the same millisecond.
      */
     snapshotCreated: boolean("snapshot_created").notNull().default(false),
+    /**
+     * The credential presented, on `scan` rows only. NULL on every other log
+     * type and on scans older than credentials (there is no backfill). The
+     * actions a scan causes reach it through `metadata.scanLogId`.
+     *
+     * ON DELETE SET NULL: an audit row outlives the credential.
+     */
+    credentialId: uuid("credential_id").references(() => credentials.id, {
+      onDelete: "set null",
+    }),
     executedAt: timestamp("executed_at").notNull().defaultNow(),
     /** User who performed the action (references auth user table) */
     executedBy: text("executed_by").references(() => user.id, {
@@ -807,6 +907,10 @@ export const actionLogs = pgTable(
     index("action_logs_holder_id_idx").on(table.holderId),
     index("action_logs_action_definition_id_idx").on(table.actionDefinitionId),
     index("action_logs_executed_at_idx").on(table.executedAt),
+    /** Supports "scans of this credential" and the FK's ON DELETE SET NULL. */
+    index("action_logs_credential_id_idx")
+      .on(table.credentialId)
+      .where(sql`${table.credentialId} IS NOT NULL`),
     index("action_logs_tenant_log_type_idx").on(table.tenantId, table.logType),
     index("action_logs_tenant_executed_at_idx").on(
       table.tenantId,

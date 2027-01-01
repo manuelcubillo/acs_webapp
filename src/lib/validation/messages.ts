@@ -111,3 +111,11 @@ export const LIFECYCLE_SCAN_MESSAGES = {
   expired: "La vigencia del titular ha caducado",
   archived: "El titular está archivado",
 } as const;
+
+/**
+ * Reason shown when the card itself is refused, whoever its holder is. Shown on
+ * the dashboard and the scan page, and returned by the external API.
+ */
+export const CREDENTIAL_SCAN_MESSAGES = {
+  blocked: "Este carnet está bloqueado",
+} as const;

@@ -24,7 +24,9 @@ import {
   holderTypes,
   fieldValues,
   user,
+  credentials,
   HOLDERS_TENANT_CODE_UNIQUE,
+  CREDENTIALS_TENANT_IDENTIFIER_UNIQUE,
 } from "@/lib/db/schema";
 import { isUniqueViolation } from "@/lib/db/pg-errors";
 import { withGeneratedCode } from "@/lib/card-codes";
@@ -173,15 +175,54 @@ async function insertFieldValues(
   }
 }
 
-/** Insert the holder row itself and return it. */
+/**
+ * Whether a code is taken in a tenant: as some holder's number, or as the
+ * identifier of any credential. Both count, because a holder's number doubles as
+ * the identifier of its first card.
+ */
+async function isCodeTaken(code: string, tenantId: string): Promise<boolean> {
+  const [byHolder, byCredential] = await Promise.all([
+    db
+      .select({ id: holders.id })
+      .from(holders)
+      .where(and(eq(holders.tenantId, tenantId), eq(holders.code, code)))
+      .limit(1),
+    db
+      .select({ id: credentials.id })
+      .from(credentials)
+      .where(
+        and(eq(credentials.tenantId, tenantId), eq(credentials.identifier, code)),
+      )
+      .limit(1),
+  ]);
+  return byHolder.length > 0 || byCredential.length > 0;
+}
+
+/**
+ * Insert the holder row and its first physical credential, and return the holder.
+ *
+ * ⚠️ ONE statement, not two: the Neon HTTP driver has no interactive
+ * transactions, and a holder left without a credential is a person whose card
+ * does not open. The id is generated here so both rows can name it; foreign keys
+ * are checked at the end of the statement, so their order does not matter.
+ */
 async function insertHolderRow(
   holderTypeId: string,
   tenantId: string,
   code: string,
 ): Promise<Holder> {
+  const id = crypto.randomUUID();
+  const firstCredential = db.$with("first_credential").as(
+    db
+      .insert(credentials)
+      .values({ tenantId, holderId: id, type: "physical_card", identifier: code })
+      .returning({ id: credentials.id }),
+  );
+
   const [holder] = await db
+    .with(firstCredential)
     .insert(holders)
-    .values({ holderTypeId, tenantId, code })
+    .values({ id, holderTypeId, tenantId, code })
     .returning();
 
   return holder;
@@ -192,7 +233,8 @@ async function insertHolderRow(
  *
  * Resolves `null` when that exact code is already taken in this tenant, which
  * is the allocation loop's signal to generate another one. The match is
- * narrowed to the `(tenant_id, code)` unique index by name: a violation of any
+ * narrowed by name to the two unique constraints a code can hit, the holder's
+ * `(tenant_id, code)` and the credential's `(tenant_id, identifier)`: a violation of any
  * other constraint — or any other failure whatsoever — propagates untouched,
  * so a real bug can never be retried away as a code collision.
  */
@@ -204,9 +246,29 @@ async function insertHolderRowIfCodeIsFree(
   try {
     return await insertHolderRow(holderTypeId, tenantId, code);
   } catch (error) {
-    if (isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE)) return null;
+    if (
+      isUniqueViolation(error, HOLDERS_TENANT_CODE_UNIQUE) ||
+      isUniqueViolation(error, CREDENTIALS_TENANT_IDENTIFIER_UNIQUE)
+    ) {
+      return null;
+    }
     throw error;
   }
+}
+
+/**
+ * Attach a holder row's enriched field values.
+ *
+ * Exported for the other DAL modules that find a holder by something other than
+ * its own columns (see `credentials.ts`). The row must already be tenant-checked.
+ */
+export async function withFieldValues(
+  holder: Holder,
+  tenantId: string,
+): Promise<HolderWithFields> {
+  const defs = await getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId);
+  const fields = await enrichFieldValues(holder.id, defs);
+  return { ...holder, fields };
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────
@@ -215,7 +277,7 @@ async function insertHolderRowIfCodeIsFree(
  * Create a new holder with its field values.
  *
  * Validates:
- * 1. Code uniqueness within the tenant.
+ * 1. Code uniqueness within the tenant, among holders and credentials.
  * 2. All required fields have values.
  * 3. Value types match their field definitions.
  *
@@ -231,7 +293,10 @@ async function insertHolderRowIfCodeIsFree(
  *   transactions, so a check-then-insert would be racy; the unique index is the
  *   arbiter. See `src/lib/card-codes/` for the adaptive length policy.
  *
- * Only the holder row itself is inside the retry loop. Field values are written
+ * The holder is born with one physical credential carrying that same code — see
+ * `insertHolderRow`.
+ *
+ * Only the holder row and that credential are inside the retry loop. Field values are written
  * afterwards, once a code is secured, so a collision can never leave orphans.
  *
  * @param holderTypeId - Holder type UUID.
@@ -260,16 +325,8 @@ export async function createHolder(
   const manualCode = code != null && code.trim() !== "" ? code : null;
 
   // Check code uniqueness (manual codes only).
-  if (manualCode !== null) {
-    const [existing] = await db
-      .select({ id: holders.id })
-      .from(holders)
-      .where(and(eq(holders.tenantId, tenantId), eq(holders.code, manualCode)))
-      .limit(1);
-
-    if (existing) {
-      throw new DuplicateCodeError(manualCode, tenantId);
-    }
+  if (manualCode !== null && (await isCodeTaken(manualCode, tenantId))) {
+    throw new DuplicateCodeError(manualCode, tenantId);
   }
 
   // Get active field definitions for this holder type.
@@ -303,8 +360,9 @@ export async function createHolder(
 /**
  * Get a holder by its client-facing code within a tenant.
  *
- * This is the **primary lookup method** — uses the composite index
- * `holders_tenant_code_idx` for optimal performance.
+ * Addresses the RECORD: pages, photos, edits. ⚠️ Not for what a reader sends at
+ * the door — that is a credential, see `getHolderByCredential`. Uses the
+ * composite index `holders_tenant_code_idx`.
  *
  * @param code     - Client-facing holder code.
  * @param tenantId - Tenant UUID.
@@ -325,9 +383,7 @@ export async function getHolderByCode(
     throw new NotFoundError("Titular", `código:"${code}"`);
   }
 
-  const defs = await getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId);
-  const fields = await enrichFieldValues(holder.id, defs);
-  return { ...holder, fields };
+  return withFieldValues(holder, tenantId);
 }
 
 /**
@@ -458,9 +514,7 @@ export async function getHolderById(
     throw new NotFoundError("Holder", id);
   }
 
-  const defs = await getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId);
-  const fields = await enrichFieldValues(holder.id, defs);
-  return { ...holder, fields };
+  return withFieldValues(holder, tenantId);
 }
 
 /**
@@ -573,7 +627,9 @@ export async function updateHolder(
 }
 
 /**
- * Change a holder's client-facing code.
+ * Change a holder's client-facing code, and with it the identifier of the
+ * credential that carried the old code, so the door follows the rename. Other
+ * credentials of the holder are left alone.
  *
  * The code is part of the snapshot payload, so a rename versions the holder: it
  * captures a snapshot and logs a `card_edit` row exactly as `updateHolder` does.
@@ -597,18 +653,38 @@ export async function updateHolderCode(
   newCode: string,
   executedBy?: string | null,
 ): Promise<Holder> {
-  // Check new code is available.
-  const [conflict] = await db
-    .select({ id: holders.id })
+  const [current] = await db
+    .select({ code: holders.code })
     .from(holders)
-    .where(and(eq(holders.tenantId, tenantId), eq(holders.code, newCode)))
+    .where(and(eq(holders.id, id), eq(holders.tenantId, tenantId)))
     .limit(1);
 
-  if (conflict && conflict.id !== id) {
+  if (!current) {
+    throw new NotFoundError("Holder", id);
+  }
+
+  // Check new code is available. Saving the code it already has is not a clash.
+  if (current.code !== newCode && (await isCodeTaken(newCode, tenantId))) {
     throw new DuplicateCodeError(newCode, tenantId);
   }
 
+  // One statement, so the number and the card can never disagree half-way.
+  const renamedCredential = db.$with("renamed_credential").as(
+    db
+      .update(credentials)
+      .set({ identifier: newCode, updatedAt: new Date() })
+      .where(
+        and(
+          eq(credentials.holderId, id),
+          eq(credentials.tenantId, tenantId),
+          eq(credentials.identifier, current.code),
+        ),
+      )
+      .returning({ id: credentials.id }),
+  );
+
   const [updated] = await db
+    .with(renamedCredential)
     .update(holders)
     .set({ code: newCode, updatedAt: new Date() })
     .where(and(eq(holders.id, id), eq(holders.tenantId, tenantId)))

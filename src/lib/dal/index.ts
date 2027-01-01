@@ -15,6 +15,7 @@ export * from "./holder-types";
 export * from "./field-definitions";
 export * from "./field-values";
 export * from "./holders";
+export * from "./credentials";
 export * from "./actions";
 export * from "./members";
 export * from "./invitations";

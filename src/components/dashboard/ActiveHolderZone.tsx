@@ -45,6 +45,7 @@ import type {
   HolderWithFields,
 } from "@/lib/dal";
 import type { LifecycleGateResult } from "@/lib/server/lifecycle/scan-gate";
+import type { CredentialGateResult } from "@/lib/server/credentials/credential-gate";
 import type { ScanValidationResult } from "@/lib/validation/scan-validator";
 
 // ─── Text constants ─────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ const TEXT = {
   LC_TITLE_OVERRIDE:  "Requiere override",
   LC_TITLE_BLOCKED:   "Bloqueado",
   LC_TITLE_ARCHIVED:  "Acceso denegado",
+  CREDENTIAL_TITLE_BLOCKED: "Acceso denegado",
   BANNER_BLOCKED:     "Acciones bloqueadas: se detectaron errores de validación.",
   BANNER_OVERRIDE:    "Errores de validación detectados. Las acciones requieren confirmación manual.",
   ACTION_RUNNING:     "Ejecutando…",
@@ -103,6 +105,8 @@ interface ActiveHolderZoneProps {
   finalValidationResult: ScanValidationResult | null;
   /** Lifecycle gate verdict for the scanned holder (phase 2). Null when idle. */
   lifecycleGate: LifecycleGateResult | null;
+  /** Verdict on the credential that was read. Null when idle. */
+  credentialGate: CredentialGateResult | null;
   onManualAction: (actionId: string) => void;
   isExecutingActionId: string | null;
   actionError: string | null;
@@ -123,6 +127,7 @@ export default function ActiveHolderZone({
   allowOverrideOnError,
   finalValidationResult,
   lifecycleGate,
+  credentialGate,
   onManualAction,
   isExecutingActionId,
   actionError,
@@ -161,7 +166,9 @@ export default function ActiveHolderZone({
   }
 
   const lcOutcome = lifecycleGate?.outcome ?? "allowed";
-  const isArchivedDenied = lcOutcome === "denied_archived";
+  const isCredentialDenied = credentialGate?.outcome === "denied_blocked";
+  // Either denial is final: red surface, no actions, no override.
+  const isDenied = isCredentialDenied || lcOutcome === "denied_archived";
   const isLifecycleOff = lcOutcome === "requires_override" || lcOutcome === "blocked";
 
   // The synthetic lifecycle check is surfaced by the lifecycle banner below, so
@@ -175,8 +182,8 @@ export default function ActiveHolderZone({
   const failedChecks = alertResult ? alertResult.results.filter((r) => !r.passed) : [];
   const hasAlerts = failedChecks.length > 0;
 
-  // Lifecycle precedence: archived → red, off → orange, else scan-validation.
-  const state: SurfaceState = isArchivedDenied
+  // Precedence: blocked credential or archived → red, off → orange, else scan-validation.
+  const state: SurfaceState = isDenied
     ? "denied"
     : isLifecycleOff
       ? "override"
@@ -186,7 +193,7 @@ export default function ActiveHolderZone({
           ? "warning"
           : "granted";
 
-  const panelLabel = isArchivedDenied
+  const panelLabel = isDenied
     ? TEXT.STATUS_LABEL_ARCHIVED
     : lcOutcome === "requires_override"
       ? TEXT.STATUS_LABEL_OVERRIDE
@@ -218,9 +225,9 @@ export default function ActiveHolderZone({
         activeHolder={activeHolder}
         summaryLayout={summaryLayout}
         presenceControl={
-          // Never offered for an archived holder — its actions are denied
+          // Never offered on a denial — the actions are refused
           // outright, so a control that cannot fire would be a lie.
-          presenceAction && !isArchivedDenied ? (
+          presenceAction && !isDenied ? (
             <PresenceControl
               isInside={toggleStates[presenceAction.id] ?? false}
               onChange={() => onManualAction(presenceAction.id)}
@@ -232,13 +239,22 @@ export default function ActiveHolderZone({
         }
       />
 
-      {/* Lifecycle banner — the dominant reason when the holder is off/archived */}
-      {(isArchivedDenied || isLifecycleOff) && lifecycleGate && (
-        <LifecycleBanner outcome={lcOutcome} reason={lifecycleGate.reason} />
+      {/* The dominant reason: a refused credential first, then the holder's status */}
+      {isCredentialDenied ? (
+        <AlertBanner
+          tone="denied"
+          title={TEXT.CREDENTIAL_TITLE_BLOCKED}
+          reason={credentialGate.reason}
+        />
+      ) : (
+        lifecycleGate &&
+        lcOutcome !== "allowed" && (
+          <LifecycleBanner outcome={lcOutcome} reason={lifecycleGate.reason} />
+        )
       )}
 
       {/* Live validation alerts (real scan validations only) */}
-      {!isArchivedDenied && alertResult && !alertResult.passed && (
+      {!isDenied && alertResult && !alertResult.passed && (
         <ScanAlerts scanResult={alertResult} />
       )}
 
@@ -252,8 +268,8 @@ export default function ActiveHolderZone({
         />
       )}
 
-      {/* Manual action controls — never shown for an archived (denied) holder */}
-      {!isArchivedDenied && otherManualActions.length > 0 && (
+      {/* Manual action controls — never shown on a denial */}
+      {!isDenied && otherManualActions.length > 0 && (
         <ManualActions
           actions={otherManualActions}
           toggleStates={toggleStates}
@@ -316,14 +332,27 @@ function LifecycleBanner({ outcome, reason }: LifecycleBannerProps) {
     : outcome === "requires_override"
       ? TEXT.LC_TITLE_OVERRIDE
       : TEXT.LC_TITLE_BLOCKED;
-  const Icon = isArchived ? AlertCircle : ShieldAlert;
+
+  return <AlertBanner tone={isArchived ? "denied" : "override"} title={title} reason={reason} />;
+}
+
+interface AlertBannerProps {
+  tone: "denied" | "override";
+  title: string;
+  reason: string | null;
+}
+
+/** Icon + title + reason on a state surface, for lifecycle and credential verdicts. */
+function AlertBanner({ tone, title, reason }: AlertBannerProps) {
+  const isDenied = tone === "denied";
+  const Icon = isDenied ? AlertCircle : ShieldAlert;
 
   return (
     <div
       role="alert"
       className={cn(
         "flex items-start gap-2 rounded-lg border-2 px-4 py-3 text-sm font-semibold",
-        isArchived
+        isDenied
           ? "bg-state-denied border-state-denied-border text-state-denied-foreground"
           : "bg-state-override border-state-override-border text-state-override-foreground",
       )}
@@ -332,7 +361,7 @@ function LifecycleBanner({ outcome, reason }: LifecycleBannerProps) {
         aria-hidden
         className={cn(
           "mt-0.5 size-4 shrink-0",
-          isArchived ? "text-state-denied-icon" : "text-state-override-icon",
+          isDenied ? "text-state-denied-icon" : "text-state-override-icon",
         )}
       />
       <span>

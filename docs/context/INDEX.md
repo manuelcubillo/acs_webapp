@@ -10,7 +10,7 @@ Router for tasks. Read `foundation/` once per session, then only the modules the
 | Action definition, auto-action, execute action | `actions`, `fields`, `holder-types` |
 | Action override flow, `allow_override_on_error` | `actions`, `dashboard` (setting lives in `dashboard_settings`) |
 | Guest-invitation accounting (invitation scan strategy), guest entry/exit, half-invitation refund, 5-hour window, `compra_invitaciones` | `actions` |
-| Scan, scanner, reader, QR, external reader | `scanning`, `actions`, `dashboard` |
+| Scan, scanner, reader, QR, external reader, credential, blocked or lost card | `scanning`, `actions`, `dashboard` |
 | Operational vs informational consultation | `scanning`, `actions`, `holders` |
 | Field type, field definition, renderer, input | `fields`, `validations` |
 | Field validation rule, validation engine | `validations`, `fields` |

@@ -13,6 +13,7 @@ import {
   holderTypes,
   fieldDefinitions,
   holders,
+  credentials,
   holderSnapshots,
   fieldValues,
   actionDefinitions,
@@ -107,6 +108,17 @@ export const holdersRelations = relations(holders, ({ one, many }) => ({
   actionLogs: many(actionLogs),
   /** Every frozen state this holder has ever held, newest last. */
   snapshots: many(holderSnapshots),
+  /** Everything this holder can present at the door. */
+  credentials: many(credentials),
+}));
+
+// ─── Credential Relations ─────────────────────────────────────────────────────
+
+export const credentialsRelations = relations(credentials, ({ one }) => ({
+  holder: one(holders, {
+    fields: [credentials.holderId],
+    references: [holders.id],
+  }),
 }));
 
 // ─── Holder Snapshot Relations ─────────────────────────────────────────────────

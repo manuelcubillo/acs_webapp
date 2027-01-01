@@ -96,7 +96,7 @@ Bindable nodes (text/image/qr/barcode128) have a `content` discriminated union:
 - `{ source: "static", staticObjectKey }` — uploaded image (preferred for `image` nodes)
 - `{ source: "static", staticUrl }` — legacy / external image URL (still accepted by the renderer for back-compat)
 - `{ source: "field", fieldDefinitionId }` — resolved from linked holder types
-- `{ source: "card_code" }` — holder's public code (text/qr/barcode128 only)
+- `{ source: "card_code" }` — printable credential identifier (text/codes)
 
 ## Main flows
 

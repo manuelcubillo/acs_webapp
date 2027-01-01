@@ -60,6 +60,17 @@ export class HolderArchivedError extends AppError {
 }
 
 /**
+ * 403 — the credential presented is blocked (e.g. a lost card). A hard denial,
+ * like an archived holder: no override exists for it.
+ */
+export class CredentialBlockedError extends AppError {
+  constructor(message: string) {
+    super(message, "CREDENTIAL_BLOCKED", 403);
+    this.name = "CredentialBlockedError";
+  }
+}
+
+/**
  * 422 — the holder is switched off (inactive/expired) and the tenant does not
  * allow overriding, so the action is blocked with no confirmation path.
  */

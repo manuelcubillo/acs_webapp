@@ -680,6 +680,7 @@ export async function logScanEntry(input: LogScanEntryInput): Promise<ActionLog>
       holderId: input.holderId,
       actionDefinitionId: null,
       logType: "scan",
+      credentialId: input.credentialId ?? null,
       executedBy: input.executedBy ?? null,
       metadata: input.metadata ?? null,
       holderSnapshotId: snapshot.snapshotId,

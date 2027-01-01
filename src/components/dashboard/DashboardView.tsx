@@ -65,6 +65,7 @@ import type {
   AutoActionResult,
 } from "@/lib/dal";
 import type { LifecycleGateResult } from "@/lib/server/lifecycle/scan-gate";
+import type { CredentialGateResult } from "@/lib/server/credentials/credential-gate";
 import type { ScanValidationResult, ScanValidationCheck } from "@/lib/validation/scan-validator";
 
 const TEXT = {
@@ -105,6 +106,7 @@ export default function DashboardView({
   const [hasBlockingErrors, setHasBlockingErrors] = useState(false);
   const [finalValidationResult, setFinalValidationResult] = useState<ScanValidationResult | null>(null);
   const [lifecycleGate, setLifecycleGate] = useState<LifecycleGateResult | null>(null);
+  const [credentialGate, setCredentialGate] = useState<CredentialGateResult | null>(null);
 
   const [manualActions, setManualActions] = useState<ActionDefinitionWithField[]>([]);
 
@@ -196,6 +198,7 @@ export default function DashboardView({
     setHasBlockingErrors(data.hasBlockingErrors);
     setFinalValidationResult(data.finalValidationResult);
     setLifecycleGate(data.lifecycleGate);
+    setCredentialGate(data.credentialGate);
 
     if (data.pausedForConfirmation && data.pendingAutoActionIds) {
       setCompletedAutoActions(data.autoActions);
@@ -236,6 +239,7 @@ export default function DashboardView({
         setScanResult(null);
         setActiveHolder(null);
         setLifecycleGate(null);
+        setCredentialGate(null);
         return;
       }
 
@@ -273,6 +277,7 @@ export default function DashboardView({
         // re-running the scan pipeline would re-check the holder for nothing.
         setActiveHolder(resumeResult.data.holder);
         setLifecycleGate(resumeResult.data.lifecycleGate);
+        setCredentialGate(resumeResult.data.credentialGate);
         // `autoActions` holds only the actions this resume ran, so the rows
         // already appended for the scan are not duplicated. They carry the
         // override badge: resumeAutoActionsAction executes with
@@ -542,6 +547,7 @@ export default function DashboardView({
               allowOverrideOnError={allowOverrideOnError}
               finalValidationResult={finalValidationResult}
               lifecycleGate={lifecycleGate}
+              credentialGate={credentialGate}
               onManualAction={handleManualAction}
               isExecutingActionId={isExecutingActionId}
               actionError={manualActionError}

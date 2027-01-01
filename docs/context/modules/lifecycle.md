@@ -31,7 +31,7 @@ The `lifecycle_status` of holders and holder types: transitions (only through `s
 
 `listHolders` / `searchHolders` exclude `archived` via the `notArchived` scope; `inactive` and `expired` stay visible. Transitions go through `src/lib/server/lifecycle/holders.ts` — never a direct `db.update(holders).set({ status })`. Each writes a `log_type = 'lifecycle'` audit row in the same CTE.
 
-⚠️ `getHolderByCode` is deliberately **unfiltered**: the scan path, the holder detail page and the external device API all share it. Archived holders are denied **explicitly** by the phase-2 gate (red, no override), never by a filter here.
+⚠️ `getHolderByCode` (holder detail) and `getHolderByCredential` (scan path, external device API) are deliberately **unfiltered**. Archived holders are denied **explicitly** by the phase-2 gate (red, no override), never by a filter here.
 
 ### Lifecycle scan gate (phase 2 of 5)
 
