@@ -262,6 +262,10 @@ Antes de empezar, mira cuánto historial hay disponible: en Neon, *Settings* →
 *Postgres* → *History window*. Un momento anterior a esa ventana solo se recupera
 desde un snapshot o un volcado.
 
+La copia nocturna cifrada se describe en
+[`infra/backup/README.md`](../infra/backup/README.md): puesta en marcha,
+vigilancia y cómo descifrar una copia.
+
 ### Restaurar la base de datos a un momento dentro del historial
 
 **1. Elige el momento** en UTC (`AAAA-MM-DDTHH:MM:SSZ`), justo antes del error.

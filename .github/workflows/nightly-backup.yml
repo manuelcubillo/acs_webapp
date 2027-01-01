@@ -1,0 +1,54 @@
+# Nightly encrypted backup of the production database.
+#
+# Setup and recovery: infra/backup/README.md. Scheduled runs are skipped until
+# the repository variable BACKUP_ENABLED is "true"; a manual run always executes.
+#
+# Never upload a dump as an artifact: this repository is public, and so are its
+# artifacts and logs.
+
+name: Nightly backup
+
+on:
+  schedule:
+    # 02:17 UTC: before the 03:00 purge job, and off the hour because GitHub
+    # delays or drops scheduled runs at peak times.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # exchanges the run's identity for short-lived AWS credentials
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, verify, encrypt, upload
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.BACKUP_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Holds the secrets, restricted to `main`. The AWS role trusts only this
+    # environment, so its name is part of infra/backup/backup-bucket.yaml.
+    environment: production-backup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.BACKUP_AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.BACKUP_AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Back up
+        run: ./scripts/backup/nightly-dump.sh
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}

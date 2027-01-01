@@ -1,0 +1,97 @@
+# Private bucket for the nightly database backups, plus the role GitHub Actions
+# assumes to write to it. Deploy steps: infra/backup/README.md.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ACS nightly database backups (private bucket and write-only GitHub role)
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: manuelcubillo/acs_webapp
+  GitHubEnvironment:
+    Type: String
+    Default: production-backup
+  RetentionDays:
+    Type: Number
+    Default: 35
+    MinValue: 7
+    Description: Days each backup is kept before it is deleted.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Use false if the account already has token.actions.githubusercontent.com as an identity provider.
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+
+Resources:
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    # Deleting the stack must never delete the backups.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # The writer could overwrite an existing key; versioning keeps the original.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-backups
+            Status: Enabled
+            ExpirationInDays: !Ref RetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    # Other roles may come to rely on it, and an account can only have one.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  BackupWriterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:${GitHubEnvironment}
+      Policies:
+        - PolicyName: write-backups
+          PolicyDocument:
+            Version: "2012-10-17"
+            # Write-only: this role cannot list, read or delete backups.
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${BackupBucket.Arn}/db/*
+
+Outputs:
+  BucketName:
+    Value: !Ref BackupBucket
+  RoleArn:
+    Value: !GetAtt BackupWriterRole.Arn
