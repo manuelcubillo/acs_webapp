@@ -8,6 +8,8 @@
  *                          NOT an "access granted" decision. The validation result
  *                          is shown elsewhere (ActiveHolderZone), not here.
  *   - log_type='action'  → --primary icon (brand). An action ran.
+ *   - credentialBlocked  → --state-denied badge (red) beside "Escaneado". The one
+ *                          verdict the feed does show: nobody came in.
  *   - operatorOverride   → --state-override badge (orange). Distinct from a
  *                          warning so an override is never mistaken for an
  *                          informational note.
@@ -16,7 +18,7 @@
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from "next/link";
-import { Clock, ScanLine, ShieldAlert, Zap } from "lucide-react";
+import { Ban, Clock, ScanLine, ShieldAlert, Zap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -24,6 +26,8 @@ import type { ActivityFeedEntry } from "@/lib/dal";
 
 const TEXT = {
   TAG_SCANNED:    "Escaneado",
+  TAG_DENIED:     "Denegado",
+  ARIA_DENIED:    "El carnet presentado está bloqueado",
   TAG_OVERRIDE:   "Override",
   ARIA_OVERRIDE:  "Intervención manual del operador — ejecutado con errores de validación",
   ARIA_REPEAT:    "Ejecuciones repetidas agrupadas",
@@ -157,6 +161,18 @@ export default function ActivityFeedEntryRow({
               )}
             >
               {TEXT.TAG_SCANNED}
+            </Badge>
+          )}
+          {entry.credentialBlocked && (
+            <Badge
+              title={TEXT.ARIA_DENIED}
+              className={cn(
+                "gap-1 text-[10px] font-semibold",
+                "bg-state-denied border-state-denied-border text-state-denied-foreground",
+              )}
+            >
+              <Ban aria-hidden className="size-3" strokeWidth={2} />
+              {TEXT.TAG_DENIED}
             </Badge>
           )}
 

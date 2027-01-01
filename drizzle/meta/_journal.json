@@ -176,6 +176,13 @@
       "when": 1798839763633,
       "tag": "0024_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798844267169,
+      "tag": "0025_credential_log",
+      "breakpoints": true
     }
   ]
 }

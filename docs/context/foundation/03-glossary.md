@@ -12,7 +12,7 @@
 
 **Holder** («titular» in the UI) — the registered person, dwelling or voucher; called "card" until 2027-01-01 (ADR `2027-01-01-card-to-holder-rename.md`). "Card" / «carnet» now means only the physical object (`card_designs`, the code to scan). An instance of a HolderType: client-facing `code` (unique per tenant), a `status`, one `FieldValue` per `FieldDefinition`.
 
-**Credential** — what a holder presents at the door: `identifier`, `type`, `active` | `blocked`. One or more per holder; `holders.code` opens nothing.
+**Credential** — what a holder presents: `identifier`, `type`, `active` | `blocked`. One or more per holder; `holders.code` opens nothing.
 
 **FieldDefinition** — a field on a HolderType: `name`, `label`, `field_type`, required flag, position, `validation_rules`. Never hard-deleted; `field_type` is frozen once values exist.
 
@@ -20,7 +20,7 @@
 
 **ActionDefinition** — a named action on a HolderType: `action_type`, `target_field_definition_id`, `config` (`{ amount }` for increment / decrement, default 1), `is_auto_execute`, `is_operator_visible`.
 
-**ActionLog** — a row of `action_logs`; `log_type` is `scan`, `action`, `lifecycle` or `card_edit`. Action rows carry `before_value` / `after_value` in `metadata`.
+**ActionLog** — a row of `action_logs`; `log_type`: `scan`, `action`, `lifecycle`, `card_edit`, `credential`. Action rows keep `before_value` / `after_value`.
 
 **ScanValidation** — a per-field rule on a HolderType, evaluated against the holder's current values at scan time; severity `error` | `warning`. Informational (constraint #9).
 

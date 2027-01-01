@@ -33,7 +33,7 @@ import {
 import { extractValue } from "./field-values";
 import { isPresenceRowSql } from "./presence";
 import { PRESENCE_FILTER_LABEL } from "@/lib/presence/labels";
-import { historyRowLabel, lifecycleTransitionLabel } from "@/lib/history/log-types";
+import { historyRowDetail, historyRowLabel } from "@/lib/history/log-types";
 import {
   diffSnapshots,
   loadSnapshotsForLogRows,
@@ -710,9 +710,8 @@ function formatLegacyDetailsCell(metadata: Record<string, unknown> | null): stri
  * declares that intent itself (`src/lib/fields/system.ts`).
  */
 function formatDetailsCell(entry: ActionHistoryEntry): string {
-  if (entry.logType === "lifecycle") {
-    return lifecycleTransitionLabel(entry.metadata) ?? "—";
-  }
+  const ownDetail = historyRowDetail(entry);
+  if (ownDetail !== null) return ownDetail;
   if (entry.hasSnapshot) {
     return formatChangeForExport(excludeSystemFields(entry.snapshotChanges));
   }

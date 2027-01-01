@@ -15,6 +15,8 @@ import {
   count,
   sql,
   inArray,
+  exists,
+  or,
 } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { fieldValueTextEquals, fieldValueTextIlike } from "./field-value-sql";
@@ -629,7 +631,9 @@ export async function updateHolder(
 /**
  * Change a holder's client-facing code, and with it the identifier of the
  * credential that carried the old code, so the door follows the rename. Other
- * credentials of the holder are left alone.
+ * credentials of the holder are left alone, and so is that one when it is
+ * blocked: it belongs to a card already replaced or reported lost, and moving it
+ * would both block the new code and forget what the old card says.
  *
  * The code is part of the snapshot payload, so a rename versions the holder: it
  * captures a snapshot and logs a `card_edit` row exactly as `updateHolder` does.
@@ -678,6 +682,7 @@ export async function updateHolderCode(
           eq(credentials.holderId, id),
           eq(credentials.tenantId, tenantId),
           eq(credentials.identifier, current.code),
+          eq(credentials.status, "active"),
         ),
       )
       .returning({ id: credentials.id }),
@@ -818,9 +823,27 @@ export async function searchHolders(
     conditions.push(inArray(holders.status, ["inactive", "expired"]));
   }
 
-  // Code partial match.
+  // Partial match on the holder's number or on any of its credentials, blocked
+  // ones included: whoever finds a lost card needs to know whose it was.
   if (input.codeContains) {
-    conditions.push(like(holders.code, `%${input.codeContains}%`));
+    const pattern = `%${input.codeContains}%`;
+    conditions.push(
+      or(
+        like(holders.code, pattern),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(credentials)
+            .where(
+              and(
+                eq(credentials.holderId, holders.id),
+                eq(credentials.tenantId, tenantId),
+                like(credentials.identifier, pattern),
+              ),
+            ),
+        ),
+      )!,
+    );
   }
 
   // Dynamic field value filters via EXISTS subqueries.

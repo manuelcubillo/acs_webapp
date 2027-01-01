@@ -58,7 +58,7 @@ const ActionHistoryFiltersSchema = z.object({
   dateTo: z.coerce.date().optional(),
   // Every log_type: /history is the audit surface. The FEED still shows only
   // scans and actions — that whitelist lives in `getActivityFeed`.
-  logTypes: z.array(z.enum(["scan", "action", "card_edit", "lifecycle"])).optional(),
+  logTypes: z.array(z.enum(["scan", "action", "card_edit", "lifecycle", "credential"])).optional(),
   holderTypeIds: z.array(z.string().uuid()).optional(),
   actionDefinitionIds: z.array(z.string().uuid()).optional(),
   executedBy: z.string().optional(),

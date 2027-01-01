@@ -119,3 +119,11 @@ export const LIFECYCLE_SCAN_MESSAGES = {
 export const CREDENTIAL_SCAN_MESSAGES = {
   blocked: "Este carnet está bloqueado",
 } as const;
+
+/** Why a change to a holder's cards was refused. Shown on the holder page. */
+export const CREDENTIAL_MANAGEMENT_MESSAGES = {
+  holderArchived: "El titular está archivado: restáuralo antes de cambiar sus carnets",
+  alreadyBlocked: "Este carnet ya está bloqueado",
+  alreadyActive: "Este carnet ya está activo",
+  changedMeanwhile: "Otra persona acaba de cambiar este carnet. Actualiza la página",
+} as const;

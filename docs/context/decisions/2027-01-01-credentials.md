@@ -30,3 +30,14 @@ A `credentials` table holds what each holder can present, and operational scans 
 - **Identifier unique per type.** More permissive, but the door cannot know the type, so a scan could match two holders.
 - **Let the tenant's override setting apply to blocked credentials.** Consistent with inactive holders, but blocking a lost card is pointless if it can be waved through.
 - **Create the credential only through the trigger.** Less code, but it would hide a rule of the domain in the database and could not be removed later.
+
+## Phase 2 (2027-01-01): managing credentials
+
+Administrators add, block, reactivate and replace a holder's cards from its page. Decisions taken there:
+
+- **A credential is never deleted, only blocked.** Its identifier stays taken for ever, so a lost card is refused by name and cannot be given to somebody else by accident. Reactivating covers the card that turns up.
+- **A new `credential` log type** records each change in the same statement that makes it. `lifecycle` was considered, but it means the holder's status and its rows are read as `from → to`. Identifiers are stored as text: the row must read the same later.
+- **Renaming a holder's code moves its first credential only while it is active.** Moving a blocked one would block the new code and forget the lost card. The temporary trigger follows the same rule (migration 0025).
+- **A card may not reuse another holder's `code`**, even when the constraint would allow it: on screen they would be the same number.
+- **Reading the card is the default, generating a code is opt-in.** A reader ends with Enter; with generation on by default, reading a card would register a different code.
+- **Rolling back** to the version without management is safe, blocks included: that version already refuses them.

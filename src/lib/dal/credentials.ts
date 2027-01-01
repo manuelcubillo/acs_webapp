@@ -8,9 +8,9 @@
  * (URLs, photos, history) and does not open anything.
  */
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { actionLogs, credentials, holders } from "@/lib/db/schema";
+import { actionLogs, credentials, holders, user } from "@/lib/db/schema";
 import { NotFoundError } from "./errors";
 import { withFieldValues } from "./holders";
 import type { Credential, CredentialStatus, HolderWithFields } from "./types";
@@ -90,6 +90,8 @@ export async function getScanCredentialStatus(
     .where(
       and(
         eq(actionLogs.id, scanLogId),
+        // Management rows name a credential too, and they are not scans.
+        eq(actionLogs.logType, "scan"),
         eq(actionLogs.holderId, holderId),
         eq(actionLogs.tenantId, tenantId),
       ),
@@ -126,4 +128,43 @@ export async function getPrintableCredential(
     .limit(1);
 
   return row ?? null;
+}
+
+/**
+ * A credential as the holder page lists it. Addressed by `identifier`, which is
+ * unique per tenant; the UUID stays on the server.
+ */
+export type HolderCredential = Pick<
+  Credential,
+  "identifier" | "type" | "status" | "createdAt" | "blockedAt" | "blockReason"
+> & {
+  /** Null when not blocked, or when that user no longer exists. */
+  blockedByName: string | null;
+};
+
+/**
+ * Every credential of a holder: active ones first, newest first within each.
+ *
+ * @param holderId - Holder UUID.
+ * @param tenantId - Tenant UUID from the authenticated session.
+ */
+export async function listHolderCredentials(
+  holderId: string,
+  tenantId: string,
+): Promise<HolderCredential[]> {
+  return db
+    .select({
+      identifier: credentials.identifier,
+      type: credentials.type,
+      status: credentials.status,
+      createdAt: credentials.createdAt,
+      blockedAt: credentials.blockedAt,
+      blockReason: credentials.blockReason,
+      blockedByName: user.name,
+    })
+    .from(credentials)
+    .leftJoin(user, eq(user.id, credentials.blockedBy))
+    .where(and(eq(credentials.holderId, holderId), eq(credentials.tenantId, tenantId)))
+    // The enum is declared active, blocked: ascending puts active first.
+    .orderBy(asc(credentials.status), desc(credentials.createdAt), desc(credentials.id));
 }

@@ -1,10 +1,10 @@
 # Module: history
 
-**Last feature**: field filters and the Detail column understand a multi-select value
+**Last feature**: credential changes and refused scans read as what they are
 
 ## Responsibility
 
-Full audit log for the tenant: paginated view of **every** `action_logs` entry — scans, actions, manual edits and lifecycle transitions — with advanced filtering, and CSV export. Distinct from the dashboard activity feed — the feed shows a small live window; the history view provides complete retrospective access with search.
+Full audit log for the tenant: paginated view of **every** `action_logs` entry — scans, actions, manual edits, lifecycle transitions and credential changes — with advanced filtering, and CSV export. Distinct from the dashboard activity feed — the feed shows a small live window; the history view provides complete retrospective access with search.
 
 Does not write to `action_logs` (consumer only). Does not own scan execution or action execution (see `scanning` and `actions`).
 
@@ -16,7 +16,7 @@ Does not write to `action_logs` (consumer only). Does not own scan execution or 
 - `src/lib/holders/return-origin.ts` — Owns the `from` / `hq` / `cq` params in both directions. `HistoryTableRow` builds its link with `holderDetailHref`; the holder detail resolves it with `resolveHolderOrigin`.
 - `src/components/history/ActionHistoryView.tsx` — Root client component. Manages filter state, pagination, export.
 - `src/components/history/HistoryFilters.tsx` — Top-level filter panel (date range, log type, holder type, action, user, holder code). Carries the one-line note explaining that filters match CURRENT values while the table shows values as of each event.
-- `src/lib/history/log-types.ts` — Pure. `HISTORY_LOG_TYPES` (all four), `LOG_TYPE_LABEL` (Spanish), `historyRowLabel` (the Acción column's ONE derivation, shared by the table and the CSV) and `lifecycleTransitionLabel`.
+- `src/lib/history/log-types.ts` — Pure. `HISTORY_LOG_TYPES` (all five), `LOG_TYPE_LABEL` (Spanish), `historyRowLabel` (the Acción column's ONE derivation, shared by the table and the CSV), `historyRowDetail` (the Detail of rows whose meaning is in their metadata) and `isDeniedScan`.
 - `src/lib/history/detail-format.ts` — Pure. `formatChange` renders one snapshot change as `Etiqueta: antes → después`; `formatChangeForExport` joins them one per line for a CSV cell; `orderChangesForDisplay` reorders for reading (identity first, then by label) because the payload's own order is `fieldDefinitionId` order. Table and export both call these, so they cannot disagree.
 - `src/lib/holders/lifecycle-labels.ts` — `LIFECYCLE_STATUS_LABEL` / `lifecycleStatusLabel`, shared with `HolderStatusBadge`.
 - `src/components/history/HistoryFieldFilters.tsx` — Loads the common field definitions for the *effective* holder types (the selection, or every active type when nothing is selected — the caller decides), then delegates to the shared `src/components/shared/FieldFilterBuilder.tsx` (same component the holder list uses — a fix there lands on both surfaces).
@@ -33,7 +33,7 @@ Does not write to `action_logs` (consumer only). Does not own scan execution or 
 Read-only access to:
 
 - `action_logs` — source of truth. Filtered by `tenant_id`. Joined to `holders`, `holder_types`, `action_definitions`, `user`.
-  **All four log types are shown.** `/history` is the audit surface; the dashboard feed is the operational one and keeps its `scan | action` whitelist.
+  **All five log types are shown.** `/history` is the audit surface; the dashboard feed is the operational one and keeps its `scan | action` whitelist.
   ⚠️ `buildWhere` reads `filters.logTypes` in **three** states: `undefined` = no constraint, a non-empty array = whitelist, an EMPTY array = match nothing. `toEffectiveFilters` now always sends an explicit list, so the predicate always applies.
 - `holder_snapshots` — the frozen holder state each row points at, plus its predecessor for the Detail diff. One query per page over the page's DISTINCT snapshot ids (`loadSnapshotsForLogRows`), never a JOIN — a payload joined per row would repeat once per row through a 10,000-row export.
 - `holder_type_summary_fields` — which fields a row shows (today's configuration). The VALUES come from the payload, so a summary field added today populates for a row from last year. Photo fields are **not** excluded here, unlike the feed's config: the table renders a thumbnail.
@@ -44,7 +44,7 @@ Read-only access to:
 | Filter | Description |
 |--------|-------------|
 | Date range | `dateFrom` / `dateTo` on `executed_at` |
-| Log type | Any of `scan`, `action`, `card_edit`, `lifecycle` — multi-select chips in the panel, composed with the inline scan toggle by `toEffectiveFilters` (the toggle can only ever remove `scan`). Serialized as `lt=`. |
+| Log type | Any of `scan`, `action`, `card_edit`, `lifecycle`, `credential` — multi-select chips in the panel, composed with the inline scan toggle by `toEffectiveFilters` (the toggle can only ever remove `scan`). Serialized as `lt=`. |
 | Holder type | One or more holder type IDs |
 | Action definition | One or more action definition IDs |
 | User | Single `executed_by` user ID |
@@ -115,7 +115,7 @@ ADR `2026-08-02-history-url-state-and-return.md`.
 
 **What a row displays vs what it addresses.** `holderCodeAtEvent` / `holderTypeNameAtEvent` are printed; `holderCode` stays the LIVE code and is what the detail link and the photo route are built from, so a holder renamed after the row was written still navigates. When they differ, the cell's `title` names the current code.
 
-**The Detail column has four modes.** A `lifecycle` row shows its transition (`Activo → Archivado`, from `metadata.from`/`to` — it carries no snapshot). A row that changed the holder shows up to three changes inline as `Etiqueta: antes → después`, the rest behind a `+N` **Popover**. A row that only observed the holder shows nothing. A pre-0022 row falls back to the legacy `metadata.before_value` / `after_value` pair, which is all those rows will ever have.
+**The Detail column has five modes.** A `credential` row shows the card and the reason (`1234 → 5678 · Perdido`), and a scan refused for a blocked card, labelled "Escaneo denegado", shows what was read. A `lifecycle` row shows its transition (`Activo → Archivado`, from `metadata.from`/`to` — it carries no snapshot). A row that changed the holder shows up to three changes inline as `Etiqueta: antes → después`, the rest behind a `+N` **Popover**. A row that only observed the holder shows nothing. A pre-0022 row falls back to the legacy `metadata.before_value` / `after_value` pair, which is all those rows will ever have.
 
 ⚠️ System-field changes are dropped **at render** (`excludeSystemFields`), not inside `diffSnapshots` — same rule as `src/lib/fields/system.ts`. A presence toggle therefore shows an empty Detail, which is correct: the Acción column already says Entrada / Salida.
 
@@ -157,10 +157,10 @@ ADR `2026-08-02-history-url-state-and-return.md`.
 
 ## Recent changes
 
+- 2027-01-01 — New `credential` log type and the "Escaneo denegado" label, both derived from metadata by `historyRowLabel` / `historyRowDetail` for the table and the CSV alike. ADR `2027-01-01-credentials.md`, phase 2.
 - 2026-09-08 — The Resumen photo thumbnail gained a cache-busting `?v=`. `ActionHistoryEntry` carries a new `holderUpdatedAt`, selected off the `holders` join both queries already had and threaded through the intermediate `RawRow` type, so an edited photo appears despite the photo route now caching for days. Live, not snapshot-frozen — same rule as `holderCode`, because the thumbnail resolves today's object. ADR `2026-09-08-photo-cache-version-token.md`.
 - 2026-09-08 — Multi-select support reached this module in three places: the text field filters now match inside `value_json` via the shared `field-value-sql.ts` predicate (a filter reading only `value_text` returned a WRONG result set, not an error), `formatValue` renders an array as a comma-separated list in the Detail column and the CSV, and `diffSnapshots` compares arrays by value — `===` on two arrays would have reported every scan of a multi-select holder as a change. ADR `2026-09-08-multi-select-storage.md`.
 - 2026-08-28 — **Snapshot read path (A2).** Every row now reports the values, labels, holder code and holder type name of its OWN event, resolved from `holder_snapshots` by `loadSnapshotsForLogRows` + `projectSnapshotFields` (one query per page over the distinct snapshots, never a JOIN). `card_edit` rows are surfaced; so are `lifecycle` rows — **legitimised rather than hidden**, since they had in fact been reaching the table since 2026-07-17 and an administrator may already rely on seeing that a holder was archived (the "excluded" claim lived only in a `filter-params.ts` comment and in this file's Data model section — no ADR ever asserted it). The Detail column became a multi-field diff (`diffSnapshots`, three inline plus a `+N` Popover, system fields dropped at render), the CSV serialises the same changes one per line in one quoted cell, and both derive their Action label from the single shared `historyRowLabel`. A "Tipo de registro" multi-select was added — there had been no log-type filter UI at all, only the boolean scan toggle — and `toEffectiveFilters` now always sends an EXPLICIT list, which is what closes the leak: it used to DELETE the key when the toggle was on, so no log-type predicate applied. `buildWhere` accordingly treats an empty array as "match nothing". Filters remain on CURRENT values permanently, and the panel now says so in one line. ADR `2026-08-28-card-snapshots-read-path.md`.
 - 2026-08-28 — **`card_edit` rows written and temporarily excluded (A1).** `buildWhere` gained an unconditional `ne(actionLogs.logType, "card_edit")` so both queries hid the new manual-edit rows until this read path could render them. Removed the same day by the entry above. That exclusion is also how the pre-existing **lifecycle leak** was found. ADR `2026-08-28-card-snapshots-write-path.md`.
-- 2026-08-25 — Presence rows read by DIRECTION. `getActionHistory` / `getActionHistoryForExport` project `isPresence`, derived in SQL by comparing the action's target field to `holder_types.presence_field_definition_id` (`isPresenceRowSql`) — not stamped at write time, so a tenant that later disables presence sees those rows fall back to the action name, which is accepted degradation. `HistoryTableRow` and `buildCsvFromEntries` both derive the label through the single shared `presenceDirectionLabel`, so the export cannot disagree with the table. `getHistoryFilterOptions` relabels the presence action **"Entrada / Salida"** while keeping it ONE option filtering by `action_definition_id`. The scan toggle now defaults **off** when the tenant has presence enabled (every scan otherwise shows twice): `parseHistoryParams` takes the default as an injected parameter, and `buildHistoryQuery` ALWAYS serializes `scans` as `0`/`1` because absence stopped having a single meaning. ADR `2026-08-25-feed-grouping-and-scan-correlation.md`.
 
 _Pruned to the 5-entry cap: the select-field filter fix and the `/holders` URL-state extraction (both 2026-08-02) are described in `modules/fields.md` → Select options and in `2026-08-02-card-list-url-state-and-return.md`; the field-filter-without-a-holder-type fix (2026-08-15) is covered by `src/lib/dal/__tests__/history-field-filters.integration.test.ts`._
