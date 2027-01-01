@@ -64,8 +64,8 @@ S3_SECRET_ACCESS_KEY=minioadmin
    | ------------------ | -------------------------------------- |
    | `s3:PutObject`     | presigned upload                       |
    | `s3:GetObject`     | presigned read + `head()`              |
-   | `s3:DeleteObject`  | replace / tenant teardown              |
-   | `s3:ListBucket`    | `deletePrefix()` enumerates before deleting |
+   | `s3:DeleteObject`  | daily cleanup of unused photos         |
+   | `s3:ListBucket`    | the cleanup lists the bucket before deleting |
 
    `s3:ListBucket` is granted on the bucket ARN; the other three on
    `<bucket-arn>/*`.

@@ -1,10 +1,10 @@
 # Module: photos
 
-**Last feature**: split out of `fields` and `infrastructure` (no behaviour change)
+**Last feature**: daily cleanup of unused photos
 
 ## Responsibility
 
-The photo pipeline above the storage driver: capture (file or webcam), crop, client-side optimisation, presigned upload and confirmation, the stable card photo route and its version token, rendering (`PhotoRenderer`), download naming, and redaction of object keys from card payloads. Drivers, object keys and bucket configuration stay in `infrastructure`; the `photo` field type itself stays in `fields`.
+The photo pipeline above the storage driver: capture (file or webcam), crop, client-side optimisation, presigned upload and confirmation, the stable card photo route and its version token, rendering (`PhotoRenderer`), download naming, and redaction of object keys from card payloads, and the cleanup of stored photos nothing uses. Drivers, object keys and bucket configuration stay in `infrastructure`; the `photo` field type itself stays in `fields`.
 
 ## Key files
 
@@ -19,8 +19,19 @@ The photo pipeline above the storage driver: capture (file or webcam), crop, cli
 - `src/app/api/photos/cards/[code]/route.ts` — Session-authed (OPERATOR+) card photo: 302 → signed URL minted per request. Stable per card, so it neither expires client-side nor busts the browser cache. Signs with a **7-day** TTL (`READ_URL_TTL_SECONDS`, the SigV4 ceiling — `@smithy/signature-v4` rejects anything above it), caches the redirect **6 days** (`REDIRECT_MAX_AGE_SECONDS`, which MUST stay below the signature TTL or a replayed redirect 403s), and asks the store for `private, max-age=604800, immutable` on the bytes (inline reads only, never the download). Both constants move together. Optional `?field=<fieldDefinitionId>` picks a specific photo field; `?download` returns an attachment named `<code>_<fieldName>_<random>.<ext>` (default: primary photo, inline). `?v=` is deliberately **not read** — the route always resolves the live key. ADRs `2026-07-17-stable-photo-routes.md`, `2026-07-19-webcam-capture-and-crop.md`, `2026-09-08-photo-cache-version-token.md`.
 - `src/components/shared/PhotoRenderer.tsx` — Photo thumbnail; given the card `code` + `fieldDefinitionId` it derives its own `src` from the stable route, and unless `enlargeable={false}` a click opens a lightbox with a **Descargar** button. In `shared/` since ADR `2026-08-25-active-card-zone-stable-photo-route.md`.
 - `src/lib/dal/photo-urls.ts` — Server-only helpers. `stripCardPhotoKeys` (single card) / `stripCardListPhotoKeys` (a map over it) replace a photo key — in both `value` and `raw.value_text` — with a boolean presence flag; this is what **every** action returning a card to a client component applies. `signCardPhotos` / `buildPhotoReadUrlMap` do the opposite, and survive only for the two server-side consumers that need a real URL: the card-design preview renderer and the external API. ADR `2026-09-08-card-payload-photo-key-redaction.md`.
+- `src/lib/server/photo-cleanup/` — `plan.ts` (pure rules: `planPhotoCleanup`, `PHOTO_CLEANUP_GRACE_DAYS`, `PHOTO_CLEANUP_MAX_DELETIONS`), `references.ts` (`loadReferencedPhotoKeys`, every key the database uses), `sweep.ts` (`sweepUnusedPhotos`, `runScheduledPhotoCleanup`).
+- `scripts/photos-cleanup.ts` — `pnpm photos:cleanup[:prod]`: counts unused photos; deletes only with `--delete=<n>`.
 
 ## Main flows
+
+### Unused photo cleanup
+
+Deleting a row or replacing a photo never deletes the object. `/api/cron/purge-archived` runs `runScheduledPhotoCleanup()` right after the retention purge: list the bucket, read every referenced key, delete the unreferenced objects older than `PHOTO_CLEANUP_GRACE_DAYS`. ADR `2027-01-01-unused-photo-cleanup.md`.
+
+- ⚠️ A new column that stores an object key MUST be added to `loadReferencedPhotoKeys`, or the cleanup deletes its photos.
+- ⚠️ The bucket is listed before the references are read; swapping them can delete a photo saved meanwhile.
+- `card_snapshots` does not count as a use: no surface serves a historical photo. One that did would have to change this first.
+- It runs only with `VERCEL_ENV=production`, and deletes nothing when more than `PHOTO_CLEANUP_MAX_DELETIONS` objects qualify or when no object in the bucket is in use. Above the limit a person confirms with `pnpm photos:cleanup:prod --delete=<n>`.
 
 ### Photo upload
 
@@ -75,4 +86,5 @@ The `PhotoRenderer` lightbox shows a **Descargar** button when the card `code` +
 
 ## Recent changes
 
+- 2027-01-01 — Daily cleanup of unused photos (`src/lib/server/photo-cleanup/`), run by the purge endpoint; `list` and `deleteMany` added to `CardPhotoStorage`. ADR `2027-01-01-unused-photo-cleanup.md`.
 - 2026-09-19 — Split out of `modules/fields.md` and `modules/infrastructure.md`; earlier entries remain there.

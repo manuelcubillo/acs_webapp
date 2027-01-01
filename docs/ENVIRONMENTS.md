@@ -84,6 +84,9 @@ local, así que no hay nada más que configurar.
 | Traerme los datos de producción a local | `pnpm db:pull-prod` | vuelca prod → `acs_dev` |
 | Llevar mis datos locales a producción ⚠️ | `pnpm db:push-prod` | **sobrescribe producción** |
 | Subir al bucket las fotos que le falten | `pnpm push:photos` | bucket de producción |
+| Contar las fotos sin usar del bucket | `pnpm photos:cleanup` | `acs_dev` y MinIO |
+| ...en producción (solo cuenta) | `pnpm photos:cleanup:prod` | producción |
+| ...y borrarlas, si no pasan de `n` ⚠️ | `pnpm photos:cleanup:prod --delete=n` | **bucket de producción** |
 | Datos de ejemplo | `pnpm db:seed` | `acs_dev` |
 | Sembrar el tenant de demos | `pnpm demo:seed` | `acs_dev` |
 | ...en la rama de Neon | `pnpm demo:seed-branch` | rama `test` |

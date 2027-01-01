@@ -90,6 +90,19 @@ export interface HeadResult {
   etag: string;
 }
 
+/** One object as the store lists it. */
+export interface StoredObject {
+  key: string;
+  /** Size in bytes. */
+  size: number;
+  lastModified: Date;
+}
+
+export interface DeleteManyResult {
+  /** Keys the store refused to delete. Empty when everything went through. */
+  failedKeys: string[];
+}
+
 /**
  * Object storage operations used by the photo pipeline.
  * Every adapter (S3, R2, MinIO) satisfies this contract.
@@ -103,6 +116,10 @@ export interface CardPhotoStorage {
   head(key: string): Promise<HeadResult>;
   /** Delete a single object. No-op if it does not exist. */
   delete(key: string): Promise<void>;
+  /** List every object in the bucket. */
+  list(): Promise<StoredObject[]>;
+  /** Delete many objects. Reports per-key failures instead of throwing. */
+  deleteMany(keys: string[]): Promise<DeleteManyResult>;
   /** Delete all objects under a prefix (used for tenant teardown). */
   deletePrefix(prefix: string): Promise<void>;
 }

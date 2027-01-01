@@ -3,7 +3,9 @@
  *
  * Runs the phase-5 retention purge: physically deletes every archived card /
  * card type whose per-tenant retention window has elapsed (see
- * `purgeExpiredArchivedRecords`). Designed to be invoked exactly once a day.
+ * `purgeExpiredArchivedRecords`), then the stored photos nothing uses any more,
+ * which includes those of the cards just purged (`runScheduledPhotoCleanup`,
+ * production only). Designed to be invoked exactly once a day.
  *
  * ## Why here and not under /api/cards/*
  *
@@ -28,7 +30,7 @@
  *   - Docker:  host / container crontab hitting this URL once a day.
  *   - Local:   invoke by hand with the same Bearer header.
  *
- * Response: 200 `{ success: true, data: PurgeResult }` on success,
+ * Response: 200 `{ success: true, data: PurgeResult & { photos } }` on success,
  *           401 `{ success: false, ... }` when the secret is missing / wrong.
  */
 
@@ -40,6 +42,7 @@ import {
   AuthenticationError,
 } from "@/lib/api";
 import { purgeExpiredArchivedRecords } from "@/lib/server/lifecycle";
+import { runScheduledPhotoCleanup } from "@/lib/server/photo-cleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +71,8 @@ export async function GET(request: NextRequest) {
     }
 
     const summary = await purgeExpiredArchivedRecords();
-    return apiSuccess(summary);
+    // After the purge, so the photos of the cards it removed go the same night.
+    const photos = await runScheduledPhotoCleanup();
+    return apiSuccess({ ...summary, photos });
   });
 }
