@@ -254,23 +254,15 @@ carga `.env.development` en `next dev` — nunca en un build de producción.
 
 ## Copias de seguridad y restauración
 
-Estado comprobado el 2027-01-01. Si cambia el plan de Neon o la configuración
-del bucket, actualiza esta tabla.
+Este repositorio es público, así que aquí solo está el procedimiento. El plan
+contratado, los días de historial, dónde están las copias y los resultados de
+cada ensayo se anotan en Notion, en la página «Entornos y despliegue».
 
-| Qué | Protección actual | Hasta dónde se puede volver |
-|---|---|---|
-| Base de datos (Neon, plan gratuito) | Historial continuo | **24 horas** |
-| Snapshots de Neon | 1 manual, con datos del 2026-09-16. **Sin copias programadas** | Esa fecha |
-| Volcado `pg_dump` | Manual, en el Mac de Manu. Último: 2027-01-01 | Fecha del volcado |
-| Fotos (S3) | **Sin confirmar**: las claves de la app no pueden leer si hay versionado. Copia manual del 2027-01-01 | Fecha de la copia |
+Antes de empezar, mira cuánto historial hay disponible: en Neon, *Settings* →
+*Postgres* → *History window*. Un momento anterior a esa ventana solo se recupera
+desde un snapshot o un volcado.
 
-Un error que se descubra pasadas 24 horas solo se recupera desde el snapshot o
-desde el último volcado manual. La ventana de 24 horas es la que devolvió la API
-de Neon; su [documentación](https://neon.com/docs/introduction/plans) anuncia
-6 horas para el plan gratuito, así que hay que volver a comprobarla antes de
-confiar en ella.
-
-### Restaurar la base de datos a un momento de las últimas 24 horas
+### Restaurar la base de datos a un momento dentro del historial
 
 **1. Elige el momento** en UTC (`AAAA-MM-DDTHH:MM:SSZ`), justo antes del error.
 
@@ -331,14 +323,10 @@ Restaurar la base de datos **no** recupera fotos: Neon guarda sus claves, no los
 ficheros. Una foto borrada de S3 solo vuelve desde `photos/`, o desde una versión
 anterior si el bucket tiene el versionado activado.
 
-### Último ensayo
+### Ensayos
 
-| Fecha | Prueba | Resultado |
-|---|---|---|
-| 2027-01-01 | Producción de las 02:45 UTC recuperada en una rama de Neon | 3,2 s hasta la primera consulta. 22 de 22 tablas con el mismo contenido que el volcado (53.789 filas, 2.753 carnets) |
-
-El paso `branches restore` sobre producción **no se ha ensayado**. Repite la
-prueba en una rama cada tres meses y al cambiar de plan, y anótala aquí.
+Repite los pasos 1, 2, 3 y 5 cada tres meses y al cambiar de plan, y anota el
+resultado en Notion. No ensayes `branches restore` sobre producción.
 
 ---
 
