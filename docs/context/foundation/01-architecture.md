@@ -24,7 +24,7 @@ Fixed system columns plus dynamic fields via **FieldDefinition / FieldValue** (E
 | `departure_feedback` | `auth-tenants` | No FKs; written before the user/tenant is deleted. |
 | `user`, `session`, `account`, `verification` | `auth-tenants` | Better Auth. `user.tenant_id` (no FK) is the session's tenant claim; membership is re-read on every guarded call. |
 
-Enums: `field_type` `text | number | boolean | date | photo | select`; `action_type` `increment | decrement | check | uncheck | toggle`; `lifecycle_status` `active | inactive | archived | expired`; `tenant_role` `operator | admin | master`; `scan_mode` `camera | external_reader | both`; `log_type` `scan | action | lifecycle | card_edit`.
+Enums: `field_type` `text | number | boolean | date | photo | select`; `action_type` `increment | decrement | check | uncheck | toggle`; `lifecycle_status` `active | inactive | archived | expired`; `tenant_role` `operator | admin | master`; `scan_mode` `camera | external_reader | both`; `log_type` `scan | action | lifecycle | card_edit | credential`.
 
 ## 2. Lifecycle
 

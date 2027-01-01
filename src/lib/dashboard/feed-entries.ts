@@ -142,6 +142,8 @@ interface MakeEntryArgs {
    * the action's own for an action. Null only when the server returned none.
    */
   snapshotPayload?: HolderSnapshotPayload | null;
+  /** Scan rows only: the card presented was blocked. */
+  credentialBlocked?: boolean;
 }
 
 function makeEntry({
@@ -154,6 +156,7 @@ function makeEntry({
   scanLogId = null,
   presenceAfterValue = null,
   snapshotPayload = null,
+  credentialBlocked = false,
 }: MakeEntryArgs): ActivityFeedEntry {
   // A photo field's value is a presence flag by the time it reaches the client
   // — every action returning a holder to a client component redacts the object
@@ -183,6 +186,7 @@ function makeEntry({
     executedBy: null,
     metadata: null,
     operatorOverride,
+    credentialBlocked,
     // A scan row anchors its own group, so it never carries a correlation.
     scanLogId: logType === "scan" ? null : scanLogId,
     isPresence:
@@ -275,6 +279,8 @@ export interface ScanEntriesArgs {
    * BEFORE the auto-actions ran.
    */
   scanSnapshotId?: string | null;
+  /** Whether the scan was refused because the card was blocked. */
+  credentialBlocked?: boolean;
   /**
    * The payloads the scan action returned, keyed by snapshot id. Every row this
    * call builds looks its own state up here rather than reading `holder`.
@@ -295,6 +301,7 @@ export function buildScanEntries({
   visibility,
   scanLogId = null,
   scanSnapshotId = null,
+  credentialBlocked = false,
   snapshots = {},
   executedAt = new Date(),
 }: ScanEntriesArgs): ActivityFeedEntry[] {
@@ -306,6 +313,7 @@ export function buildScanEntries({
     // The pre-auto-action state. `holder` here is the FINAL state — using it
     // would show 9 where the next Refrescar shows the 10 that was scanned.
     snapshotPayload: snapshotPayloadFor(snapshots, scanSnapshotId),
+    credentialBlocked,
   });
   // The scan row anchors the group, so its id must be what the action rows
   // point at. Fall back to the generated one when no id was supplied — the rows

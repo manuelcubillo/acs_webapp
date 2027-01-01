@@ -223,6 +223,7 @@ export default function DashboardView({
         // the state the scan observed, not `data.holder` — which is the state
         // after the auto-actions and would change on the next Refrescar.
         scanSnapshotId: data.scanSnapshotId,
+        credentialBlocked: data.credentialGate.outcome === "denied_blocked",
         snapshots: data.snapshots,
       }),
     );

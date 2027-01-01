@@ -772,6 +772,11 @@ export interface ActivityFeedEntry {
    */
   operatorOverride: boolean;
   /**
+   * True on a scan refused because the card presented was blocked. Projected out
+   * of metadata by BOTH builders, like `scanLogId`.
+   */
+  credentialBlocked: boolean;
+  /**
    * `action_logs.id` of the scan this action row belongs to, or null.
    *
    * Projected out of `metadata.scanLogId` by BOTH builders — the DAL reads it

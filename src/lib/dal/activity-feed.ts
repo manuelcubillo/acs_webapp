@@ -37,7 +37,7 @@ import {
 import type { ActivityFeedEntry, ActivityFeedOptions, ActivityFeedSummaryField } from "./types";
 import { extractValue } from "./field-values";
 import { isPresenceRowSql } from "./presence";
-import { readScanLogId, readBooleanAfterValue } from "./metadata-keys";
+import { readBooleanAfterValue, readCredentialBlocked, readScanLogId } from "./metadata-keys";
 import { holderPhotoRoute } from "@/lib/storage/photo-routes";
 import { loadSnapshotsForLogRows, projectSnapshotFields } from "@/lib/snapshots";
 import type { SummaryFieldConfig } from "@/lib/snapshots";
@@ -343,6 +343,7 @@ export async function getActivityFeed(
       metadata: row.metadata,
       operatorOverride:
         (row.metadata as Record<string, unknown> | null)?.operator_override === true,
+      credentialBlocked: row.logType === "scan" && readCredentialBlocked(row.metadata),
       // Projected out of metadata here so `groupFeedRows` reads a typed field
       // rather than casting jsonb at render time. The client mirror sets the
       // same three fields directly — see `feed-entries.ts`.

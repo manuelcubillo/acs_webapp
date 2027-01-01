@@ -13,6 +13,7 @@ import { requireOperator, getCurrentUserProfile, AuthenticationError, Authorizat
 import {
   getHolderByCode,
   getPrintableCredential,
+  listHolderCredentials,
   getActionsForHolderType,
   getPresenceActionIdsByHolderType,
   getDashboardSettings,
@@ -31,6 +32,7 @@ import { resolveLifecycleGate } from "@/lib/server/lifecycle";
 import type { CardDesignLayout } from "@/lib/card-designs/types";
 import DashboardShell from "@/components/layout/DashboardShell";
 import HolderDetailClient from "@/components/holders/HolderDetailClient";
+import HolderCredentials from "@/components/holders/credentials/HolderCredentials";
 import HolderStatusBadge from "@/components/shared/HolderStatusBadge";
 import CardDesignPreviewButton from "@/components/card-designs/CardDesignPreviewButton";
 
@@ -104,7 +106,7 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
 
   // Fetch actions, scan validations, dashboard settings, linked designs, and
   // the current user's topbar profile in parallel
-  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds, printableCredential] = await Promise.all([
+  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds, printableCredential, holderCredentials] = await Promise.all([
     getActionsForHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getScanValidationsByHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getDashboardSettings(tenantId).catch(() => null),
@@ -115,6 +117,8 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
     ),
     // No `.catch`: a card printed with a guessed code is worse than an error.
     getPrintableCredential(raw.id, tenantId),
+    // Managing cards is an administrator's job; operators never receive the list.
+    isAdmin ? listHolderCredentials(raw.id, tenantId) : null,
   ]);
 
   // The one action that renders as "Entrada / Salida" rather than a generic
@@ -251,6 +255,14 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
           allowOverrideOnError={settings?.allowOverrideOnError ?? false}
           lifecycleGate={lifecycleGate}
         />
+
+        {holderCredentials && (
+          <HolderCredentials
+            holderCode={raw.code}
+            credentials={holderCredentials}
+            readOnly={raw.status === "archived"}
+          />
+        )}
 
         {/* Metadata footer — static */}
         <div className="mt-4 flex gap-5 text-xs text-muted-foreground">

@@ -157,7 +157,12 @@ export const scanModeEnum = pgEnum("scan_mode", [
  *              not by metadata. A save that altered nothing writes no row —
  *              see `updateHolder` in src/lib/dal/holders.ts.
  *
- * `lifecycle` entries are deliberately NOT surfaced by the activity feed.
+ * - credential: An administrator added, blocked, reactivated or replaced one of
+ *              the holder's credentials. actionDefinitionId is null; metadata
+ *              says which change it was (`src/lib/credentials/audit.ts`).
+ *
+ * `lifecycle` and `credential` entries are deliberately NOT surfaced by the
+ * activity feed.
  * `card_edit` entries are surfaced NOWHERE yet: the feed excludes them
  * permanently (an administrative edit is not a door event) and /history
  * excludes them until the read-path change lands. See ADR
@@ -168,6 +173,7 @@ export const logTypeEnum = pgEnum("log_type", [
   "action",
   "lifecycle",
   "card_edit",
+  "credential",
 ]);
 
 /**
@@ -885,8 +891,9 @@ export const actionLogs = pgTable(
      */
     snapshotCreated: boolean("snapshot_created").notNull().default(false),
     /**
-     * The credential presented, on `scan` rows only. NULL on every other log
-     * type and on scans older than credentials (there is no backfill). The
+     * The credential presented, on `scan` rows; the one changed (or created),
+     * on `credential` rows. NULL on every other log type and on scans older
+     * than credentials (there is no backfill). The
      * actions a scan causes reach it through `metadata.scanLogId`.
      *
      * ON DELETE SET NULL: an audit row outlives the credential.

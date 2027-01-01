@@ -32,6 +32,9 @@ export const SCAN_LOG_ID_METADATA_KEY = "scanLogId";
  */
 export const CREDENTIAL_BLOCKED_METADATA_KEY = "credentialBlocked";
 
+/** What the reader sent, on a scan row. Historical name: it predates credentials. */
+export const SCANNED_IDENTIFIER_METADATA_KEY = "cardCode";
+
 /** Value the target field settled on. Written by `executeAction` (snake_case). */
 export const AFTER_VALUE_METADATA_KEY = "after_value";
 
@@ -57,4 +60,17 @@ export function readBooleanAfterValue(metadata: unknown): boolean | null {
   if (!metadata || typeof metadata !== "object") return null;
   const value = (metadata as Record<string, unknown>)[AFTER_VALUE_METADATA_KEY];
   return typeof value === "boolean" ? value : null;
+}
+
+/** Whether a scan row was refused because its credential was blocked. */
+export function readCredentialBlocked(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object") return false;
+  return (metadata as Record<string, unknown>)[CREDENTIAL_BLOCKED_METADATA_KEY] === true;
+}
+
+/** What the reader sent, or null when the row does not record it. */
+export function readScannedIdentifier(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== "object") return null;
+  const value = (metadata as Record<string, unknown>)[SCANNED_IDENTIFIER_METADATA_KEY];
+  return typeof value === "string" && value.length > 0 ? value : null;
 }

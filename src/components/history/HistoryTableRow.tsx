@@ -18,7 +18,9 @@
  * live one) is what every link and photo route is BUILT from. A holder renamed
  * after this row was written therefore still navigates.
  *
- * The Details column has three modes, and they are not interchangeable:
+ * The Details column has four modes, and they are not interchangeable:
+ *   - the row's own metadata says what happened (a status transition, a
+ *     credential change, a refused scan) → that
  *   - the event changed the holder  → the field-level diff, up to three inline
  *     and the rest behind a "+N"
  *   - the event only observed it  → nothing to say
@@ -38,7 +40,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldAlert } from "lucide-react";
+import { Ban, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Popover,
@@ -52,7 +54,7 @@ import { holderDetailHref } from "@/lib/holders/return-origin";
 import { rememberHistoryScroll } from "@/lib/history/scroll-restore";
 import { readPageScroll } from "@/lib/navigation/return-scroll";
 import { excludeSystemFields } from "@/lib/fields/system";
-import { historyRowLabel, lifecycleTransitionLabel } from "@/lib/history/log-types";
+import { historyRowDetail, historyRowLabel, isDeniedScan } from "@/lib/history/log-types";
 import { formatChange, MAX_INLINE_CHANGES } from "@/lib/history/detail-format";
 import type { ActionHistoryEntry } from "@/lib/dal";
 
@@ -186,10 +188,10 @@ export default function HistoryTableRow({
   const changes = excludeSystemFields(entry.snapshotChanges);
   const inlineChanges = changes.slice(0, MAX_INLINE_CHANGES);
   const hiddenCount = changes.length - inlineChanges.length;
-  // A lifecycle row carries no snapshot — a status change is not a field
-  // change — so its Detail is the transition it recorded.
-  const lifecycleTransition =
-    entry.logType === "lifecycle" ? lifecycleTransitionLabel(entry.metadata) : null;
+  // A status transition, a credential change or a refused scan is not a field
+  // change, so its Detail is what the row recorded in its metadata.
+  const ownDetail = historyRowDetail(entry);
+  const isDenied = isDeniedScan(entry);
   const legacyDetails = entry.hasSnapshot ? null : formatLegacyDetails(entry);
 
   /** The rows scroll inside the table container, not the page — store both. */
@@ -252,12 +254,21 @@ export default function HistoryTableRow({
       {/* Action */}
       <TableCell className={CELL}>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            // Dot uses the same data-driven action color.
-            style={{ backgroundColor: accentColor }}
-            className="size-2 shrink-0 rounded-full"
-          />
-          <span className="font-semibold">{rowLabel}</span>
+          {/* Dot uses the same data-driven action color. The denied badge has its own icon. */}
+          {!isDenied && (
+            <span
+              style={{ backgroundColor: accentColor }}
+              className="size-2 shrink-0 rounded-full"
+            />
+          )}
+          {isDenied ? (
+            <Badge className="bg-state-denied border-state-denied-border text-state-denied-foreground">
+              <Ban aria-hidden strokeWidth={2} />
+              {rowLabel}
+            </Badge>
+          ) : (
+            <span className="font-semibold">{rowLabel}</span>
+          )}
           {entry.operatorOverride && (
             <Badge
               title={TEXT.OVERRIDE_TITLE}
@@ -322,8 +333,8 @@ export default function HistoryTableRow({
 
       {/* Details */}
       <TableCell className={cn(CELL, "text-[11px] text-muted-foreground")}>
-        {lifecycleTransition ? (
-          <span className="font-mono">{lifecycleTransition}</span>
+        {ownDetail !== null ? (
+          <span className="font-mono">{ownDetail}</span>
         ) : legacyDetails !== null ? (
           <span className={cn(isAction && "font-mono")}>{legacyDetails}</span>
         ) : changes.length === 0 ? (

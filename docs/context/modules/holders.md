@@ -1,6 +1,6 @@
 # Module: holders
 
-**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: the holder form and its filters handle a multi-select value
+**Last verified**: 2026-09-18 @ cc8e85a · **Last feature**: the list finds a holder by any of its cards
 
 ## Responsibility
 
@@ -106,6 +106,8 @@ If the holder's holder type has a linked `holder` design, the detail page shows 
 
 ### Holder detail (always informational)
 
+An administrator also sees the holder's cards here (`HolderCredentials`, owned by `scanning`).
+
 **Canonical invariant** (verbatim from `src/app/(dashboard)/holders/[code]/page.tsx` JSDoc):
 > *"This page does NOT log a scan entry or run auto-actions."*
 
@@ -117,7 +119,7 @@ The value grid renders `excludeSystemFields(holder.fields)`: a system field's va
 
 ### Search
 
-`searchHoldersAction` supports multi-holder-type search with a `codeContains` partial match **and** field-level filters (same 15 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
+`searchHoldersAction` supports multi-holder-type search with a `codeContains` partial match, on the holder's code or on any of its credentials (blocked ones included, so a lost card leads to its owner), **and** field-level filters (same 15 operators as the history feature: `contains`, `starts_with`, `equals_text`, `eq`, `gt`, `lt`, `gte`, `lte`, `between`, `is_true`, `is_false`, `date_eq`, `date_before`, `date_after`, `date_between`) **and** a lifecycle `status` filter (phase 3: `all` | `active` | `inactive`, where `inactive` groups inactive + expired). `archived` is never selectable — the `notArchived` scope always applies.
 
 ### View state in the URL
 

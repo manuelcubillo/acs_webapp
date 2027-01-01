@@ -226,14 +226,14 @@ describe("toEffectiveFilters", () => {
     // been reaching /history for a month while the docs said they could not.
     expect(toEffectiveFilters(base, true)).toEqual({
       holderCode: "A1",
-      logTypes: ["scan", "action", "card_edit", "lifecycle"],
+      logTypes: ["scan", "action", "card_edit", "lifecycle", "credential"],
     });
   });
 
   it("removes only `scan` when scans are hidden", () => {
     expect(toEffectiveFilters(base, false)).toEqual({
       holderCode: "A1",
-      logTypes: ["action", "card_edit", "lifecycle"],
+      logTypes: ["action", "card_edit", "lifecycle", "credential"],
     });
   });
 
