@@ -54,7 +54,7 @@ export async function resolveCredential(
     .limit(1);
 
   if (!row) {
-    throw new NotFoundError("Titular", `código:"${identifier}"`);
+    throw new NotFoundError("Titular", `código:"${identifier}"`, { isPublic: true });
   }
 
   return row;

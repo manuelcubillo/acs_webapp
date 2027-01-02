@@ -19,6 +19,7 @@
  *  4. validateBeforeActionAction returns the lifecycle gate.
  *  5. External API GET / execute deny archived and block inactive.
  *  6. The informational lookup logs nothing.
+ *  7. An unexpected failure of an auto-action reaches the client as a generic text.
  *
  * WARNING: creates and deletes real data, prefixed `__test_scanlc_`.
  */
@@ -59,6 +60,8 @@ import { createActionDefinition } from "@/lib/dal/actions";
 import { createHolder } from "@/lib/dal/holders";
 import { upsertDashboardSettings } from "@/lib/dal/dashboard-settings";
 import { archiveHolder } from "@/lib/server/lifecycle";
+import { StandardActionStrategy } from "@/lib/action-strategies";
+import { UNEXPECTED_ERROR_MESSAGE } from "@/lib/api";
 import { LIFECYCLE_SCAN_MESSAGES } from "@/lib/validation/messages";
 import type { Tenant, HolderType, Holder } from "@/lib/dal/types";
 
@@ -422,5 +425,41 @@ describe("informational lookup", () => {
     const res = await getHolderByCodeAction(`${PREFIX}I1`);
     expect(res.success).toBe(true);
     expect(await scanActionLogs(c.id)).toHaveLength(0);
+  });
+});
+
+// ─── 7. Unexpected failures ──────────────────────────────────────────────────
+
+describe("an auto-action that fails unexpectedly", () => {
+  it("does not hand the driver's message to the client, on scan or on resume", async () => {
+    await makeHolder("E1", "active");
+    // What a driver failure looks like: the SQL and its parameters in the text.
+    const driverError = new Error(`Failed query: insert … params: ${numberFieldId}`);
+    const strategy = vi
+      .spyOn(StandardActionStrategy, "handleAction")
+      .mockRejectedValue(driverError);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const scan = await executeScanWithAutoActionsAction(`${PREFIX}E1`);
+      const resume = await resumeAutoActionsAction({
+        holderCode: `${PREFIX}E1`,
+        pendingActionIds: [autoActionId],
+        overrideValidationErrors: ["forzado"],
+      });
+
+      for (const res of [scan, resume]) {
+        if (!res.success) throw new Error(res.error);
+        expect(res.data.autoActions[0]).toMatchObject({
+          success: false,
+          error: UNEXPECTED_ERROR_MESSAGE,
+        });
+      }
+      // The cause is still on the server log.
+      expect(log).toHaveBeenCalledWith(expect.any(String), driverError);
+    } finally {
+      strategy.mockRestore();
+      log.mockRestore();
+    }
   });
 });

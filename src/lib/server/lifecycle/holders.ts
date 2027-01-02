@@ -115,7 +115,7 @@ async function applyHolderTransition(
     // The row existed when we read it, so a zero-row update means its status
     // moved underneath us.
     throw new ForbiddenOperationError(
-      `Holder ${holderId} changed status concurrently; the transition was not applied. Retry.`,
+      "Holder changed status concurrently; the transition was not applied. Retry.",
     );
   }
 

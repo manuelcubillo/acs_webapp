@@ -70,7 +70,7 @@ export async function addCredential(
     .from(holders)
     .where(and(eq(holders.code, holderCode), eq(holders.tenantId, actor.tenantId)))
     .limit(1);
-  if (!holder) throw new NotFoundError("Titular", holderCode);
+  if (!holder) throw new NotFoundError("Titular", holderCode, { isPublic: true });
   assertNotArchived(holder.status);
 
   return withNewIdentifier(identifier, holder.id, actor.tenantId, async (candidate) => {
@@ -242,7 +242,7 @@ async function requireCredential(
     )
     .limit(1);
 
-  if (!row) throw new NotFoundError("Carnet", identifier);
+  if (!row) throw new NotFoundError("Carnet", identifier, { isPublic: true });
   assertNotArchived(row.holderStatus);
   if (row.status !== expected) {
     throw new ForbiddenOperationError(
@@ -293,6 +293,6 @@ async function withNewIdentifier(
   if (identifier === null) return withGeneratedCode(tryInsert);
 
   const created = await tryInsert(identifier);
-  if (created === null) throw new DuplicateCodeError(identifier, tenantId);
+  if (created === null) throw new DuplicateCodeError(identifier);
   return created;
 }

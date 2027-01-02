@@ -1,6 +1,6 @@
 # Module: infrastructure
 
-**Last feature**: continuous integration on every pull request
+**Last feature**: error messages without internal identifiers
 
 ## Responsibility
 
@@ -27,6 +27,7 @@ Everything that keeps the app running: database connection, migrations, env vars
 - `next.config.ts` — `allowedDevOrigins: ["127.0.0.1", "192.168.1.140"]`.
 - `src/lib/api/errors.ts` — `AppError`, `AuthenticationError`, `AuthorizationError`, `UnprocessableError`, `ActionResult<T>`.
 - `src/lib/api/response.ts` — `actionHandler`, `routeHandler`, `apiSuccess`, `apiError`.
+- `src/lib/api/public-error-message.ts` — `toPublicErrorMessage(err)`, `UNEXPECTED_ERROR_MESSAGE`: the text of a caught error that may be returned as data.
 - `src/lib/api/index.ts` — Barrel export.
 - `src/lib/dal/types.ts` — All Drizzle-derived types + input/output shapes.
 - `src/lib/dal/errors.ts` — `DalError`, `NotFoundError`, `ValidationError`, `ForbiddenOperationError`, `DuplicateCodeError`.
@@ -229,6 +230,11 @@ that exact violation returns `false` and must be rethrown.
 3. Update the error-mapping table in `foundation/02-conventions.md`.
 4. Update the typed `ActionResult<T>` if the new error affects client shape.
 
+⚠️ A typed error's `message` is returned to the browser as is: it names public identifiers only
+(a holder's code), never a row, tenant or user id, nor a token. `NotFoundError` keeps what was
+looked up in `identifier` and shows it only with `{ isPublic: true }`. Code that returns an error
+as data instead of throwing it uses `toPublicErrorMessage`.
+
 ## Extension points
 
 - **New API Route for external devices** → `src/app/api/<route>/route.ts`. Use `routeHandler` wrapper. Currently relies on `x-tenant-id` header (`TODO: API_AUTH`) until API key system lands, and `getTenantFromHeader` throws in production, so the whole tree answers 404 there.
@@ -243,11 +249,11 @@ that exact violation returns `false` and must be rethrown.
 
 ## Recent changes
 
+- 2027-01-02 — Messages of typed errors carry no internal identifier, and an auto-action that fails unexpectedly reports a generic text. `src/lib/dal/errors.ts`, `src/lib/api/public-error-message.ts`.
 - 2027-01-02 — Holder clean-up: `0026_drop_holder_compat.sql` drops the old-name views and the credential triggers; `0027_holder_columns.sql` renames the last `card_*` columns. 0027 must run together with its deployment. The redirects from the old routes are gone. ADR `2027-01-01-card-to-holder-rename.md`, phase 2.
 - 2027-01-02 — The Vercel CLI left `package.json`: nothing in the code used it. Run it with `npx vercel`. Transitive packages moved to patched versions, plus one `pnpm.overrides` entry (see `OPEN.md`).
 - 2027-01-01 — Migration `0024_credentials.sql`: `credentials`, `action_logs.credential_id`. ADR `2027-01-01-credentials.md`.
 - 2027-01-01 — Migration `0023_card_to_holder.sql` renames the card tables to holder tables. ADR `2027-01-01-card-to-holder-rename.md`.
-- 2027-01-01 — Continuous integration added (`.github/workflows/ci.yml`) and a `typecheck` script. `dal:check` warns in the pre-push hook and blocks in CI.
 
 _Pruned to the 5-entry cap: `src/proxy.ts` (2026-09-22) is described in
 `2026-09-22-proxy-cookie-redirect.md`, the photo cache token and key redaction (2026-09-08) are
