@@ -112,7 +112,7 @@ anterior o igual a», «es posterior o igual a») carry the meaning. ADR
 
 ### Scan validation
 
-1. Holder detail page calls `validateHolderScan` (module `actions`).
+1. Holder detail page calls `validateHolderScan` (`actions`).
 2. Per rule: if the field is optional and its value is empty the rule is skipped (`passed: true`, `skipped: true`); otherwise the evaluator runs.
 3. Returns `ScanValidationResult { passed, results[] }` with per-rule `passed`, `severity`, `message`.
 4. `ScanAlerts` renders the failing rules (errors first, then warnings). Every UI surface filters on `!passed`, so a skipped check renders nothing.
