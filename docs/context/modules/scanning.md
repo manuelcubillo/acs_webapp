@@ -21,7 +21,7 @@ Does not own action execution (see `actions`).
 
 ### Credentials
 
-- `src/lib/dal/credentials.ts` — `getHolderByCredential` (the door lookup; returns blocked credentials and archived holders too), `getScanCredentialStatus` (re-check on resume), `getPrintableCredential` (newest active physical one).
+- `src/lib/dal/credentials.ts` — `resolveCredential` (door lookup, blocked and archived included), `getHolderByCredential` (+ values), `getScanCredentialStatus` (re-check on resume), `getPrintableCredential` (newest active physical one).
 - `src/lib/server/credentials/credential-gate.ts` — `resolveCredentialGate`: `allowed` | `denied_blocked`. Pure.
 - `src/lib/server/credentials/manage.ts` — `addCredential`, `blockCredential`, `reactivateCredential`, `replaceCredential`. One SQL statement each, audit row included.
 - `src/lib/actions/credentials.ts` — The four Server Actions over them (ADMIN+). Cards are addressed by `identifier`, never by UUID.

@@ -62,15 +62,19 @@ import type {
 /**
  * Enrich raw field value rows with their definition metadata.
  * Returns an array sorted by field definition position.
+ *
+ * @param definitions - The holder type's definitions, or the pending read of
+ *   them: the two reads are independent, and waiting for both at once saves a
+ *   network round trip on Neon.
  */
 async function enrichFieldValues(
   holderId: string,
-  defs: FieldDefinition[],
+  definitions: FieldDefinition[] | Promise<FieldDefinition[]>,
 ): Promise<EnrichedFieldValue[]> {
-  const rows = await db
-    .select()
-    .from(fieldValues)
-    .where(eq(fieldValues.holderId, holderId));
+  const [defs, rows] = await Promise.all([
+    definitions,
+    db.select().from(fieldValues).where(eq(fieldValues.holderId, holderId)),
+  ]);
 
   const defsMap = new Map(defs.map((d) => [d.id, d]));
 
@@ -268,8 +272,10 @@ export async function withFieldValues(
   holder: Holder,
   tenantId: string,
 ): Promise<HolderWithFields> {
-  const defs = await getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId);
-  const fields = await enrichFieldValues(holder.id, defs);
+  const fields = await enrichFieldValues(
+    holder.id,
+    getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId),
+  );
   return { ...holder, fields };
 }
 
@@ -517,6 +523,39 @@ export async function getHolderById(
   }
 
   return withFieldValues(holder, tenantId);
+}
+
+/**
+ * Read again a holder the caller already holds, after something changed it.
+ *
+ * Same result as `getHolderById` in one round trip instead of two: the holder
+ * type is already known (it never changes), so row and values are read together.
+ *
+ * @param known    - Holder previously loaded for this tenant.
+ * @param tenantId - Tenant UUID.
+ * @throws {NotFoundError} If the holder no longer exists within the tenant.
+ */
+export async function refreshHolder(
+  known: Pick<Holder, "id" | "holderTypeId">,
+  tenantId: string,
+): Promise<HolderWithFields> {
+  const [[holder], fields] = await Promise.all([
+    db
+      .select()
+      .from(holders)
+      .where(and(eq(holders.id, known.id), eq(holders.tenantId, tenantId)))
+      .limit(1),
+    enrichFieldValues(
+      known.id,
+      getFieldDefinitionsByHolderType(known.holderTypeId, tenantId),
+    ),
+  ]);
+
+  if (!holder) {
+    throw new NotFoundError("Holder", known.id);
+  }
+
+  return { ...holder, fields };
 }
 
 /**

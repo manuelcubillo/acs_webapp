@@ -17,7 +17,7 @@ import { createHolderType } from "@/lib/dal/holder-types";
 import { addFieldDefinition } from "@/lib/dal/field-definitions";
 import { createActionDefinition } from "@/lib/dal/actions";
 import { createHolder } from "@/lib/dal/holders";
-import { executeAction, logScanEntry, getAutoExecuteActions } from "@/lib/dal/actions";
+import { executeAction, logScanEntry, getActionsForHolderType } from "@/lib/dal/actions";
 import { enablePresenceControl } from "@/lib/server/presence/provisioning";
 import { SCAN_LOG_ID_METADATA_KEY, readScanLogId } from "@/lib/dal/metadata-keys";
 import type { Tenant, HolderType, HolderWithFields } from "@/lib/dal/types";
@@ -57,6 +57,12 @@ afterAll(async () => {
   }
 });
 
+/** The holder type's auto-actions, as the operational scan picks them. */
+async function autoActionsOf(holderTypeId: string) {
+  const actions = await getActionsForHolderType(holderTypeId, tenant.id);
+  return actions.filter((a) => a.isAutoExecute);
+}
+
 /** Replays what executeScanWithAutoActionsAction does, without the auth layer. */
 async function simulateScan(): Promise<string> {
   const scanLog = await logScanEntry({
@@ -66,7 +72,7 @@ async function simulateScan(): Promise<string> {
     metadata: { method: "operational_scan", cardCode: holder.code },
   });
   const correlation = { [SCAN_LOG_ID_METADATA_KEY]: scanLog.id };
-  for (const def of await getAutoExecuteActions(holderType.id)) {
+  for (const def of await autoActionsOf(holderType.id)) {
     await executeAction({
       holderId: holder.id,
       actionDefinitionId: def.id,
@@ -116,7 +122,7 @@ describe("scan correlation via metadata.scanLogId", () => {
     });
 
     // Confirm: the client hands the id back, and resume stamps it.
-    const defs = await getAutoExecuteActions(holderType.id);
+    const defs = await autoActionsOf(holderType.id);
     for (const def of defs) {
       await executeAction({
         holderId: holder.id,
@@ -144,7 +150,7 @@ describe("scan correlation via metadata.scanLogId", () => {
     const before = (await logsFor(tenant.id)).length;
     // Auto-actions come back ordered by position, and the counter was created
     // first — pick the toggle explicitly rather than by index.
-    const defs = await getAutoExecuteActions(holderType.id);
+    const defs = await autoActionsOf(holderType.id);
     const def = defs.find((d) => d.actionType === "toggle")!;
     expect(def).toBeDefined();
 
@@ -166,7 +172,7 @@ describe("scan correlation via metadata.scanLogId", () => {
 
   it("metadataExtra cannot overwrite operator_override", async () => {
     const before = (await logsFor(tenant.id)).length;
-    const [def] = await getAutoExecuteActions(holderType.id);
+    const [def] = await autoActionsOf(holderType.id);
 
     await executeAction({
       holderId: holder.id,

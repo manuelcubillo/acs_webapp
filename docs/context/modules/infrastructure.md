@@ -11,6 +11,7 @@ Everything that keeps the app running: database connection, migrations, env vars
 - `src/lib/db/index.ts` — Lazy DB Proxy, initialized on first property access: `DB_DRIVER=neon` (default) builds `drizzle(neon(DATABASE_URL))`, `DB_DRIVER=local` a node-postgres client. Calls `assertDatabaseTarget` before building the client.
 - `src/lib/db/guard.ts` — `assertDatabaseTarget(url, context)`. Refuses a `neon.tech` host from a non-production runtime unless `ALLOW_NEON_DB=1`. Also consumed by `drizzle.config.ts` and the DB scripts. ADR `2026-08-26-environment-topology.md`.
 - `src/test/setup-integration.ts` — `setupFiles` of the vitest `integration` project. Pins the run to `TEST_DATABASE_URL` and aborts if it is missing, remote, or the same database as `DATABASE_URL`. No integration test carries its own env bootstrap.
+- `src/test/count-round-trips.ts` — `countRoundTrips(fn)`: statements sent and consecutive waits, for tests that guard latency.
 - `scripts/load-env.ts` — Env cascade for standalone scripts (`.env.local` → `.env.development` → `.env`). Import it first; a dotenv-cli overlay still wins.
 - `scripts/db/setup.ts` — `pnpm db:setup`. Creates `acs_dev` + `acs_test` if absent and migrates both.
 - `scripts/db/backfill-journal.ts` — `pnpm db:journal:sync[:test|:prod]`. Records already-applied migrations in `drizzle.__drizzle_migrations` without running DDL. Refuses if the schema does not match what it would mark applied.
