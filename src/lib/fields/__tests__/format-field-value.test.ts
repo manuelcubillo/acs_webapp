@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { formatFieldValue } from "../format-field-value";
 
-/** A stored date field: midnight, exactly as the date input saves it. */
-const DATE = new Date(2027, 7, 28);
+/** A stored date field: midnight UTC, exactly as the date input saves it. */
+const DATE = new Date("2027-08-28");
 
 describe("formatFieldValue", () => {
   describe("date", () => {
@@ -14,6 +14,18 @@ describe("formatFieldValue", () => {
       // `serializeValue` freezes dates with `toISOString()`, so this is what
       // every feed row holds.
       expect(formatFieldValue(DATE.toISOString(), "date")).toBe("28 ago 2027");
+    });
+
+    it.each([
+      ["UTC midnight", "2027-08-28T00:00:00.000Z"],
+      ["Madrid midnight in summer", "2027-08-27T22:00:00.000Z"],
+    ])("keeps the day of a date stored at %s", (_name, iso) => {
+      expect(formatFieldValue(iso, "date")).toBe("28 ago 2027");
+      expect(formatFieldValue(new Date(iso), "date")).toBe("28 ago 2027");
+    });
+
+    it("keeps the day of a date stored at Madrid midnight in winter", () => {
+      expect(formatFieldValue("2027-01-04T23:00:00.000Z", "date")).toBe("05 ene 2027");
     });
 
     it("returns an unparseable date as it is stored", () => {

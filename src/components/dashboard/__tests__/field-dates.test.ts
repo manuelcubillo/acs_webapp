@@ -15,7 +15,7 @@ import ActivityFeedEntryRow from "../ActivityFeedEntryRow";
 
 const FIELD_ID = "field-expiry";
 const LABEL = "Caducidad";
-const DATE = new Date(2027, 7, 28);
+const DATE = new Date("2027-08-28");
 const EXPECTED = "28 ago 2027";
 
 type ZoneProps = ComponentProps<typeof ActiveHolderZone>;

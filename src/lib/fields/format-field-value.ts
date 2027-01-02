@@ -12,6 +12,13 @@
 
 const LOCALE = "es-ES";
 
+/**
+ * Dates are stored as midnights, in UTC or in Madrid depending on the machine
+ * that wrote them. Read in Madrid, both fall on the intended day, and the server
+ * (UTC on Vercel) renders the same text as the browser.
+ */
+const TIME_ZONE = "Europe/Madrid";
+
 const TEXT = {
   YES: "Sí",
   NO: "No",
@@ -22,14 +29,14 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   day: "2-digit",
   month: "short",
   year: "numeric",
+  timeZone: TIME_ZONE,
 };
 
 /**
  * Format a date field, e.g. "28 ago 2027".
  *
  * Both shapes are real: a live holder carries a `Date`, while a holder snapshot
- * (every feed row) freezes it as an ISO string. Uses the local calendar day,
- * like `toDateInputValue` and `DateRenderer`, so all of them name the same day.
+ * (every feed row) freezes it as an ISO string.
  */
 function formatDateValue(value: unknown): string {
   const date = value instanceof Date ? value : new Date(String(value));
