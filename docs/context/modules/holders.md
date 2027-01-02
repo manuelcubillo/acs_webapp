@@ -44,7 +44,7 @@ Holders: creation, editing, viewing, searching, and the multiple UI representati
 ## Data model (relevant subset)
 
 - `holders(id, code, holder_type_id, tenant_id, status, archived_at, archived_by, status_before_archive, archived_via_type_id, current_snapshot_id, timestamps)` — unique `(tenant_id, code)`.
-- `field_values(id, card_id, field_definition_id, value_text, value_number, value_boolean, value_date, value_json, timestamps)`.
+- `field_values(id, holder_id, field_definition_id, value_text, value_number, value_boolean, value_date, value_json, timestamps)`.
 
 Primary lookup: `code + tenantId`. UUID is internal only.
 
@@ -226,8 +226,7 @@ Status transitions, the lifecycle scan gate and the trash view are in `modules/l
 ## Recent changes
 
 - 2027-01-01 — **A holder is born with a credential**, and `updateHolderCode` moves the credential that carried the old code. The code stays as the public number. ADR `2027-01-01-credentials.md`, door side in `modules/scanning.md`.
-- 2027-01-01 — **Cards became holders («titulares»).** Names only: tables, routes (`/cards` redirects to `/holders`), code and UI text. `card_id` / `card_type_id` stay as
-  column names on the five tables that keep theirs. Migration `0023_card_to_holder.sql`, ADR `2027-01-01-card-to-holder-rename.md`.
+- 2027-01-01 — **Cards became holders («titulares»).** Names only: tables, routes code and UI text. Migration `0023_card_to_holder.sql`, ADR `2027-01-01-card-to-holder-rename.md`.
 - 2026-09-08 — A `select` field can hold several options. `HolderForm` needed no change (`useHolderForm` values are `unknown`), but `SelectInput` gained a checkbox-popover variant, `SelectRenderer` renders one chip per selection, and the holder-list text filters now match inside `value_json`. ADR `2026-09-08-multi-select-storage.md`.
 - 2026-09-08 — **Photo keys stop leaking, and photo URLs gained a version.** `getHolderByCodeAction` — the manual-action refresh path — was shipping the raw storage object key to the browser: `stripHolderListPhotoKeys` only ever covered the three list producers, and the two scan paths signed via `signScanResultPhotos` while this one did neither. All three single-holder paths now share `stripHolderPhotoKeys`; `signScanResultPhotos` is gone, since ADR `2026-08-25` had already moved `ActiveHolderZone` off reading the value as a URL. `signHolderPhotos` survives only for the design-preview renderer and the external API. Knock-on caught in the same pass: `feed-entries.ts` tested `typeof f.value === "string"` for photo presence, which silently dropped every feed thumbnail once the value became a boolean — it now tests truthiness. Separately, `PhotoRenderer` / `DynamicFieldRenderer` take an `updatedAt` (the holder's) threaded from all three holder views, so a replaced photo busts the browser cache. ADRs `2026-09-08-card-payload-photo-key-redaction.md`, `2026-09-08-photo-cache-version-token.md`.
 - 2026-08-28 — **Holder snapshots, read path (A2).** `updateHolderCode` now versions the holder and writes its own `card_edit` row (the code is part of the payload, so a rename was previously folded into whatever event happened next). New pure `diff.ts` (13 unit tests) and `project.ts`, plus server-only `resolve.ts`; `project.ts` is split out of `resolve.ts` because the CLIENT feed builder must import the projection and `resolve.ts` touches the DB. Two shipped tests that asserted an English `NotFoundError` message against the Spanish one were corrected. `/history` and the feed now render frozen values — see those modules. 26 tests added; suite 641/641. ADR `2026-08-28-card-snapshots-read-path.md`.

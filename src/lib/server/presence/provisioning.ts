@@ -86,7 +86,7 @@ export async function enablePresenceControl(
     existing_field AS (
       SELECT fd.id, fd.is_active, fd.label
       FROM field_definitions fd, target t
-      WHERE fd.card_type_id = t.id
+      WHERE fd.holder_type_id = t.id
         AND fd.is_system = true
         AND fd.field_type = 'boolean'
         AND fd.name = ${PRESENCE_FIELD_NAME}
@@ -95,7 +95,7 @@ export async function enablePresenceControl(
     ),
     inserted_field AS (
       INSERT INTO field_definitions
-        (card_type_id, name, label, field_type, is_required, position, is_system, is_active)
+        (holder_type_id, name, label, field_type, is_required, position, is_system, is_active)
       SELECT
         t.id,
         ${PRESENCE_FIELD_NAME},
@@ -103,7 +103,7 @@ export async function enablePresenceControl(
         'boolean',
         false,
         COALESCE(
-          (SELECT MAX(fd.position) + 1 FROM field_definitions fd WHERE fd.card_type_id = t.id),
+          (SELECT MAX(fd.position) + 1 FROM field_definitions fd WHERE fd.holder_type_id = t.id),
           0
         ),
         true,
@@ -132,7 +132,7 @@ export async function enablePresenceControl(
     existing_action AS (
       SELECT ad.id
       FROM action_definitions ad, target t
-      WHERE ad.card_type_id = t.id
+      WHERE ad.holder_type_id = t.id
         AND ad.is_system = true
         AND ad.action_type = 'toggle'
       ORDER BY ad.created_at
@@ -140,7 +140,7 @@ export async function enablePresenceControl(
     ),
     inserted_action AS (
       INSERT INTO action_definitions
-        (card_type_id, name, action_type, target_field_definition_id, config,
+        (holder_type_id, name, action_type, target_field_definition_id, config,
          position, is_auto_execute, is_operator_visible, is_system, is_active)
       SELECT
         t.id,
@@ -149,7 +149,7 @@ export async function enablePresenceControl(
         (SELECT id FROM resolved_field),
         NULL,
         COALESCE(
-          (SELECT MAX(ad.position) + 1 FROM action_definitions ad WHERE ad.card_type_id = t.id),
+          (SELECT MAX(ad.position) + 1 FROM action_definitions ad WHERE ad.holder_type_id = t.id),
           0
         ),
         true,
@@ -254,7 +254,7 @@ export async function disablePresenceControl(
         is_active  = false,
         updated_at = now()
       FROM target t
-      WHERE fd.card_type_id = t.id
+      WHERE fd.holder_type_id = t.id
         AND fd.is_system = true
         AND fd.name = ${PRESENCE_FIELD_NAME}
         AND fd.is_active = true
@@ -265,7 +265,7 @@ export async function disablePresenceControl(
         is_active  = false,
         updated_at = now()
       FROM target t
-      WHERE ad.card_type_id = t.id
+      WHERE ad.holder_type_id = t.id
         AND ad.is_system = true
         AND ad.action_type = 'toggle'
         AND ad.is_active = true

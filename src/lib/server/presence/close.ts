@@ -122,7 +122,7 @@ export async function closeAllPresence(
       JOIN field_definitions fd
         ON fd.id = ct.presence_field_definition_id
       JOIN action_definitions ad
-        ON ad.card_type_id = ct.id
+        ON ad.holder_type_id = ct.id
        AND ad.is_active = true
        AND ad.target_field_definition_id = ct.presence_field_definition_id
       WHERE ct.tenant_id = ${tenantId}::uuid
@@ -143,7 +143,7 @@ export async function closeAllPresence(
       JOIN holders c
         ON c.holder_type_id = pt.holder_type_id
       JOIN field_values fv
-        ON fv.card_id = c.id
+        ON fv.holder_id = c.id
        AND fv.field_definition_id = pt.field_definition_id
       WHERE fv.value_boolean = true
     ),
@@ -158,7 +158,7 @@ export async function closeAllPresence(
       -- Driven by the UPDATE's RETURNING, so exactly one row per value that
       -- actually changed.
       INSERT INTO action_logs
-        (tenant_id, card_id, action_definition_id, log_type, executed_by, metadata)
+        (tenant_id, holder_id, action_definition_id, log_type, executed_by, metadata)
       SELECT
         ${tenantId}::uuid,
         t.holder_id,

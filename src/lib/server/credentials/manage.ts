@@ -199,7 +199,7 @@ function setBlocked(credentialId: string, reason: string, actor: CredentialActor
 function insertLog(actor: CredentialActor, meta: CredentialAuditMeta): SQL {
   return sql`
     INSERT INTO action_logs
-      (tenant_id, card_id, log_type, executed_by, credential_id, metadata)
+      (tenant_id, holder_id, log_type, executed_by, credential_id, metadata)
     SELECT ${actor.tenantId}::uuid, changed.holder_id, 'credential',
            ${actor.userId}, changed.id, ${JSON.stringify(meta)}::jsonb
     FROM changed

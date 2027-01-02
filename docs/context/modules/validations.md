@@ -34,7 +34,7 @@ Critical invariant: scan validations **inform**, never **block** actions.
 
 ## Data model (relevant subset)
 
-- `scan_validations(id, card_type_id, field_definition_id, rule, value jsonb, error_message, severity, position, is_active, ...)`
+- `scan_validations(id, holder_type_id, field_definition_id, rule, value jsonb, error_message, severity, position, is_active…)`
 - `field_definitions.validation_rules` (jsonb) — source for form validation.
 
 ## Supported rules

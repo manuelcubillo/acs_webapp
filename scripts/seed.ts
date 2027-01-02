@@ -255,8 +255,7 @@ async function seed() {
 
   console.log(`✓ Holders: ${holdersData.length}`);
 
-  // One physical card each. `onConflictDoNothing` because, until the clean-up of
-  // migration 0024, a trigger already creates it.
+  // One physical card each: without a credential a holder cannot be scanned.
   await db
     .insert(schema.credentials)
     .values(
@@ -265,8 +264,7 @@ async function seed() {
         holderId: h.id,
         identifier: h.code,
       })),
-    )
-    .onConflictDoNothing();
+    );
 
   // ─── Field Values ─────────────────────────────────────────────────────────
 
