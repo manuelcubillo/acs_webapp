@@ -37,7 +37,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 ### Migrated from module `Open TODOs` / `Future considerations`
 
 - [ ] 2026-04-19 · actions · Atomicity — revisit when/if a transaction-capable driver replaces Neon HTTP, or add a compensating-write strategy.
-- [ ] 2026-08-28 · actions · **R3 — insufficient-balance validation for the invitation tenant.** Scan-time `warning` + a real block at `GUEST_ENTRY` riding `allow_override_on_error`, `GUEST_EXIT` never gated. Must gate purchase-mode (R4) holders too — neither model has a floor. Not implementable inside the strategy: the seam sits below where scan results are assembled, and `ActionStrategyContext` carries neither `operatorOverride` nor `allowOverrideOnError`. The gate belongs inside `executeAction`, not per-caller (the external route bypasses caller-level gates). Must **not** use `scan_validations` — that model is a conjunction, the real condition is a sum. See ADR `2026-08-27-invitation-accounting.md`.
 - [ ] 2026-08-28 · actions · **Invitation audit trail is incomplete** — `half_spent` / `half_refunded` / `none` log `before_value === after_value`; the real mutation is an unlogged `setFieldValue`. See the same TODO in `history` / `dashboard`.
 - [ ] 2026-08-28 · actions · **Possible unlogged writes on the invitation tenant** — the pre-2026-08-27 stub was live code (a name-matched `accesos` branch with a floating `.then()`), not the safe no-op ADR `2026-07-09` claimed.
 - [ ] 2026-04-19 · actions · Plugin/handler registry for `executeAction` extensibility (no code tag; design not started).
@@ -112,6 +111,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 ## Done
 
+- [x] 2026-08-28 · actions · R3, insufficient-balance validation for the invitation tenant. Closed 2027-01-02, ADR `2027-01-02-invitation-balance-gate.md`.
 - [x] 2026-09-19 · holders · `src/components/holders/HolderForm.tsx:23` user-facing text reads "automaticamenteupda"; `MIN_LENGTH` is imported at `:12` and unused. Fixed 2027-01-01 with the holder rename.
 - [x] 2026-04-29 · infrastructure · Janitor cron for orphaned photo objects (replacement uploads write a new key; the previous one is left for an out-of-band sweep). Would follow the `/api/cron/*` + `vercel.json` pattern established by the purge job. ADR `2026-04-27-photo-storage-r2-minio.md` describes a weekly janitor that was never built. Closed 2027-01-01: built as part of the daily purge job, ADR `2027-01-01-unused-photo-cleanup.md`.
 - [x] 2026-08-28 · infrastructure · Production's `__drizzle_migrations` is still empty. Run `pnpm db:journal:sync:prod` before the next `db:migrate:prod`. Closed 2027-01-01: the production backup of that day holds all 23 journal entries (0000–0022), hash and timestamp matching.

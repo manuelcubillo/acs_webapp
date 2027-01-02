@@ -52,6 +52,7 @@ import {
   hasErrorLevelFailures,
   getErrorLevelChecks,
 } from "@/lib/validation/scan-validator";
+import { OVERRIDE_REQUIRED_CODE, buildActionRefusalCheck } from "@/lib/validation/action-refusal";
 // Import the gate helpers from the pure module (not the barrel) so the client
 // bundle never pulls in the DB-backed lifecycle service.
 import { buildLifecycleScanCheck } from "@/lib/server/lifecycle/scan-gate";
@@ -325,6 +326,19 @@ export default function DashboardView({
     });
 
     if (!execResult.success) {
+      // Refused, but the operator may authorise it. Ask, on top of whatever was
+      // already confirmed: the retry has to carry every reason.
+      if (execResult.code === OVERRIDE_REQUIRED_CODE) {
+        const action = manualActions.find((a) => a.id === actionId);
+        setPendingManualActionId(actionId);
+        setPendingManualActionName(action?.name ?? TEXT.ERR_ACTION);
+        setManualActionModalErrors([
+          ...(overrideErrors ?? []),
+          buildActionRefusalCheck(execResult.error),
+        ]);
+        setShowManualActionModal(true);
+        return;
+      }
       setManualActionError(execResult.error ?? TEXT.ERR_EXEC);
       return;
     }
@@ -425,11 +439,13 @@ export default function DashboardView({
     setShowManualActionModal(false);
     setIsConfirmingManualAction(true);
     setIsExecutingActionId(pendingManualActionId);
+    // Cleared before running, not after: the execution may reopen the modal
+    // with a new reason, and that must survive.
+    setPendingManualActionId(null);
 
     try {
       await executeAndRefresh(pendingManualActionId, true, manualActionModalErrors);
     } finally {
-      setPendingManualActionId(null);
       setIsConfirmingManualAction(false);
       setIsExecutingActionId(null);
     }

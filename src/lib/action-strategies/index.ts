@@ -20,3 +20,4 @@ export { StandardActionStrategy } from "./standard-strategy";
 export { InvitationActionStrategy } from "./invitation-strategy";
 export { resolveActionStrategy } from "./resolve-strategy";
 export { createActionStrategyContext } from "./context";
+export { validateHolderScan, type ScanCheckSources } from "./scan-checks";

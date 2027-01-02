@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import {
+  ActionRefusedError,
   NotFoundError,
   ValidationError,
   ForbiddenOperationError,
@@ -86,6 +87,9 @@ function normaliseActionError(err: unknown): ActionResult<never> {
   if (err instanceof ForbiddenOperationError) {
     return { success: false, error: err.message, code: "FORBIDDEN_OPERATION" };
   }
+  if (err instanceof ActionRefusedError) {
+    return { success: false, error: err.message, code: err.code };
+  }
 
   // Unknown — don't leak internals in production.
   console.error("[actionHandler] Unhandled error:", err);
@@ -152,6 +156,10 @@ export async function routeHandler(
     }
     if (err instanceof ForbiddenOperationError) {
       return apiError(err.message, 422, "FORBIDDEN_OPERATION");
+    }
+    if (err instanceof ActionRefusedError) {
+      // A device has nobody to authorise it, so the refusal is always final.
+      return apiError(err.message, 422, "ACTION_BLOCKED");
     }
     if (err instanceof ZodError) {
       return apiError("Validation failed", 422, "VALIDATION_ERROR");

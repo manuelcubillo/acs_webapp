@@ -29,6 +29,7 @@ import PresenceControl from "@/components/presence/PresenceControl";
 import { Label } from "@/components/ui/label";
 import type { ActionDefinitionWithField, ActionExecutionResult } from "@/lib/dal/types";
 import { executeActionAction } from "@/lib/actions/actions";
+import { OVERRIDE_REQUIRED_CODE } from "@/lib/validation/action-refusal";
 
 const TEXT = {
   SECTION:       "Acciones",
@@ -93,6 +94,12 @@ interface HolderActionsProps {
   warningMode?: boolean;
   onActionClick?: (actionId: string, actionName: string) => void;
   /**
+   * Called when the server refuses an action that an operator may authorise.
+   * The parent owns the confirmation modal; without it the reason shows as an
+   * error.
+   */
+  onOverrideRequired?: (actionId: string, actionName: string, reason: string) => void;
+  /**
    * When true, only `is_operator_visible` actions are rendered.
    *
    * This replaced a `!isAutoExecute` filter. The two used to be the same thing;
@@ -135,6 +142,7 @@ export default function HolderActions({
   disabled = false,
   warningMode = false,
   onActionClick,
+  onOverrideRequired,
   onlyOperatorVisible = false,
   toggleStates = {},
   presenceActionDefinitionId = null,
@@ -186,6 +194,8 @@ export default function HolderActions({
     if (res.success) {
       setFeedback({ actionId: action.id, result: res.data });
       onActionExecuted?.();
+    } else if (res.code === OVERRIDE_REQUIRED_CODE && onOverrideRequired) {
+      onOverrideRequired(action.id, action.name, res.error);
     } else {
       setErrorMsg(res.error ?? TEXT.FALLBACK_ERR);
     }

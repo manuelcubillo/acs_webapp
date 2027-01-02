@@ -112,11 +112,11 @@ anterior o igual a», «es posterior o igual a») carry the meaning. ADR
 
 ### Scan validation
 
-1. Holder detail page calls `validateScan(holder, scanValidations)`.
+1. Holder detail page calls `validateHolderScan` (module `actions`): `validateScan(holder.fields, rules)` plus the tenant strategy's own checks.
 2. Per rule: if the field is optional and its value is empty the rule is skipped (`passed: true`, `skipped: true`); otherwise the evaluator runs.
 3. Returns `ScanValidationResult { passed, results[] }` with per-rule `passed`, `severity`, `message`.
 4. `ScanAlerts` renders the failing rules (errors first, then warnings). Every UI surface filters on `!passed`, so a skipped check renders nothing.
-5. After a successful action on the holder detail page, `HolderDetailClient.refreshHolder` calls `getHolderByCodeAction`, which re-runs `validateScan` server-side and returns the new result.
+5. After a successful action on the holder detail page, `HolderDetailClient.refreshHolder` calls `getHolderByCodeAction`, which re-runs `validateHolderScan` server-side and returns the new result.
 
 ## Extension points
 

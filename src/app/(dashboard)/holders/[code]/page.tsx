@@ -19,6 +19,7 @@ import {
   getDashboardSettings,
   getScanValidationsByHolderType,
   listDesignsForHolderType,
+  getTenantById,
 } from "@/lib/dal";
 import { signHolderPhotos, stripHolderPhotoKeys } from "@/lib/dal/photo-urls";
 import {
@@ -27,7 +28,8 @@ import {
   type RawOriginParams,
 } from "@/lib/holders/return-origin";
 import { signPhotoForReadOptional } from "@/lib/storage/read";
-import { validateScan, hasErrorLevelFailures } from "@/lib/validation/scan-validator";
+import { hasErrorLevelFailures } from "@/lib/validation/scan-validator";
+import { validateHolderScan } from "@/lib/action-strategies";
 import { resolveLifecycleGate } from "@/lib/server/lifecycle";
 import type { CardDesignLayout } from "@/lib/card-designs/types";
 import DashboardShell from "@/components/layout/DashboardShell";
@@ -106,7 +108,7 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
 
   // Fetch actions, scan validations, dashboard settings, linked designs, and
   // the current user's topbar profile in parallel
-  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds, printableCredential, holderCredentials] = await Promise.all([
+  const [actions, svRules, settings, linkedDesigns, userProfile, presenceActionIds, printableCredential, holderCredentials, tenant] = await Promise.all([
     getActionsForHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getScanValidationsByHolderType(raw.holderTypeId, tenantId).catch(() => []),
     getDashboardSettings(tenantId).catch(() => null),
@@ -119,6 +121,7 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
     getPrintableCredential(raw.id, tenantId),
     // Managing cards is an administrator's job; operators never receive the list.
     isAdmin ? listHolderCredentials(raw.id, tenantId) : null,
+    getTenantById(tenantId),
   ]);
 
   // The one action that renders as "Entrada / Salida" rather than a generic
@@ -126,7 +129,11 @@ export default async function HolderDetailPage({ params, searchParams }: HolderD
   const presenceActionDefinitionId = presenceActionIds[raw.holderTypeId] ?? null;
 
   // Run scan validations (pure, never throws)
-  const scanResult = validateScan(raw.fields, svRules);
+  const scanResult = validateHolderScan(raw.fields, {
+    rules: svRules,
+    actions,
+    scanStrategy: tenant.scanStrategy,
+  });
 
   // Lifecycle gate — gates the action buttons and is surfaced by the status
   // badge. The detail page itself stays informational (no scan log, no

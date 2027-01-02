@@ -21,12 +21,14 @@ import type {
   GetHolderActionHistoryOptions,
   StrategyAction,
 } from "../types";
+import { INVITATION_BALANCE_MESSAGES } from "@/lib/validation/messages";
 import { StandardActionStrategy } from "../standard-strategy";
 import {
   INVITATION_CONFIG,
   InvitationActionStrategy,
   buildRefundCounters,
   countSettlements,
+  canPayEntry,
   decideEntry,
   decideExit,
   earliestExecutedAt,
@@ -266,15 +268,30 @@ describe("decideEntry — R1", () => {
     });
   });
 
-  it("R1.2 interim: drives INVITATIONS negative when the balance is already 0", () => {
-    // Accepted interim behaviour until R3 (insufficient-balance validation)
-    // lands. If this test ever fails, R3 was implemented — update it, do not
-    // "fix" the strategy back.
+  it("R1.2 drives INVITATIONS negative at 0: the cost of an AUTHORISED entry", () => {
+    // Whether the entry may happen is `canPayEntry`'s question, not this one's.
     expect(decideEntry({ invitations: 0, halfInvitations: 0 })).toEqual({
       settlement: "full_spent",
       next: { invitations: -1, halfInvitations: 0 },
     });
     expect(decideEntry({ invitations: -3, halfInvitations: 0 }).next.invitations).toBe(-4);
+  });
+});
+
+// ─── R3 · insufficient balance ───────────────────────────────────────────────
+
+describe("canPayEntry — R3", () => {
+  it.each([
+    [{ invitations: 1, halfInvitations: 0 }, true],
+    [{ invitations: 0, halfInvitations: 1 }, true],
+    // The half credit is spent first, so the debt does not matter.
+    [{ invitations: -3, halfInvitations: 1 }, true],
+    [{ invitations: 0, halfInvitations: 0 }, false],
+    [{ invitations: -1, halfInvitations: 0 }, false],
+    // Less than a whole invitation would end below zero.
+    [{ invitations: 0.5, halfInvitations: 0 }, false],
+  ])("%o → %s", (balances, expected) => {
+    expect(canPayEntry(balances)).toBe(expected);
   });
 });
 
@@ -576,7 +593,7 @@ describe("handleAction — GUEST_ENTRY", () => {
     expect(result.metadata?.invitationSettlement).toBe("half_spent");
   });
 
-  it("goes negative at zero balance (interim, pending R3)", async () => {
+  it("R3.2 states the refusal at zero balance, having written nothing", async () => {
     const { ctx, writes } = fakeContext({
       actionId: ENTRY_ACTION,
       invitations: 0,
@@ -585,6 +602,9 @@ describe("handleAction — GUEST_ENTRY", () => {
 
     const result = await InvitationActionStrategy.handleAction(ctx);
 
+    // `executeAction` decides what to do with the refusal; the settlement is what
+    // an authorised retry will persist.
+    expect(result.refusalReason).toBe(INVITATION_BALANCE_MESSAGES.insufficient);
     expect(result.newValue).toBe(-1);
     expect(writes).toEqual([]);
     expect(result.metadata?.invitationSettlement).toBe("full_spent");

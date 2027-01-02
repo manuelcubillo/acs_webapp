@@ -39,6 +39,7 @@ import {
   logScanEntry,
   executeAction,
   getDashboardSettings,
+  getTenantById,
 } from "@/lib/dal";
 import {
   CREDENTIAL_BLOCKED_METADATA_KEY,
@@ -64,12 +65,12 @@ import {
   type CredentialGateResult,
 } from "@/lib/server/credentials/credential-gate";
 import {
-  validateScan,
   hasErrorLevelFailures,
   getErrorLevelChecks,
   type ScanValidationResult,
 } from "@/lib/validation/scan-validator";
 import { CREDENTIAL_SCAN_MESSAGES } from "@/lib/validation/messages";
+import { validateHolderScan, type ScanCheckSources } from "@/lib/action-strategies";
 import {
   stripHolderPhotoKeys,
   stripHolderListPhotoKeys,
@@ -111,6 +112,22 @@ function stripScanResultPhotos(
     ...result,
     data: { ...result.data, holder: stripHolderPhotoKeys(result.data.holder) },
   };
+}
+
+/**
+ * Load what evaluating a holder's scan checks needs, in one parallel wave.
+ * The scan pipelines load the same pieces inside their own wave instead.
+ */
+async function loadScanCheckSources(
+  holderTypeId: string,
+  tenantId: string,
+): Promise<ScanCheckSources> {
+  const [rules, actions, tenant] = await Promise.all([
+    getScanValidationsByHolderType(holderTypeId, tenantId),
+    getActionsForHolderType(holderTypeId, tenantId),
+    getTenantById(tenantId),
+  ]);
+  return { rules, actions, scanStrategy: tenant.scanStrategy };
 }
 
 // ─── Zod schemas ─────────────────────────────────────────────────────────────
@@ -182,8 +199,10 @@ export async function getHolderByCodeAction(
 
     // Run scan validations (never throws — informational only). Validated on
     // the raw holder: the rules read typed values, never photo keys.
-    const svRules = await getScanValidationsByHolderType(holder.holderTypeId, tenantId);
-    const scanResult = validateScan(holder.fields, svRules);
+    const scanResult = validateHolderScan(
+      holder.fields,
+      await loadScanCheckSources(holder.holderTypeId, tenantId),
+    );
 
     // Both callers are client components that address photos through the
     // stable route, so the key must not cross — see `stripHolderPhotoKeys`.
@@ -259,7 +278,7 @@ export async function executeScanWithAutoActionsAction(
     //    auto-action below stamps it into metadata.scanLogId, which is what
     //    groups them under this scan in the feed. It is also returned to the
     //    client so a paused scan can hand it back to resumeAutoActionsAction.
-    const [scanLog, holder, svRules, typeActions, settings] = await Promise.all([
+    const [scanLog, holder, svRules, typeActions, settings, tenant] = await Promise.all([
       logScanEntry({
         holderId: scannedHolder.id,
         tenantId,
@@ -275,7 +294,13 @@ export async function executeScanWithAutoActionsAction(
       getScanValidationsByHolderType(scannedHolder.holderTypeId, tenantId),
       getActionsForHolderType(scannedHolder.holderTypeId, tenantId),
       getDashboardSettings(tenantId),
+      getTenantById(tenantId),
     ]);
+    const checkSources: ScanCheckSources = {
+      rules: svRules,
+      actions: typeActions,
+      scanStrategy: tenant.scanStrategy,
+    };
     const autoActionDefs = typeActions.filter((a) => a.isAutoExecute);
     /** Controls the panel offers. Independent of `isAutoExecute`. */
     const manualActions = typeActions.filter((a) => a.isOperatorVisible);
@@ -308,7 +333,7 @@ export async function executeScanWithAutoActionsAction(
     };
 
     // 3. Initial scan validations (pure — never throws) and override policy.
-    const baseScanResult = validateScan(holder.fields, svRules);
+    const baseScanResult = validateHolderScan(holder.fields, checkSources);
     const allowOverride = settings?.allowOverrideOnError ?? false;
 
     // 4. Evaluate the lifecycle gate once — the holder status does not change
@@ -439,7 +464,7 @@ export async function executeScanWithAutoActionsAction(
           collectSnapshots(autoActions),
         ]);
         holderAfterActions = updatedHolder;
-        const revalidation = validateScan(updatedHolder.fields, svRules);
+        const revalidation = validateHolderScan(updatedHolder.fields, checkSources);
         currentValidationResult = revalidation;
 
         if (hasErrorLevelFailures(revalidation)) {
@@ -542,14 +567,20 @@ export async function resumeAutoActionsAction(
 
     // 2. Everything else the resume needs, loaded together. Settings are read
     //    again because they may have changed while the modal was open.
-    const [settings, scanCredentialStatus, svRules, typeActions] = await Promise.all([
+    const [settings, scanCredentialStatus, svRules, typeActions, tenant] = await Promise.all([
       getDashboardSettings(tenantId),
       input.scanLogId
         ? getScanCredentialStatus(input.scanLogId, holder.id, tenantId)
         : null,
       getScanValidationsByHolderType(holder.holderTypeId, tenantId),
       getActionsForHolderType(holder.holderTypeId, tenantId),
+      getTenantById(tenantId),
     ]);
+    const checkSources: ScanCheckSources = {
+      rules: svRules,
+      actions: typeActions,
+      scanStrategy: tenant.scanStrategy,
+    };
     const allowOverride = settings?.allowOverrideOnError ?? false;
     const manualActions = typeActions.filter((a) => a.isOperatorVisible);
 
@@ -571,7 +602,7 @@ export async function resumeAutoActionsAction(
     }
 
     // 3. Run current validations for final state tracking
-    const initialScanResult = validateScan(holder.fields, svRules);
+    const initialScanResult = validateHolderScan(holder.fields, checkSources);
 
     const autoActions: AutoActionResult[] = [];
     let currentValidationResult = initialScanResult;
@@ -616,7 +647,7 @@ export async function resumeAutoActionsAction(
         // Re-read the holder and re-validate after each action
         const updatedHolder = await refreshHolder(holder, tenantId);
         holderAfterActions = updatedHolder;
-        const revalidation = validateScan(updatedHolder.fields, svRules);
+        const revalidation = validateHolderScan(updatedHolder.fields, checkSources);
         currentValidationResult = revalidation;
 
         if (hasErrorLevelFailures(revalidation)) {
@@ -729,13 +760,15 @@ export async function validateBeforeActionAction(
   return actionHandler(async () => {
     const { tenantId } = await requireOperator();
     const holder = await getHolderById(holderId, tenantId);
-    const svRules = await getScanValidationsByHolderType(holder.holderTypeId, tenantId);
-    const scanResult = validateScan(holder.fields, svRules);
+    const [sources, settings] = await Promise.all([
+      loadScanCheckSources(holder.holderTypeId, tenantId),
+      getDashboardSettings(tenantId),
+    ]);
+    const scanResult = validateHolderScan(holder.fields, sources);
 
     // Lifecycle gate so the client can pre-empt a denied/blocked action or open
     // the override modal for a switched-off holder. Server-side enforcement still
     // happens in executeActionAction (this is a hint, not the gate of record).
-    const settings = await getDashboardSettings(tenantId);
     const lifecycleGate = resolveLifecycleGate(
       holder.status,
       settings?.allowOverrideOnError ?? false,
