@@ -32,12 +32,14 @@ import {
   TrendingDown,
   CheckSquare,
   Square,
+  Repeat2,
   AlertCircle,
   AlertTriangle,
   CircleDot,
   CircleOff,
+  type LucideIcon,
 } from "lucide-react";
-import type { ActionDefinitionWithField, ScanValidationWithField, FieldType } from "@/lib/dal";
+import type { ActionDefinitionWithField, ActionType, ScanValidationWithField, FieldType } from "@/lib/dal";
 import { getScanRuleLabel } from "@/lib/validation/scan-rules";
 import { countValidationRules, getSelectOptions } from "@/lib/validation/rules";
 
@@ -72,12 +74,14 @@ const TEXT = {
 // ─── Action type display metadata ─────────────────────────────────────────────
 // Decorative action-type categories (NOT access-control state). Uses the
 // Tailwind emerald/rose palette + brand/neutral tokens, matching HolderActions.tsx.
-const ACTION_TYPE_META_DETAIL = {
+// Keyed by `ActionType` so the build fails when a new type has no entry here.
+const ACTION_TYPE_META_DETAIL: Record<ActionType, { icon: LucideIcon; classes: string; label: string }> = {
   increment: { icon: TrendingUp,   classes: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400", label: "Incrementar" },
   decrement: { icon: TrendingDown, classes: "bg-rose-500/15 text-rose-600 dark:text-rose-400", label: "Decrementar" },
   check:     { icon: CheckSquare,  classes: "bg-accent text-primary", label: "Marcar Sí" },
   uncheck:   { icon: Square,       classes: "bg-muted text-muted-foreground", label: "Marcar No" },
-} as const;
+  toggle:    { icon: Repeat2,      classes: "bg-sky-500/15 text-sky-600 dark:text-sky-400", label: "Alternar" },
+};
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -300,7 +304,7 @@ export default async function HolderTypeDetailPage({ params }: PageProps) {
             ) : (
               <div className="flex flex-col gap-2 px-3.5 py-3">
                 {activeActions.map((action) => {
-                  const actionMeta = ACTION_TYPE_META_DETAIL[action.actionType as keyof typeof ACTION_TYPE_META_DETAIL] ?? ACTION_TYPE_META_DETAIL.increment;
+                  const actionMeta = ACTION_TYPE_META_DETAIL[action.actionType];
                   const Icon = actionMeta.icon;
                   const amount = (action.config as { amount?: number } | null)?.amount;
                   return (
