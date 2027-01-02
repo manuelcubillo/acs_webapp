@@ -417,7 +417,8 @@ npx neonctl@latest branches reset test --parent
 
 ## Tareas pendientes
 
-Dos cosas que no se pueden hacer desde aquí porque tocan producción:
+Dos cosas que no se pueden hacer desde aquí porque tocan producción. La CLI de
+Vercel no es una dependencia del proyecto: `npx vercel` la descarga al usarla.
 
 ### 1. Activar el cron de purga en producción
 
