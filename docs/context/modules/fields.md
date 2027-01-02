@@ -87,7 +87,7 @@ Read them **only** via `getSelectOptions(validationRules)` / `getAllowMultiple(v
 
 **Multiple selection.** `SelectInput` renders a shadcn `Select` when the field is single and a popover of checkboxes when `allowMultiple` is on, emitting `string[] | null` (never `[]`). `SelectRenderer` renders one chip per selection. Both read the SHAPE of the value, not the rule, so a field toggled back to single still shows what the holder holds — the input coerces a stored array to its first item rather than blanking the control.
 
-⚠️ **Four surfaces format a select value** and each has its own helper: `SelectRenderer` plus the `formatValue` / `formatFieldValue` functions in `HistoryTableRow`, `ActivityFeedEntryRow` and `ActiveHolderZone`. All four handle an array; a fifth that does not would degrade to `String(["a","b"])` → `"a,b"` rather than erroring.
+⚠️ **Three places turn a value into text**: the `*Renderer`s, `formatFieldValue` (`src/lib/fields/format-field-value.ts`: panel, feed, presence) and `formatValue` in `HistoryTableRow`. All handle an array; a fourth would degrade to `"a,b"`. Reuse one.
 
 An option may contain **any** character, commas included. The previous editor was one comma-separated input that re-split on every keystroke, so `"Portal 1, bajo A"` was unstorable.
 
