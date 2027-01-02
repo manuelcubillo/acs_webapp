@@ -930,10 +930,10 @@ async function syncHolderUpdatedAt(): Promise<void> {
     UPDATE holders c
     SET updated_at = latest.at
     FROM (
-      SELECT card_id AS holder_id, max(executed_at) AS at
+      SELECT holder_id, max(executed_at) AS at
       FROM action_logs
       WHERE tenant_id = ${TENANT_ID}::uuid
-      GROUP BY card_id
+      GROUP BY holder_id
     ) AS latest
     WHERE c.id = latest.holder_id
       AND c.tenant_id = ${TENANT_ID}::uuid
@@ -1010,11 +1010,11 @@ async function report(target: Target): Promise<void> {
   const rows = await db.execute<{ label: string; total: number }>(sql`
     SELECT 'titulares' AS label, count(*)::int AS total FROM holders WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'valores', count(*)::int FROM field_values fv
-      JOIN holders c ON c.id = fv.card_id WHERE c.tenant_id = ${TENANT_ID}::uuid
+      JOIN holders c ON c.id = fv.holder_id WHERE c.tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'instantáneas', count(*)::int FROM holder_snapshots WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'registros', count(*)::int FROM action_logs WHERE tenant_id = ${TENANT_ID}::uuid
     UNION ALL SELECT 'dentro ahora', count(*)::int FROM field_values fv
-      JOIN holders c ON c.id = fv.card_id
+      JOIN holders c ON c.id = fv.holder_id
       JOIN holder_types ct ON ct.id = c.holder_type_id
       WHERE c.tenant_id = ${TENANT_ID}::uuid
         AND fv.field_definition_id = ct.presence_field_definition_id

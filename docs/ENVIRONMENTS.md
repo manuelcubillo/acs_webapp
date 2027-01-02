@@ -418,6 +418,9 @@ npx neonctl@latest branches reset test --parent
 
 ## Tareas pendientes
 
+La CLI de Vercel no es una dependencia del proyecto: `npx vercel` la descarga al
+usarla.
+
 ### Rotar `BETTER_AUTH_SECRET` de producción
 
 Hoy producción usa el mismo secreto que había en `.env.local` y `.env.docker`.

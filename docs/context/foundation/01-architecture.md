@@ -13,12 +13,12 @@ Fixed system columns plus dynamic fields via **FieldDefinition / FieldValue** (E
 | `tenants` | `auth-tenants` | `scan_mode`, `scan_strategy`, `archive_retention_days`. `allow_override_on_error` lives in `dashboard_settings`. |
 | `tenant_members`, `member_invitations` | `auth-tenants` | `removed_at` = soft-remove, hidden from every default query. Invitation `token` unique, 7-day expiry. |
 | `holder_types` | `holder-types`, `lifecycle` | `status` (`lifecycle_status`; CHECK forbids `expired`); `presence_field_definition_id` FK `SET NULL`. |
-| `field_definitions`, `action_definitions`, `scan_validations` | `fields`, `actions`, `validations` | No `tenant_id`: tenancy is transitive via `card_type_id` (`holderTypeId`, below). Soft delete via `is_active`. `is_system` rows are server-provisioned (#27). |
+| `field_definitions`, `action_definitions`, `scan_validations` | `fields`, `actions`, `validations` | No `tenant_id`: tenancy is transitive via `holder_type_id`. Soft delete via `is_active`. `is_system` rows are server-provisioned (#27). |
 | `holders` | `holders`, `lifecycle` | `code` unique per `(tenant_id, code)`; `status` + trash metadata incl. `archived_via_type_id`; `current_snapshot_id` (`SET NULL`). |
-| `field_values` | `fields` | Unique `(card_id, field_definition_id)`. `updated_at` is set by the `field_values_touch` trigger, never by code. |
+| `field_values` | `fields` | Unique `(holder_id, field_definition_id)`. `updated_at` is set by the `field_values_touch` trigger, never by code. |
 | `credentials` | `scanning`, `holders` | `identifier` unique per tenant whatever the `type`; composite FK to `holders` (CASCADE). The door looks here, never at `holders.code`. |
 | `holder_snapshots` | `holder-snapshots`, `history` | Immutable; deduplicated by `content_hash` against the CURRENT snapshot only; `holder_id` CASCADE. §5. |
-| `action_logs` | `actions`, `history` | `tenant_id` denormalized; `card_snapshot_id` (`SET NULL`) + `snapshot_created`; shared `metadata` keys only via `src/lib/dal/metadata-keys.ts`. |
+| `action_logs` | `actions`, `history` | `tenant_id` denormalized; `holder_snapshot_id` (`SET NULL`) + `snapshot_created`; shared `metadata` keys only via `src/lib/dal/metadata-keys.ts`. |
 | `dashboard_settings`, `holder_type_summary_fields`, `holder_type_active_zone_fields` | `dashboard` | Feed strip and 3×3 `ActiveHolderZone` grid are configured separately on purpose (ADR `2026-08-04-active-card-summary-grid.md`); both join tables are hard-deleted and re-inserted on save. |
 | `card_designs`, `holder_type_designs` | `card-designs` | One design per `(holder_type_id, kind)`; the link is hard-deleted on unlink, the design soft-deleted. |
 | `departure_feedback` | `auth-tenants` | No FKs; written before the user/tenant is deleted. |

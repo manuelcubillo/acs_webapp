@@ -83,10 +83,10 @@ export async function loadHolderSnapshotSource(
     -- Every definition of the holder type, INCLUDING soft-deleted (is_active =
     -- false) and system ones: a snapshot describes the holder as it was, not as
     -- a configuration surface would show it.
-    LEFT JOIN field_definitions fd ON fd.card_type_id = c.holder_type_id
+    LEFT JOIN field_definitions fd ON fd.holder_type_id = c.holder_type_id
     -- LEFT, so a field the holder has no value for still appears — with null.
     LEFT JOIN field_values fv
-      ON fv.field_definition_id = fd.id AND fv.card_id = c.id
+      ON fv.field_definition_id = fd.id AND fv.holder_id = c.id
     WHERE c.id = ${holderId}::uuid
       AND c.tenant_id = ${tenantId}::uuid
   `);

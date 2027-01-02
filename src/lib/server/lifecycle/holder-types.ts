@@ -171,7 +171,7 @@ export async function archiveHolderType(
         AND status <> 'archived'::lifecycle_status
       RETURNING id, status_before_archive
     ), logged AS (
-      INSERT INTO action_logs (tenant_id, card_id, log_type, executed_by, metadata)
+      INSERT INTO action_logs (tenant_id, holder_id, log_type, executed_by, metadata)
       SELECT
         ${actor.tenantId}::uuid,
         archived_holders.id,
@@ -247,7 +247,7 @@ export async function restoreHolderType(
         AND archived_via_type_id = ${holderTypeId}::uuid
       RETURNING id, status AS restored_to
     ), logged AS (
-      INSERT INTO action_logs (tenant_id, card_id, log_type, executed_by, metadata)
+      INSERT INTO action_logs (tenant_id, holder_id, log_type, executed_by, metadata)
       SELECT
         ${actor.tenantId}::uuid,
         restored_holders.id,

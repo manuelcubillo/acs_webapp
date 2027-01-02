@@ -20,7 +20,7 @@ Immutable frozen holder state behind the audit log: the snapshot payload and its
 
 ## Data model (relevant subset)
 
-- `holder_snapshots(id, tenant_id, holder_id, previous_snapshot_id, payload, content_hash, created_at)` — immutable. `holder_id` `NOT NULL` + `CASCADE`; `holders.current_snapshot_id` and `action_logs.card_snapshot_id` are both `SET NULL`.
+- `holder_snapshots(id, tenant_id, holder_id, previous_snapshot_id, payload, content_hash, created_at)` — immutable. `holder_id` `NOT NULL` + `CASCADE`; `holders.current_snapshot_id` and `action_logs.holder_snapshot_id` are both `SET NULL`.
 
 The payload keys `cardTypeId` / `cardTypeName` keep their old name: they are hashed, so renaming them would create a false version of every holder.
 
@@ -74,7 +74,7 @@ Detail column under a synthetic field id rather than a real one.
 
 `/history` and the dashboard feed both resolve a page of log rows through
 `loadSnapshotsForLogRows` + `projectSnapshotFields`, falling back to the live
-`field_values` join per row when `card_snapshot_id` is NULL. That fallback is the
+`field_values` join per row when `holder_snapshot_id` is NULL. That fallback is the
 only thing serving pre-0022 rows and must not be deleted. Details in
 `modules/history.md` and `modules/dashboard.md`; ADR
 `2026-08-28-card-snapshots-read-path.md`.
