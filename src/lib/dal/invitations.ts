@@ -33,7 +33,8 @@ export async function getInvitationByToken(
     .limit(1);
 
   if (!row) {
-    throw new NotFoundError("MemberInvitation", `token=${token}`);
+    // The token is a secret: it goes neither to the client nor to the logs.
+    throw new NotFoundError("MemberInvitation", "token");
   }
 
   return row;

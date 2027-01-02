@@ -171,7 +171,7 @@ export async function updateFieldDefinition(
 
   if (current.isSystem) {
     throw new ForbiddenOperationError(
-      `Field definition "${current.name}" (${id}) is a system field and ` +
+      `Field definition "${current.name}" is a system field and ` +
         `cannot be edited.`,
     );
   }
@@ -181,7 +181,7 @@ export async function updateFieldDefinition(
     const hasValues = await hasExistingValues(id, tenantId);
     if (hasValues) {
       throw new ForbiddenOperationError(
-        `Cannot change field_type of definition "${current.name}" (${id}) ` +
+        `Cannot change field_type of definition "${current.name}" ` +
           `from "${current.fieldType}" to "${data.fieldType}" because it ` +
           `already has stored field values. Deactivate this field and create ` +
           `a new one instead.`,
@@ -254,7 +254,7 @@ export async function reorderFieldDefinitions(
   const invalid = orderedIds.filter((id) => !existingIds.has(id));
   if (invalid.length > 0) {
     throw new ValidationError(
-      `Field definition IDs do not belong to holder type ${holderTypeId}: ${invalid.join(", ")}`,
+      `${invalid.length} field definition(s) do not belong to this holder type.`,
     );
   }
 

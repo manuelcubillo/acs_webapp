@@ -82,7 +82,7 @@ export async function createScanValidation(
 
   if (!field) {
     throw new ValidationError(
-      `Field definition "${input.fieldDefinitionId}" not found or does not belong to holder type "${holderTypeId}".`,
+      "Field definition not found or does not belong to this holder type.",
     );
   }
 

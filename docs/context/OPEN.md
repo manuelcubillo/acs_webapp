@@ -8,7 +8,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 - [ ] 2026-09-19 · auth-tenants · Per-tenant API keys for `/api/holders/*`, replacing `getTenantFromHeader`; needs a design and an ADR.
 - [ ] 2026-09-19 · auth-tenants · `submitDepartureFeedbackAction` (`src/lib/actions/account.ts`) updates `departure_feedback` by a client-supplied id; anyone holding a `?fid=` can overwrite another leaver's reason and comment.
 - [ ] 2026-09-19 · infrastructure · `requestPhotoUploadUrlAction` (`src/lib/actions/uploads.ts`) never checks that `ownerId` is a holder or design of the caller's tenant; the key stays under the caller's own prefix.
-- [ ] 2026-09-19 · infrastructure · DAL error messages embed the tenant UUID and `actionHandler` returns them to the client (`DuplicateCodeError`; the `NotFoundError`s of `updateHolder` and `getMemberByUserId`).
 - [ ] 2026-09-19 · holders · Holder UUIDs reach the client (external API `id`; `PhotoInput` passes `holderId` as the upload `ownerId`), contrary to constraint #3; needs a decision on draft-upload owner ids.
 - [ ] 2026-09-19 · infrastructure · `src/lib/dal/index.ts` does not re-export `field-value-sql`, `metadata-keys`, `photo-urls` (constraint #23). `photo-urls` imports `@/lib/storage`; check the bundle impact before re-exporting it.
 - [ ] 2026-09-19 · validations · `src/lib/validation/rules.ts` keeps the hidden `photo` catalogue entries commented out but deleted the `boolean` and `date` ones, contrary to ADR `2026-09-08-validation-rules-configurator-surface.md`.
@@ -111,6 +110,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 ## Done
 
+- [x] 2026-09-19 · infrastructure · DAL error messages embed the tenant UUID and `actionHandler` returns them to the client (`DuplicateCodeError`; the `NotFoundError`s of `updateHolder` and `getMemberByUserId`). Closed 2027-01-02: no typed error names an internal id.
 - [x] 2026-09-19 · holder-types · `ACTION_TYPE_META_DETAIL` (`src/app/(dashboard)/holder-types/[id]/page.tsx:75-80`) has no `toggle` entry, so a user-defined toggle action shows the "Incrementar" icon and label. Fixed 2027-01-02: entry added, and the map is now keyed by `ActionType`, so a missing type fails the build.
 - [x] 2026-09-19 · holders · `src/components/holders/HolderForm.tsx:23` user-facing text reads "automaticamenteupda"; `MIN_LENGTH` is imported at `:12` and unused. Fixed 2027-01-01 with the holder rename.
 - [x] 2026-04-29 · infrastructure · Janitor cron for orphaned photo objects (replacement uploads write a new key; the previous one is left for an out-of-band sweep). Would follow the `/api/cron/*` + `vercel.json` pattern established by the purge job. ADR `2026-04-27-photo-storage-r2-minio.md` describes a weekly janitor that was never built. Closed 2027-01-01: built as part of the daily purge job, ADR `2027-01-01-unused-photo-cleanup.md`.
