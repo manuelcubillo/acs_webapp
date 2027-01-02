@@ -80,9 +80,9 @@ if ! docker ps --filter "name=^${LOCAL_PG_CONTAINER}\$" --filter "status=running
   exit 1
 fi
 
-# Dump and restore both run through the local container's PG15 client. Using the
-# PG17 client image here would emit a `SET transaction_timeout` that Neon's PG15
-# server rejects — see the note in pull-prod-db.sh about the same mismatch.
+# The local dump and the restore both run through the local container's PG15
+# client. A PG17 client would emit a `SET transaction_timeout` that Neon's PG15
+# server rejects.
 #
 # `docker exec -i` hands the container our own stdin, and psql drains it even
 # when it has nothing to read. Every query that is not the restore therefore
@@ -143,7 +143,8 @@ BACKUP_FILE="$BACKUP_DIR/$TARGET_LABEL-before-push-$STAMP.sql"
 
 echo
 echo "Backing up $TARGET_LABEL to $BACKUP_FILE ..."
-docker exec "$LOCAL_PG_CONTAINER" pg_dump "$DATABASE_URL_UNPOOLED" \
+# A freshly pulled client, not the local container's: see pull-prod-db.sh.
+docker run --rm --pull always postgres:15-alpine pg_dump "$DATABASE_URL_UNPOOLED" \
   --no-owner --no-privileges > "$BACKUP_FILE"
 
 if [[ ! -s "$BACKUP_FILE" ]]; then

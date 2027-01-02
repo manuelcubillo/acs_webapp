@@ -349,13 +349,24 @@ La carpeta del backup tiene `acs.dump`, `photos/`, `SHA256SUMS` y un `README.md`
 Comprueba primero las sumas y restaura siempre en una base nueva:
 
 ```bash
-docker run -d --name acs-restore --network none \
-  -e POSTGRES_PASSWORD=<DESECHABLE> postgres:15-alpine
+docker run -d --name acs-restore --pull always --network none \
+  -e POSTGRES_PASSWORD=<DESECHABLE> postgres:17-alpine
 docker exec acs-restore createdb -U postgres acs_check
 docker exec -i acs-restore pg_restore -U postgres -d acs_check \
   --no-owner --no-acl --exit-on-error < acs.dump
 docker rm -fv acs-restore                 # al terminar
 ```
+
+`--pull always` no es opcional. Docker no actualiza solo una imagen ya
+descargada, y con una anterior a 15.20 o 17.12 pueden aparecer dos errores:
+
+- `unrecognized parameter "pg_attver"`: el volcado se hizo con un `pg_dump`
+  atrasado y el servidor que restaura también lo está. Faltarían tablas enteras.
+  El fichero es válido: restáuralo con la imagen actualizada.
+- `unsupported version (1.16) in file header`: el volcado se hizo con un cliente
+  17 y se intenta abrir con uno 15. La imagen 17 abre los dos.
+
+Para hacer un volcado a mano, usa también una imagen recién descargada.
 
 El volcado contiene datos personales: guárdalo cifrado y nunca en git.
 
