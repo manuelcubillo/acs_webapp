@@ -37,6 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import PresenceControl from "@/components/presence/PresenceControl";
 import { colOf, rowOf } from "@/lib/dashboard/active-zone-layout";
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import { cn } from "@/lib/utils";
 import type {
   AutoActionResult,
@@ -66,9 +67,6 @@ const TEXT = {
   BANNER_BLOCKED:     "Acciones bloqueadas: se detectaron errores de validación.",
   BANNER_OVERRIDE:    "Errores de validación detectados. Las acciones requieren confirmación manual.",
   ACTION_RUNNING:     "Ejecutando…",
-  YES:                "Sí",
-  NO:                 "No",
-  DASH:               "—",
 } as const;
 
 type SurfaceState = "granted" | "warning" | "denied" | "override";
@@ -648,14 +646,6 @@ function stateMeta(state: SurfaceState) {
         chipClass: "bg-state-denied-border/50 text-state-denied-foreground",
       };
   }
-}
-
-function formatFieldValue(value: unknown, fieldType: string): string {
-  if (value === null || value === undefined) return TEXT.DASH;
-  if (fieldType === "boolean") return value ? TEXT.YES : TEXT.NO;
-  // A multi-select value is a string[]; `String()` would drop the spaces.
-  if (Array.isArray(value)) return value.map((v) => String(v)).join(", ");
-  return String(value);
 }
 
 // ─── Manual actions ─────────────────────────────────────────────────────────
