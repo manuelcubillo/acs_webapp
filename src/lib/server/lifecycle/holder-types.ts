@@ -90,7 +90,7 @@ async function applyHolderTypeTransition(
 
   if (!updated) {
     throw new ForbiddenOperationError(
-      `HolderType ${holderTypeId} changed status concurrently; the transition was not applied. Retry.`,
+      "HolderType changed status concurrently; the transition was not applied. Retry.",
     );
   }
   return updated;
@@ -193,7 +193,7 @@ export async function archiveHolderType(
 
   if (updated.status !== "archived") {
     throw new ForbiddenOperationError(
-      `HolderType ${holderTypeId} changed status concurrently; the transition was not applied. Retry.`,
+      "HolderType changed status concurrently; the transition was not applied. Retry.",
     );
   }
 
@@ -269,7 +269,7 @@ export async function restoreHolderType(
 
   if (updated.status === "archived") {
     throw new ForbiddenOperationError(
-      `HolderType ${holderTypeId} changed status concurrently; the transition was not applied. Retry.`,
+      "HolderType changed status concurrently; the transition was not applied. Retry.",
     );
   }
 

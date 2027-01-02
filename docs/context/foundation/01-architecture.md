@@ -48,7 +48,7 @@ Authorisation is page-level via guards, never in middleware. `src/proxy.ts` (Nex
 - **Server Actions** (`src/lib/actions/`): every browser mutation, wrapped by `actionHandler<T>` (`src/lib/api/response.ts`).
 - **Header-authed routes**: `GET /api/holders/[code]`, `POST /api/holders/[code]/actions/[actionDefinitionId]/execute`; tenant from `x-tenant-id` (`TODO: API_AUTH`, #2). Refused outright when `NODE_ENV=production`.
 - **Session-authed route**: `GET /api/photos/holders/[code]`, 302 to a signed storage URL (module `photos`, ADR `2026-07-17-stable-photo-routes.md`).
-- **Others**: `/api/auth/[...all]` (Better Auth), `/api/cron/purge-archived` (`CRON_SECRET` bearer).
+- **Others**: `/api/auth/[...all]` (Better Auth), `/api/cron/*` (`CRON_SECRET` bearer).
 
 ## 5. Audit: action logs and snapshots
 

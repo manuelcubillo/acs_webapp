@@ -8,6 +8,7 @@
  */
 
 export * from "./errors";
+export * from "./public-error-message";
 export * from "./response";
 export * from "./auth";
 export * from "./user";

@@ -131,7 +131,7 @@ export async function createActionDefinition(
 
   if (!targetField) {
     throw new ValidationError(
-      `Field definition "${input.targetFieldDefinitionId}" not found or does not belong to holder type "${holderTypeId}".`,
+      "Field definition not found or does not belong to this holder type.",
     );
   }
 
@@ -213,7 +213,7 @@ export async function updateActionDefinition(
 
   if (existing.isSystem) {
     throw new ForbiddenOperationError(
-      `Action definition "${existing.name}" (${id}) is a system action and ` +
+      `Action definition "${existing.name}" is a system action and ` +
         `cannot be edited.`,
     );
   }
@@ -293,7 +293,7 @@ export async function deactivateActionDefinition(
 
   if (existing.isSystem) {
     throw new ForbiddenOperationError(
-      `Action definition "${existing.name}" (${id}) is a system action and ` +
+      `Action definition "${existing.name}" is a system action and ` +
         `cannot be deactivated.`,
     );
   }

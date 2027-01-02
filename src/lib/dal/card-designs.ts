@@ -335,7 +335,7 @@ export async function linkDesignToHolderType(
 
   if (existing) {
     throw new ValidationError(
-      `Holder type already has a ${design.kind} design linked (design ID: ${existing.cardDesignId}). Unlink it first.`,
+      `Holder type already has a ${design.kind} design linked. Unlink it first.`,
     );
   }
 

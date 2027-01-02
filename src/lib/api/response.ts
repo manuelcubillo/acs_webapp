@@ -26,6 +26,7 @@ import {
   AuthorizationError,
   type ActionResult,
 } from "./errors";
+import { UNEXPECTED_ERROR_MESSAGE } from "./public-error-message";
 
 // ─── Server Action helper ─────────────────────────────────────────────────────
 
@@ -95,7 +96,7 @@ function normaliseActionError(err: unknown): ActionResult<never> {
   console.error("[actionHandler] Unhandled error:", err);
   return {
     success: false,
-    error: "An unexpected error occurred",
+    error: UNEXPECTED_ERROR_MESSAGE,
     code: "INTERNAL_ERROR",
   };
 }

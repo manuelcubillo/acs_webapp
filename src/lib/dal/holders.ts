@@ -121,7 +121,7 @@ function validateFieldValues(
   for (const fdId of Object.keys(values)) {
     if (!knownIds.has(fdId)) {
       throw new ValidationError(
-        `Unknown field definition ID: ${fdId}. ` +
+        `Unknown field definition. ` +
           `It may not belong to this holder type or has been deactivated.`,
       );
     }
@@ -334,7 +334,7 @@ export async function createHolder(
 
   // Check code uniqueness (manual codes only).
   if (manualCode !== null && (await isCodeTaken(manualCode, tenantId))) {
-    throw new DuplicateCodeError(manualCode, tenantId);
+    throw new DuplicateCodeError(manualCode);
   }
 
   // Get active field definitions for this holder type.
@@ -388,7 +388,7 @@ export async function getHolderByCode(
     .limit(1);
 
   if (!holder) {
-    throw new NotFoundError("Titular", `código:"${code}"`);
+    throw new NotFoundError("Titular", `código:"${code}"`, { isPublic: true });
   }
 
   return withFieldValues(holder, tenantId);
@@ -607,7 +607,7 @@ export async function updateHolder(
     .limit(1);
 
   if (!holder) {
-    throw new NotFoundError("Holder", `code="${code}" tenant=${tenantId}`);
+    throw new NotFoundError("Holder", `code="${code}"`, { isPublic: true });
   }
 
   const defs = await getFieldDefinitionsByHolderType(holder.holderTypeId, tenantId);
@@ -708,7 +708,7 @@ export async function updateHolderCode(
 
   // Check new code is available. Saving the code it already has is not a clash.
   if (current.code !== newCode && (await isCodeTaken(newCode, tenantId))) {
-    throw new DuplicateCodeError(newCode, tenantId);
+    throw new DuplicateCodeError(newCode);
   }
 
   // One statement, so the number and the card can never disagree half-way.

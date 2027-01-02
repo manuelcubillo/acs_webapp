@@ -15,6 +15,7 @@
 import { z } from "zod";
 import {
   actionHandler,
+  toPublicErrorMessage,
   requireOperator,
   requireAdmin,
   HolderArchivedError,
@@ -504,7 +505,7 @@ export async function executeScanWithAutoActionsAction(
           actionDefinitionId: def.id,
           actionName: def.name,
           success: false,
-          error: err instanceof Error ? err.message : "Unknown error",
+          error: toPublicErrorMessage(err),
         });
         stoppedAtAction = def.name;
         break;
@@ -701,7 +702,7 @@ export async function resumeAutoActionsAction(
           actionDefinitionId: actionId,
           actionName,
           success: false,
-          error: err instanceof Error ? err.message : "Unknown error",
+          error: toPublicErrorMessage(err),
         });
         stoppedAtAction = actionName;
         break;
