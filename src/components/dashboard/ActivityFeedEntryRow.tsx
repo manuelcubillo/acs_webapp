@@ -21,6 +21,7 @@ import Link from "next/link";
 import { Ban, Clock, ScanLine, ShieldAlert, Zap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import { cn } from "@/lib/utils";
 import type { ActivityFeedEntry } from "@/lib/dal";
 
@@ -31,9 +32,6 @@ const TEXT = {
   TAG_OVERRIDE:   "Override",
   ARIA_OVERRIDE:  "Intervención manual del operador — ejecutado con errores de validación",
   ARIA_REPEAT:    "Ejecuciones repetidas agrupadas",
-  YES:            "Sí",
-  NO:             "No",
-  DASH:           "—",
 } as const;
 
 interface ActivityFeedEntryRowProps {
@@ -60,18 +58,6 @@ interface ActivityFeedEntryRowProps {
    * Only ever >= 2 — a group of one is not a group and passes nothing.
    */
   repeatCount?: number;
-}
-
-function formatFieldValue(value: unknown, fieldType: string): string {
-  if (value === null || value === undefined) return TEXT.DASH;
-  if (fieldType === "boolean") return value ? TEXT.YES : TEXT.NO;
-  if (fieldType === "date" && value instanceof Date) {
-    return value.toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  }
-  if (typeof value === "number") return value.toLocaleString("es-ES");
-  // A multi-select value is a string[]; `String()` would drop the spaces.
-  if (Array.isArray(value)) return value.map((v) => String(v)).join(", ");
-  return String(value);
 }
 
 export default function ActivityFeedEntryRow({
