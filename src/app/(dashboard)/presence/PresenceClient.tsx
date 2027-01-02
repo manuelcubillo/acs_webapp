@@ -55,6 +55,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import PresenceControl from "@/components/presence/PresenceControl";
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import { cn } from "@/lib/utils";
 import { executeActionAction } from "@/lib/actions/actions";
 import {
@@ -97,23 +98,9 @@ const TEXT = {
   ERR_NO_ACTION: "Este tipo de titular no tiene una acción de presencia activa.",
   GROUP_ONE: "persona",
   GROUP_MANY: "personas",
-  DASH: "—",
-  YES: "Sí",
-  NO: "No",
 } as const;
 
 // ─── Formatting ─────────────────────────────────────────────────────────────
-
-/** Mirrors `ActivityFeedEntryRow.formatFieldValue` so a holder reads the same on both surfaces. */
-function formatFieldValue(value: unknown, fieldType: string): string {
-  if (value === null || value === undefined) return TEXT.DASH;
-  if (fieldType === "boolean") return value ? TEXT.YES : TEXT.NO;
-  if (fieldType === "date" && value instanceof Date) {
-    return value.toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  }
-  if (typeof value === "number") return value.toLocaleString("es-ES");
-  return String(value);
-}
 
 /** "14:32" — the wall-clock time they came in. */
 function formatClock(value: Date | string): string {

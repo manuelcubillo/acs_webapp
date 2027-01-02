@@ -8,6 +8,6 @@ docs/context/modules/dashboard.md	ActiveHolderZone	cross-reference: consumer of 
 docs/context/modules/dashboard.md	DynamicFieldRenderer	cross-reference: consumer of PhotoRenderer, defined in src/components/holders/DynamicFieldRenderer.tsx (W-04)
 docs/context/modules/history.md	HistoryTableRow	cross-reference: HistoryTableRow.tsx:174 calls holderDetailHref (W-04)
 docs/context/modules/infrastructure.md	PhotoRenderer	cross-reference: PhotoRenderer.tsx:95,121 call holderPhotoRoute; W-18 moves this bullet to photos.md (W-04)
-docs/context/modules/infrastructure.md	CRON_SECRET	env var name, read in src/app/api/cron/purge-archived/route.ts:51; vercel.json cannot name it (W-04)
+docs/context/modules/infrastructure.md	CRON_SECRET	env var name, read in src/lib/server/cron-auth.ts; vercel.json cannot name it (W-04)
 docs/context/modules/scanning.md	useExternalScanner	negative claim: the bullet says DashboardView does not mount it (W-04)
 docs/context/modules/scanning.md	scan_mode	DB column (schema/access-control.ts:180); page.tsx:30 reads tenant.scanMode (W-04)

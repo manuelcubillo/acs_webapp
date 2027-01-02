@@ -41,7 +41,9 @@ Everything that keeps the app running: database connection, migrations, env vars
 - `src/lib/storage/read.ts` — `signPhotoForRead`, `signPhotoForReadOptional`, `signPhotosForRead`, `signPhotoForDownload` (attachment). **15-min TTL** — every caller but the photo route hands the signed URL straight to a client or an external caller, where it is a bearer token, so the short default is the leak bound. `signPhotoForRead` takes an optional trailing `{ responseCacheControl }`, worth setting only for a caller whose URL is stable enough to be re-requested.
 - `src/app/api/cron/purge-archived/route.ts` — Daily retention purge endpoint. No session; authed by `Authorization: Bearer <CRON_SECRET>` (constant-time compare, fails closed if `CRON_SECRET` unset). Runs `purgeExpiredArchivedRecords()` and returns the per-tenant summary. In its own `/api/cron/*` tree, NOT under `/api/holders/*` (that tree is device-header-authed). ADR `2026-07-18-card-lifecycle-purge-job.md`.
 - `src/lib/server/lifecycle/purge.ts` — `hardDeleteArchivedHolder` / `hardDeleteArchivedHolderType` / `hardDeleteAllArchived` (phase-4 manual, per-tenant) and `purgeExpiredArchivedRecords` (phase-5 daily job, cross-tenant DELETE-with-join against each tenant's `archive_retention_days`).
-- `vercel.json` — Vercel Cron entry: `GET /api/cron/purge-archived` at `0 3 * * *` (daily, 03:00 UTC). Vercel injects the `Authorization: Bearer <CRON_SECRET>` header when `CRON_SECRET` is set in the project env.
+- `src/app/api/cron/launch-backup/route.ts` + `src/lib/server/backup/launch.ts` — Daily endpoint that asks GitHub to run the nightly backup workflow. ADR `2027-01-02-backup-launched-from-vercel.md`.
+- `src/lib/server/cron-auth.ts` — `assertCronRequest(request)`, the shared-secret check of every cron endpoint.
+- `vercel.json` — Vercel Cron entries: `/api/cron/launch-backup` at `0 1 * * *` and `/api/cron/purge-archived` at `0 3 * * *` (UTC). ⚠️ On the Hobby plan a job runs at any minute of its hour, so keep the backup at least a full hour before the purge.
 - `src/lib/storage/index.ts` — Factory: `getPhotoStorage()`; barrel. `STORAGE_DRIVER` ∈ `s3` / `r2` / `minio`. `S3_REGION` is **required** for `s3` (AWS signs per region; a mismatch is a 301, so there is deliberately no default), ignored by `r2` (hardcoded `"auto"`), optional for `minio`. `S3_ENDPOINT` is required for `r2` / `minio` and **not read at all** by `s3` — env files merge per variable, so honouring it would let `.env`'s MinIO host (or Vercel's R2 host) be inherited by an S3 config and sign a valid request against the wrong server. The `s3` escape hatch is `S3_ENDPOINT_OVERRIDE`. Covered by `__tests__/factory.test.ts`, which reads the resolved client config back rather than trusting the constructor args.
 - `src/lib/email/send.ts` — `deliverEmail()` is the single delivery path. With `RESEND_APIKEY` empty (every environment but Vercel) it logs the message and its action link instead of sending, so a local run cannot mail real members from the production Resend account.
 - `infra/storage/` — `s3-cors.json` (`aws s3api put-bucket-cors`, wrapped in `CORSRules`), `r2-cors.json` (`wrangler r2 bucket cors put`, a bare array), `README.md` with the per-provider setup including the S3 IAM policy. MinIO CORS is server-wide via `MINIO_API_CORS_ALLOW_ORIGIN` (no per-bucket file — community edition doesn't implement `PutBucketCors`).
@@ -56,13 +58,13 @@ Everything that keeps the app running: database connection, migrations, env vars
 
 The shape, in one paragraph: `.env` and `.env.development` are committed and hold non-secret local defaults; `.env.local`, `.env.test.local`, `.env.docker`, `.env.prod` and `.env.neon-branch` are gitignored and hold per-environment secrets. **Local is the default for every command**; remote targets are reached only through a `:prod` / `:branch` script, which injects `ALLOW_NEON_DB=1` — the flag `assertDatabaseTarget` requires and that appears in no env file. `BETTER_AUTH_SECRET` and `CRON_SECRET` are distinct per environment; `RESEND_APIKEY` is set only on Vercel. ADR `2026-08-26-environment-topology.md`.
 
-`CRON_SECRET` protects `GET /api/cron/purge-archived`. On Vercel, Cron Jobs inject the `Authorization: Bearer <CRON_SECRET>` header automatically when it is set in the project env; on Docker / self-hosted the external cron sends it. If unset, the endpoint refuses every request (fail closed). ⚠️ **It is not set in the Vercel project**, so the daily cron in `vercel.json` has been receiving a 401 since it was added and the retention purge has never run in production. See `docs/ENVIRONMENTS.md` § "Tareas pendientes".
+`CRON_SECRET` protects every `/api/cron/*` endpoint through `assertCronRequest` (`src/lib/server/cron-auth.ts`), which refuses every request when it is unset (fail closed). On Vercel, Cron Jobs send it automatically; on Docker / self-hosted the external cron does. `BACKUP_DISPATCH_TOKEN` exists only in Vercel production: see `infra/backup/README.md`.
 
 ## Runtime constraints
 
 - **Node.js v24.** `package.json` `engines.node` is `">=24"`; the default `node` on this machine is v24. Older notes pinning Node 20 (and the Node 22 `icu4c` ABI workaround) are stale — see `CLAUDE.md`.
 - **Neon HTTP driver** — does not support interactive transactions. Any multi-step write that needs atomicity must document the limitation (see `modules/actions.md`). The lifecycle transitions and the retention purge sidestep this by expressing each multi-row write as a single data-modifying CTE. A **uniqueness** check sidesteps it differently: do not SELECT-then-INSERT (racy, and the index has to be handled anyway) — attempt the insert and react to the violation with `isUniqueViolation`. Holder code generation is the reference use (`modules/holders.md` → "Code assignment").
-- **No authorisation in middleware** — `src/proxy.ts` (Next 16 renamed the convention; `middleware.ts` is the deprecated name) redirects a cookie-less `/dashboard/:path*` request to `/login` and does nothing else: it reads no session and hits no database. All authorisation is page-level via `requireX()` guards, and the `(dashboard)` layout guards the whole group. ADR `2026-09-22-proxy-cookie-redirect.md`. The one non-session `/api` route (`/api/cron/purge-archived`) authenticates by shared secret, not a guard.
+- **No authorisation in middleware** — `src/proxy.ts` (Next 16 renamed the convention; `middleware.ts` is the deprecated name) redirects a cookie-less `/dashboard/:path*` request to `/login` and does nothing else: it reads no session and hits no database. All authorisation is page-level via `requireX()` guards, and the `(dashboard)` layout guards the whole group. ADR `2026-09-22-proxy-cookie-redirect.md`. The non-session `/api/cron/*` routes authenticate by shared secret, not a guard.
 
 ## Dependencies (key versions)
 
@@ -239,7 +241,7 @@ as data instead of throwing it uses `toPublicErrorMessage`.
 
 - **New API Route for external devices** → `src/app/api/<route>/route.ts`. Use `routeHandler` wrapper. Currently relies on `x-tenant-id` header (`TODO: API_AUTH`) until API key system lands, and `getTenantFromHeader` throws in production, so the whole tree answers 404 there.
 - **New API Route for the browser** (rare — Server Actions are the default; justified when an `<img>`/`<a>` needs a real URL) → session guard, `export const dynamic = "force-dynamic"`, and `Cache-Control: private` + `Vary: Cookie` on anything session-dependent. Keep it OUT of `/api/holders/*`: that tree is header-authed, and mixing auth models in one tree invites cross-tenant mistakes. Pattern: `src/app/api/photos/holders/[code]/route.ts`.
-- **New scheduled / cron endpoint** → `src/app/api/cron/<name>/route.ts`, `routeHandler` wrapper, `export const dynamic = "force-dynamic"`, no session. Authenticate by a shared secret (`Authorization: Bearer <SECRET>`, constant-time compare, fail closed if unset). Add a `vercel.json` `crons` entry for Vercel and document the equivalent host/container cron for Docker. Pattern: `src/app/api/cron/purge-archived/route.ts`.
+- **New scheduled / cron endpoint** → `src/app/api/cron/<name>/route.ts`, `routeHandler` wrapper, `export const dynamic = "force-dynamic"`, no session. Authenticate with `assertCronRequest`. Add a `vercel.json` `crons` entry for Vercel and document the equivalent host/container cron for Docker. Pattern: `src/app/api/cron/purge-archived/route.ts`.
 - **Swap DB driver** (e.g. for full transactions) → replaces `src/lib/db/index.ts` lazy proxy. Every multi-step write should be re-audited for true atomicity gains. Requires ADR.
 
 ## Module interactions
@@ -250,12 +252,13 @@ as data instead of throwing it uses `toPublicErrorMessage`.
 ## Recent changes
 
 - 2027-01-02 — Messages of typed errors carry no internal identifier, and an auto-action that fails unexpectedly reports a generic text. `src/lib/dal/errors.ts`, `src/lib/api/public-error-message.ts`.
+- 2027-01-02 — The nightly backup is started by a Vercel cron instead of waiting for GitHub's schedule, which stays as a second chance. ADR `2027-01-02-backup-launched-from-vercel.md`.
 - 2027-01-02 — Holder clean-up: `0026_drop_holder_compat.sql` drops the old-name views and the credential triggers; `0027_holder_columns.sql` renames the last `card_*` columns. 0027 must run together with its deployment. The redirects from the old routes are gone. ADR `2027-01-01-card-to-holder-rename.md`, phase 2.
 - 2027-01-02 — The Vercel CLI left `package.json`: nothing in the code used it. Run it with `npx vercel`. Transitive packages moved to patched versions, plus one `pnpm.overrides` entry (see `OPEN.md`).
 - 2027-01-01 — Migration `0024_credentials.sql`: `credentials`, `action_logs.credential_id`. ADR `2027-01-01-credentials.md`.
-- 2027-01-01 — Migration `0023_card_to_holder.sql` renames the card tables to holder tables. ADR `2027-01-01-card-to-holder-rename.md`.
 
-_Pruned to the 5-entry cap: `src/proxy.ts` (2026-09-22) is described in
+_Pruned to the 5-entry cap: continuous integration (2027-01-01), whose detail is in `Key files`;
+`src/proxy.ts` (2026-09-22) is described in
 `2026-09-22-proxy-cookie-redirect.md`, the photo cache token and key redaction (2026-09-08) are
 described in `2026-09-08-photo-cache-version-token.md` and
 `2026-09-08-card-payload-photo-key-redaction.md`, the S3 driver (2026-09-05) is described in

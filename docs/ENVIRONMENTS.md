@@ -46,7 +46,7 @@ nunca repiten sus valores. Un cambio de proveedor se registra aquí.
 | Host de la base de datos | `ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech` | 2026-09-22 | host de `DATABASE_URL` en `.env.prod` |
 | Migraciones aplicadas | 28 de 28 (`0000` a `0027`), todas en el journal | 2027-01-02 | `drizzle.__drizzle_migrations` de producción, comparado con `drizzle/meta/_journal.json` |
 | Filas cruzadas entre comunidades | 0 en las siete consultas de control | 2027-01-01 | copia restaurada del backup de ese día |
-| `CRON_SECRET` en Vercel | ausente | sin fecha | tabla «Qué fichero define qué» |
+| `CRON_SECRET` en Vercel | presente, solo Production | 2027-01-02 | la purga diaria de esa noche respondió bien |
 
 ---
 
@@ -269,7 +269,8 @@ flujo de invitación o de reset:
 | `BETTER_AUTH_SECRET` | | | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `BETTER_AUTH_URL` | | ✅ | | | ✅ | | ✅ |
 | `NEXT_PUBLIC_BETTER_AUTH_URL` | | ✅ | | | ✅ | | ✅ |
-| `CRON_SECRET` | | | ✅ | | ✅ | ✅ | ❌ **falta** |
+| `CRON_SECRET` | | | ✅ | | ✅ | ✅ | ✅ |
+| `BACKUP_DISPATCH_TOKEN` | | | | | | | ✅ |
 | `RESEND_APIKEY` | | | vacía | vacía | vacía | vacía | ✅ |
 | `STORAGE_DRIVER` / `S3_*` | ✅ minio | | | | ✅ minio | ✅ s3 | ✅ s3 |
 
@@ -417,26 +418,10 @@ npx neonctl@latest branches reset test --parent
 
 ## Tareas pendientes
 
-Dos cosas que no se pueden hacer desde aquí porque tocan producción. La CLI de
-Vercel no es una dependencia del proyecto: `npx vercel` la descarga al usarla.
+La CLI de Vercel no es una dependencia del proyecto: `npx vercel` la descarga al
+usarla.
 
-### 1. Activar el cron de purga en producción
-
-`CRON_SECRET` **no existe** en el proyecto de Vercel. El cron diario de
-`vercel.json` se ejecuta a las 03:00 UTC, llama a `/api/cron/purge-archived`, y
-el endpoint lo rechaza siempre porque falla en cerrado sin ese secreto. Es decir:
-la purga de la papelera nunca ha llegado a ejecutarse.
-
-```bash
-npx vercel env add CRON_SECRET production
-# pega el valor que está en .env.prod
-```
-
-⚠️ Al activarlo, la primera ejecución **borrará físicamente** todo lo archivado
-cuya retención (`archive_retention_days` por tenant) haya vencido. Comprueba
-antes qué hay en la papelera.
-
-### 2. Rotar `BETTER_AUTH_SECRET` de producción
+### Rotar `BETTER_AUTH_SECRET` de producción
 
 Hoy producción usa el mismo secreto que había en `.env.local` y `.env.docker`.
 Nunca llegó a git, así que la exposición es baja, pero el valor circuló por

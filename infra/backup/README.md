@@ -1,7 +1,13 @@
 # Copia nocturna de la base de datos
 
-Cada noche, `.github/workflows/nightly-backup.yml` ejecuta
-`scripts/backup/nightly-dump.sh`, que:
+Cada noche, entre la 01:00 y las 02:00 UTC, Vercel llama a
+`/api/cron/launch-backup` y la aplicación pide a GitHub que ejecute
+`.github/workflows/nightly-backup.yml`. Así la copia sale siempre antes de la
+purga de la papelera (03:00 UTC). El workflow tiene además su propio horario en
+GitHub, solo como segunda oportunidad: puede llegar horas tarde o no llegar. Lo
+normal es que haya dos copias al día.
+
+El workflow ejecuta `scripts/backup/nightly-dump.sh`, que:
 
 1. vuelca producción con un usuario que solo puede leer;
 2. restaura el volcado en una base temporal y comprueba que tiene datos;
@@ -16,7 +22,8 @@ volcados no se guardan nunca como *artifacts*. No cubre las fotos.
 
 ## Puesta en marcha
 
-Hasta el paso 4 las ejecuciones nocturnas se omiten.
+Hasta el paso 4 las ejecuciones programadas de GitHub se omiten, y hasta el paso 5
+Vercel no lanza ninguna.
 
 **1. Ejecuta el script** en tu terminal, desde la raíz del repositorio y con
 Docker abierto:
@@ -51,8 +58,31 @@ abajo. Hasta entonces no des la copia por buena.
 gh variable set BACKUP_ENABLED --body true
 ```
 
+**5. Lanzamiento desde Vercel.** La aplicación necesita un token de GitHub que
+solo pueda lanzar tareas de este repositorio:
+
+1. En GitHub, *Settings* → *Developer settings* → *Fine-grained tokens* →
+   *Generate new token*. Elige *Only select repositories* → `acs_webapp` y, en
+   *Repository permissions*, **Actions: Read and write**. Ningún otro permiso.
+2. Guárdalo en Vercel, solo para producción. El comando lo pide sin mostrarlo en
+   el historial:
+
+   ```bash
+   npx vercel env add BACKUP_DISPATCH_TOKEN production --sensitive
+   ```
+
+3. Vuelve a desplegar: Vercel no aplica una variable nueva a lo ya desplegado.
+
+Si el token caduca, la copia desde Vercel deja de salir y solo queda la de GitHub.
+Apunta la fecha y repite estos pasos antes. El endpoint necesita también
+`CRON_SECRET`.
+
 ## Vigilancia
 
+- Si Vercel no consigue lanzar la copia, `/api/cron/launch-backup` responde 502 y
+  el motivo queda en los registros de Vercel. Nadie recibe un aviso.
+- Una copia lanzada por Vercel aparece en *Actions* como `workflow_dispatch`; una
+  del horario de GitHub, como `schedule`.
 - GitHub avisa de un fallo a quien modificó por última vez el horario del workflow,
   según sus preferencias de notificaciones.
 - **GitHub desactiva los trabajos programados de un repositorio público tras 60
