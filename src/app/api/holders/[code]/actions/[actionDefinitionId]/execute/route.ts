@@ -29,6 +29,7 @@
  *   403 { success: false, error: "Este carnet está bloqueado", code: "CREDENTIAL_BLOCKED" }
  *   404 { success: false, error: "Holder ... not found" | "ActionDefinition ... not found" }
  *   422 { success: false, error: "El titular está inactivo", code: "HOLDER_INACTIVE" }
+ *   422 { success: false, error: "El titular no tiene saldo de invitaciones", code: "ACTION_BLOCKED" }
  */
 
 import type { NextRequest } from "next/server";

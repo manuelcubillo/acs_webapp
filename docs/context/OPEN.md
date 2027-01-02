@@ -35,7 +35,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 ### Migrated from module `Open TODOs` / `Future considerations`
 
 - [ ] 2026-04-19 · actions · Atomicity — revisit when/if a transaction-capable driver replaces Neon HTTP, or add a compensating-write strategy.
-- [ ] 2026-08-28 · actions · **R3 — insufficient-balance validation for the invitation tenant.** Scan-time `warning` + a real block at `GUEST_ENTRY` riding `allow_override_on_error`, `GUEST_EXIT` never gated. Must gate purchase-mode (R4) holders too — neither model has a floor. Not implementable inside the strategy: the seam sits below where scan results are assembled, and `ActionStrategyContext` carries neither `operatorOverride` nor `allowOverrideOnError`. The gate belongs inside `executeAction`, not per-caller (the external route bypasses caller-level gates). Must **not** use `scan_validations` — that model is a conjunction, the real condition is a sum. See ADR `2026-08-27-invitation-accounting.md`.
 - [ ] 2026-08-28 · actions · **Invitation audit trail is incomplete** — `half_spent` / `half_refunded` / `none` log `before_value === after_value`; the real mutation is an unlogged `setFieldValue`. See the same TODO in `history` / `dashboard`.
 - [ ] 2026-08-28 · actions · **Possible unlogged writes on the invitation tenant** — the pre-2026-08-27 stub was live code (a name-matched `accesos` branch with a floating `.then()`), not the safe no-op ADR `2026-07-09` claimed.
 - [ ] 2026-04-19 · actions · Plugin/handler registry for `executeAction` extensibility (no code tag; design not started).
@@ -110,6 +109,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 ## Done
 
+- [x] 2026-08-28 · actions · R3, insufficient-balance validation for the invitation tenant. Closed 2027-01-02, ADR `2027-01-02-invitation-balance-gate.md`.
 - [x] 2026-09-19 · infrastructure · DAL error messages embed the tenant UUID and `actionHandler` returns them to the client (`DuplicateCodeError`; the `NotFoundError`s of `updateHolder` and `getMemberByUserId`). Closed 2027-01-02: no typed error names an internal id.
 - [x] 2026-09-19 · holder-types · `ACTION_TYPE_META_DETAIL` (`src/app/(dashboard)/holder-types/[id]/page.tsx:75-80`) has no `toggle` entry, so a user-defined toggle action shows the "Incrementar" icon and label. Fixed 2027-01-02: entry added, and the map is now keyed by `ActionType`, so a missing type fails the build.
 - [x] 2026-09-19 · holders · `src/components/holders/HolderForm.tsx:23` user-facing text reads "automaticamenteupda"; `MIN_LENGTH` is imported at `:12` and unused. Fixed 2027-01-01 with the holder rename.

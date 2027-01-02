@@ -120,6 +120,21 @@ export const CREDENTIAL_SCAN_MESSAGES = {
   blocked: "Este carnet está bloqueado",
 } as const;
 
+/** Field label of the insufficient-balance notice: it sums two fields, so it has none. */
+export const INVITATION_BALANCE_FIELD_LABEL = "Invitaciones";
+
+/**
+ * Shown as a warning when scanning a holder with no invitations left, and as
+ * the reason their guest's entry is refused. Also stored in the action log when
+ * an operator authorises that entry.
+ */
+export const INVITATION_BALANCE_MESSAGES = {
+  insufficient: "El titular no tiene saldo de invitaciones",
+} as const;
+
+/** Label of a refused action's reason in the confirmation modal. */
+export const ACTION_REFUSAL_LABEL = "Requiere autorización";
+
 /** Why a change to a holder's cards was refused. Shown on the holder page. */
 export const CREDENTIAL_MANAGEMENT_MESSAGES = {
   holderArchived: "El titular está archivado: restáuralo antes de cambiar sus carnets",

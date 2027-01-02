@@ -15,7 +15,14 @@
  * imported from anywhere (DAL, strategies, tests) without creating cycles.
  */
 
-import type { ActionType, Holder, FieldType } from "@/lib/dal/types";
+import type {
+  ActionDefinitionWithField,
+  ActionType,
+  EnrichedFieldValue,
+  FieldType,
+  Holder,
+} from "@/lib/dal/types";
+import type { ScanValidationCheck } from "@/lib/validation/scan-validator";
 
 /**
  * Known strategy keys. Each value must correspond to a possible value of the
@@ -168,6 +175,24 @@ export interface ActionStrategyResult {
    * record why the strategy computed what it did.
    */
   metadata?: Record<string, unknown>;
+  /**
+   * Why this execution needs an operator's authorisation, in operator-facing
+   * words. `executeAction` then writes nothing unless the operator authorised
+   * this very reason and the tenant allows overriding.
+   *
+   * A strategy only STATES the refusal; it cannot tell a first attempt from an
+   * authorised retry. It must return it having written NOTHING: an earlier
+   * `setFieldValue` would survive the refusal.
+   */
+  refusalReason?: string;
+}
+
+/** What a strategy may look at to produce its scan checks. */
+export interface StrategyScanInput {
+  /** The holder's stored values. A field never filled in is ABSENT. */
+  fields: EnrichedFieldValue[];
+  /** Active actions of the holder type. */
+  actions: ActionDefinitionWithField[];
 }
 
 /**
@@ -183,4 +208,9 @@ export interface TenantActionStrategy {
    * the value computation, not a wrapper around increment/decrement.
    */
   handleAction(ctx: ActionStrategyContext): Promise<ActionStrategyResult>;
+  /**
+   * Optional failed checks to show next to the configured scan validations.
+   * Pure and synchronous: it runs while someone waits at the door.
+   */
+  getScanChecks?(input: StrategyScanInput): ScanValidationCheck[];
 }

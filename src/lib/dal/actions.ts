@@ -20,12 +20,14 @@ import { db } from "@/lib/db";
 import {
   actionDefinitions,
   actionLogs,
+  dashboardSettings,
   fieldDefinitions,
   fieldValues,
   holders,
   tenants,
 } from "@/lib/db/schema";
 import {
+  ActionRefusedError,
   NotFoundError,
   ValidationError,
   ForbiddenOperationError,
@@ -401,7 +403,8 @@ export async function getCompatibleFieldsForAction(
  *   2. Extract the current field value
  *   3. Resolve the tenant's action strategy and compute the new value
  *      (see src/lib/action-strategies) — a custom strategy may also write
- *      auxiliary fields of its own, equally unwrapped and unlogged
+ *      auxiliary fields of its own, equally unwrapped and unlogged — or refuse
+ *      the execution, which ends here unless an operator authorised it
  *   4. Upsert field value with new value
  *   5. Freeze the resulting holder state (`captureHolderSnapshot`) — deduplicated
  *      by content, so an action that changed nothing reuses the snapshot
@@ -416,6 +419,8 @@ export async function getCompatibleFieldsForAction(
  * @throws {NotFoundError} If the holder does not exist within the tenant, or the
  *   action definition is unknown, inactive or of another holder type — a foreign
  *   id behaves exactly like an unknown one.
+ * @throws {ActionRefusedError} If the tenant's strategy refuses the execution and
+ *   it was not validly authorised. Nothing has been written.
  */
 export async function executeAction(
   input: ExecuteActionInput,
@@ -440,12 +445,15 @@ export async function executeAction(
     .select({
       holder: holders,
       scanStrategy: tenants.scanStrategy,
+      allowOverrideOnError: dashboardSettings.allowOverrideOnError,
       actionDef: actionDefinitions,
       targetField: fieldDefinitions,
       existingFv: fieldValues,
     })
     .from(holders)
     .innerJoin(tenants, eq(tenants.id, holders.tenantId))
+    // A tenant that never saved its settings has no row: no override.
+    .leftJoin(dashboardSettings, eq(dashboardSettings.tenantId, holders.tenantId))
     .leftJoin(
       actionDefinitions,
       and(
@@ -511,8 +519,22 @@ export async function executeAction(
     executedBy: input.executedBy,
   });
 
-  const { newValue, metadata: strategyMetadata } =
+  const { newValue, metadata: strategyMetadata, refusalReason } =
     await strategy.handleAction(ctx);
+
+  // 3b. Refusal. Decided HERE rather than in each caller, so that no entry point
+  //     (the external route calls this directly) can skip it. The authorisation
+  //     must name this very reason: an operator who confirmed something else,
+  //     such as a switched-off holder, was never told about this.
+  if (refusalReason) {
+    const overridable = row.allowOverrideOnError ?? false;
+    const authorised =
+      input.operatorOverride === true &&
+      (input.overrideValidationErrors ?? []).includes(refusalReason);
+    if (!overridable || !authorised) {
+      throw new ActionRefusedError(refusalReason, overridable);
+    }
+  }
 
   // 4. Upsert field value
   const typedPayload = mapValueToColumn(targetField.fieldType, newValue);

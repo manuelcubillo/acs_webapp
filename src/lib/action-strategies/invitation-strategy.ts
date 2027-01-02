@@ -58,6 +58,14 @@
  *   An entry that has aged past 5 hours, or that happened on the previous local
  *   day, is simply not counted, so the exit that follows it refunds nothing.
  *
+ * R3 · INSUFFICIENT BALANCE — both accounting models, R4 included:
+ *   1. Scanning a holder that can pay with neither counter shows a warning. It
+ *      never blocks the scan.
+ *   2. GUEST_ENTRY in that state is refused unless an operator authorises it,
+ *      and then INVITATIONS goes negative: that is the debt.
+ *   3. GUEST_EXIT is never refused. Nobody is kept inside over a balance.
+ *   ADR `2027-01-02-invitation-balance-gate.md`.
+ *
  * R4 · PURCHASE_MODE — evaluated per holder, on both handled actions:
  *   1. GUEST_ENTRY keeps R1's preference — a half credit is still spent first,
  *      because a credit the holder already owns is still theirs to spend — but
@@ -70,10 +78,6 @@
  *   today. R2 counts only `full_spent` as refundable, so an entry settled under
  *   purchase mode stays unrefundable even if the flag is flipped off later the
  *   same day — which a shared `full_spent` marker would not survive.
- *
- *   Numbered R4 and not R3 because R3 is already spoken for: it names the
- *   insufficient-balance gate in ADR `2026-08-27-invitation-accounting.md`,
- *   which is not built yet. See the interim note on `decideEntry`.
  *
  * Every other action on this tenant falls through to the standard behaviour
  * (`handleStandardAction`), byte-identical to `StandardActionStrategy`. So does
@@ -102,10 +106,16 @@
  * Superseded the half-day slot rule (MORNING/AFTERNOON split at 15:00) on
  * 2026-08-30 — ADR `2026-08-30-invitation-duration-refund.md`.
  */
+import type { ScanValidationCheck } from "@/lib/validation/scan-validator";
+import {
+  INVITATION_BALANCE_FIELD_LABEL,
+  INVITATION_BALANCE_MESSAGES,
+} from "@/lib/validation/messages";
 import type {
   ActionHistoryRecord,
   ActionStrategyContext,
   ActionStrategyResult,
+  StrategyScanInput,
   TenantActionStrategy,
 } from "./types";
 
@@ -478,16 +488,28 @@ export function buildRefundCounters(
 // ─── Pure helpers — the rules ────────────────────────────────────────────────
 
 /**
+ * R3 — whether a GUEST_ENTRY can be paid without going into debt.
+ *
+ * Either counter is enough, which is why this is not expressible as configured
+ * scan validations: those must ALL pass. A half credit pays even while
+ * INVITATIONS is negative, because `decideEntry` spends it first.
+ *
+ * @param balances - Current counters.
+ * @returns True when one of the two can cover the entry.
+ */
+export function canPayEntry(balances: InvitationBalances): boolean {
+  return balances.halfInvitations > 0 || balances.invitations >= ENTRY_COST;
+}
+
+/**
  * R1 — decide what a GUEST_ENTRY consumes.
  *
  * Half credits are spent first: they are the cheaper, non-refundable unit, so
  * spending them before full invitations is what makes R2's cap meaningful.
  *
- * INTERIM BEHAVIOUR (R3 not yet authorised): when both counters are exhausted
- * this still spends a full invitation and INVITATIONS goes negative. That is
- * accepted for now and is NOT a bug — the depleted-balance validation/block is
- * a separate, approved change. Until then the negative value is the visible
- * signal that the tenant is owed credits.
+ * With both counters exhausted this still spends a full invitation and leaves
+ * INVITATIONS negative. That is what an AUTHORISED entry costs; whether it may
+ * happen at all is R3's question (`canPayEntry`), not this function's.
  *
  * R4.1 — purchase mode does not change WHAT an entry spends, only how it is
  * MARKED. A half credit the holder already owns is still spent first; only the
@@ -714,6 +736,10 @@ async function applyDecision(
 /**
  * R1 — GUEST_ENTRY: spend a half credit if there is one, otherwise a full
  * invitation. R4.1 only decides how the latter is marked.
+ *
+ * R3.2: without balance the result carries the refusal reason. Only a half
+ * credit causes an auxiliary write here, and having one means the entry can be
+ * paid, so a refused entry has written nothing.
  */
 async function handleGuestEntry(
   ctx: ActionStrategyContext,
@@ -727,7 +753,51 @@ async function handleGuestEntry(
   ]);
 
   const decision = decideEntry(balances, purchaseMode);
-  return applyDecision(ctx, decision, balances, today, purchaseMode);
+  const result = await applyDecision(ctx, decision, balances, today, purchaseMode);
+
+  return canPayEntry(balances)
+    ? result
+    : { ...result, refusalReason: INVITATION_BALANCE_MESSAGES.insufficient };
+}
+
+/**
+ * R3.1 — warn at scan time that a guest's entry could not be paid.
+ *
+ * Applies only to a holder type that offers GUEST_ENTRY on the INVITATIONS
+ * field: the rest have no invitations to run out of. The action is what tells
+ * them apart, not the fields, because a counter never filled in is absent from
+ * `fields` — and that holder has no balance either.
+ */
+function getBalanceChecks({
+  fields,
+  actions,
+}: StrategyScanInput): ScanValidationCheck[] {
+  const hasGuestEntry = actions.some(
+    (action) =>
+      action.id === INVITATION_CONFIG.guestEntryActionId &&
+      action.targetFieldDefinitionId === INVITATION_CONFIG.invitationsFieldId,
+  );
+  if (!hasGuestEntry) return [];
+
+  const read = (fieldDefinitionId: string) =>
+    toBalance(fields.find((f) => f.fieldDefinitionId === fieldDefinitionId)?.value);
+  const balances = {
+    invitations: read(INVITATION_CONFIG.invitationsFieldId),
+    halfInvitations: read(INVITATION_CONFIG.halfInvitationFieldId),
+  };
+  if (canPayEntry(balances)) return [];
+
+  return [
+    {
+      scanValidationId: "strategy:invitation_balance",
+      fieldDefinitionId: "",
+      fieldLabel: INVITATION_BALANCE_FIELD_LABEL,
+      rule: "invitation_balance",
+      passed: false,
+      severity: "warning",
+      message: INVITATION_BALANCE_MESSAGES.insufficient,
+    },
+  ];
 }
 
 /**
@@ -785,6 +855,8 @@ function handleStandardAction(ctx: ActionStrategyContext): ActionStrategyResult 
 
 export const InvitationActionStrategy: TenantActionStrategy = {
   key: "invitation",
+
+  getScanChecks: getBalanceChecks,
 
   async handleAction(
     ctx: ActionStrategyContext,

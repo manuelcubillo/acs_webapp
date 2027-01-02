@@ -58,6 +58,22 @@ export class ForbiddenOperationError extends DalError {
   }
 }
 
+/**
+ * The tenant's action strategy refused the execution; nothing was written.
+ *
+ * `overridable` tells whether an operator may authorise it, and decides the
+ * code: `OVERRIDE_REQUIRED` makes the client ask for confirmation.
+ */
+export class ActionRefusedError extends DalError {
+  constructor(
+    reason: string,
+    public readonly overridable: boolean,
+  ) {
+    super(reason, overridable ? "OVERRIDE_REQUIRED" : "ACTION_BLOCKED");
+    this.name = "ActionRefusedError";
+  }
+}
+
 /** A holder code already exists within the same tenant. */
 export class DuplicateCodeError extends DalError {
   constructor(code: string) {

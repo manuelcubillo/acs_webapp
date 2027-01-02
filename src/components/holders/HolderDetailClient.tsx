@@ -31,6 +31,7 @@ import { buildToggleStates } from "@/lib/fields/toggle-state";
 import { getHolderByCodeAction } from "@/lib/actions/holders";
 import { executeActionAction } from "@/lib/actions/actions";
 import { hasErrorLevelFailures, getErrorLevelChecks } from "@/lib/validation/scan-validator";
+import { OVERRIDE_REQUIRED_CODE, buildActionRefusalCheck } from "@/lib/validation/action-refusal";
 // Pure module (not the barrel) so the client bundle avoids the DB-backed service.
 import { buildLifecycleScanCheck } from "@/lib/server/lifecycle/scan-gate";
 import type { HolderWithFields, ActionDefinitionWithField } from "@/lib/dal";
@@ -111,6 +112,18 @@ export default function HolderDetailClient({
     [scanResult, lifecycleGate],
   );
 
+  /** The server refused an action the operator may authorise: ask. */
+  const handleOverrideRequired = useCallback(
+    (actionId: string, actionName: string, reason: string) => {
+      setPendingActionId(actionId);
+      setPendingActionName(actionName);
+      setModalErrors([buildActionRefusalCheck(reason)]);
+      setActionError(null);
+      setShowModal(true);
+    },
+    [],
+  );
+
   const handleModalConfirm = useCallback(async () => {
     if (!pendingActionId) return;
     setShowModal(false);
@@ -126,13 +139,19 @@ export default function HolderDetailClient({
       });
 
       if (!res.success) {
+        // A reason the operator has not seen yet: ask again with it added, so
+        // the retry carries them all. The pending action stays set.
+        if (res.code === OVERRIDE_REQUIRED_CODE) {
+          setModalErrors([...modalErrors, buildActionRefusalCheck(res.error)]);
+          setShowModal(true);
+          return;
+        }
         setActionError(res.error ?? TEXT.ERR_FALLBACK);
         return;
       }
 
       await refreshHolder();
     } finally {
-      setPendingActionId(null);
       setIsConfirming(false);
     }
   }, [pendingActionId, holder.id, modalErrors, refreshHolder]);
@@ -221,6 +240,7 @@ export default function HolderDetailClient({
               disabled={isHardDisabled}
               warningMode={isWarningMode}
               onActionClick={handleActionClick}
+              onOverrideRequired={handleOverrideRequired}
               onlyOperatorVisible
               toggleStates={toggleStates}
               presenceActionDefinitionId={presenceActionDefinitionId}
