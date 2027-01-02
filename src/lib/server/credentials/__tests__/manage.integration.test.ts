@@ -362,15 +362,7 @@ describe("who and what can be changed", () => {
 // ─── Code change after a replacement ─────────────────────────────────────────
 
 describe("changing a holder's number once its first card was replaced", () => {
-  it.each([
-    ["the application", (id: string, next: string) => updateHolderCode(id, tenant.id, next)],
-    // The previous version updates only `holders`; the trigger does the rest.
-    [
-      "the temporary trigger",
-      (id: string, next: string) =>
-        db.update(holders).set({ code: next }).where(eq(holders.id, id)),
-    ],
-  ])("does not touch the blocked card (%s)", async (_who, rename) => {
+  it("does not touch the blocked card", async () => {
     const holder = await makeHolder("N1");
     await replaceCredentialAction({
       identifier: code("N1"),
@@ -378,7 +370,7 @@ describe("changing a holder's number once its first card was replaced", () => {
       reason: "Perdido",
     });
 
-    await rename(holder.id, code("N1-renamed"));
+    await updateHolderCode(holder.id, tenant.id, code("N1-renamed"));
 
     expect((await cardsOf(holder.id)).map((c) => [c.identifier, c.status])).toEqual([
       [code("N1-new"), "active"],

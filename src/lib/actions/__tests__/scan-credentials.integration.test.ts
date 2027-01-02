@@ -12,7 +12,7 @@
  *  5. Uniqueness and tenant isolation, including at database level.
  *  6. Creation and code change keep holder and credential in step.
  *  7. Archive, restore and purge.
- *  8. The previous application version, which only writes `holders`.
+ *  8. Nothing in the database creates credentials behind the application's back.
  *
  * WARNING: creates and deletes real data, prefixed `__test_cred_`.
  */
@@ -476,34 +476,20 @@ describe("archive and purge", () => {
   });
 });
 
-// ─── 8. Previous application version ─────────────────────────────────────────
+// ─── 8. No hidden synchronisation ────────────────────────────────────────────
 
-describe("synchronisation for the previous version (temporary triggers)", () => {
-  it("gives a credential to a holder inserted on its own", async () => {
+describe("the database leaves credentials to the application", () => {
+  it("neither creates nor renames one when only the holder is written", async () => {
     const [row] = await db
       .insert(holders)
       .values({ holderTypeId: holderType.id, tenantId: tenant.id, code: code("O1") })
       .returning();
-    expect(await credentialsOf(row.id)).toMatchObject([{ identifier: code("O1") }]);
-  });
+    expect(await credentialsOf(row.id)).toHaveLength(0);
 
-  it("follows a code changed on the holder alone", async () => {
     const holder = await makeHolder("O2");
     await db.execute(
       sql`UPDATE holders SET code = ${code("O2-renamed")} WHERE id = ${holder.id}::uuid`,
     );
-    expect(await credentialsOf(holder.id)).toMatchObject([{ identifier: code("O2-renamed") }]);
-  });
-
-  it("still fails when another holder's credential has that identifier", async () => {
-    const holder = await makeHolder("O3");
-    await addCredential(holder.id, code("O3-taken"));
-    await expect(
-      db.insert(holders).values({
-        holderTypeId: holderType.id,
-        tenantId: tenant.id,
-        code: code("O3-taken"),
-      }),
-    ).rejects.toThrow();
+    expect(await credentialsOf(holder.id)).toMatchObject([{ identifier: code("O2") }]);
   });
 });

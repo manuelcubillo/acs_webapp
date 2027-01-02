@@ -26,3 +26,12 @@ The registered entity is called **holder** in code, schema, routes and docs, and
 - **Rename everything, with no views.** Simpler schema, but the running version would break from the migration until the deployment, and a rollback would need a reverse migration.
 - **Rename only in the code and keep the old tables.** No migration risk, but the mismatch would be permanent and would grow with the credentials table.
 - **Rename and add credentials together.** One deployment fewer, but a mechanical diff of this size would hide the change in scanning behaviour.
+
+## Phase 2 (2027-01-02): clean-up
+
+The views, the credential triggers of `2027-01-01-credentials.md`, the redirects from the old routes and the last `card_*` columns and constraint are gone. "Names that stay for good" still stands.
+
+- **Two migrations, because their risks differ.** `0026_drop_holder_compat.sql` removes what no deployed version uses. `0027_holder_columns.sql` renames columns that the running version reads, so it runs when the new build is ready to go out.
+- **A short interruption was accepted for 0027.** Avoiding it would mean moving five tables behind views that carry both names, and a later migration to undo that: more risk, in the scan path, than the moment it saves.
+- **Rolling back past this point takes two steps:** the reverse migration of 0027 and the previous deployment. A version older than credentials also needs the reverse of 0026.
+- **A holder written by hand in SQL needs its credential written too.** Nothing creates it in the background any more.

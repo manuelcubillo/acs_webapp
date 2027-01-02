@@ -104,7 +104,7 @@ async function applyHolderTransition(
         AND status = ${expected}::lifecycle_status
       RETURNING id
     ), logged AS (
-      INSERT INTO action_logs (tenant_id, card_id, log_type, executed_by, metadata)
+      INSERT INTO action_logs (tenant_id, holder_id, log_type, executed_by, metadata)
       SELECT ${actor.tenantId}::uuid, updated.id, 'lifecycle', ${actor.userId}, ${JSON.stringify(meta)}::jsonb
       FROM updated
     )

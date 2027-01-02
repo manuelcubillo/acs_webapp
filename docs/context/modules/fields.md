@@ -35,7 +35,7 @@ Validation rules per field type are stored here (in `validation_rules` jsonb) bu
 | Column              | Notes                                                                              |
 | ------------------- | ---------------------------------------------------------------------------------- |
 | `id`                | UUID PK                                                                            |
-| `card_type_id`      | FK → `holder_types` (`holderTypeId`)                                               |
+| `holder_type_id`      | FK → `holder_types` |
 | `name`              | Internal identifier                                                                |
 | `label`             | UI label                                                                           |
 | `field_type`        | Enum: `text | number | boolean | date | photo | select`                            |

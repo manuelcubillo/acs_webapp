@@ -7,11 +7,6 @@
  * Actions (e.g. guest entry/exit) are logged per holder.
  *
  * Design decisions:
- * - Five tables still name their reference columns `card_id`, `card_type_id` and
- *   `card_snapshot_id` in the database, mapped here to `holderId`,
- *   `holderTypeId` and `holderSnapshotId`: field_definitions, field_values,
- *   action_definitions, scan_validations and action_logs. Raw SQL must use the
- *   database name. See ADR 2027-01-01-card-to-holder-rename.md.
  * - field_values uses separate typed columns (value_text, value_number, etc.)
  *   to preserve type integrity at the database level.
  * - field_definitions are soft-deleted (is_active = false), never hard-deleted,
@@ -323,7 +318,7 @@ export const fieldDefinitions = pgTable(
   "field_definitions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    holderTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
       .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** Internal identifier (snake_case recommended) */
@@ -377,7 +372,7 @@ export const fieldDefinitions = pgTable(
  * violated constraint by name (see `src/lib/dal/holders.ts`), so the name must not
  * be able to drift from the schema that creates it.
  */
-export const HOLDERS_TENANT_CODE_UNIQUE = "cards_tenant_code_unique";
+export const HOLDERS_TENANT_CODE_UNIQUE = "holders_tenant_code_unique";
 
 /**
  * A holder («titular» in the UI): the person, dwelling or voucher that is
@@ -557,7 +552,7 @@ export const fieldValues = pgTable(
   "field_values",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    holderId: uuid("card_id")
+    holderId: uuid("holder_id")
       .notNull()
       .references(() => holders.id, { onDelete: "cascade" }),
     fieldDefinitionId: uuid("field_definition_id")
@@ -700,7 +695,7 @@ export const actionDefinitions = pgTable(
   "action_definitions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    holderTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
       .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** Button label shown to operators (e.g. "Registrar visita", "Entrada") */
@@ -792,7 +787,7 @@ export const scanValidations = pgTable(
   "scan_validations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    holderTypeId: uuid("card_type_id")
+    holderTypeId: uuid("holder_type_id")
       .notNull()
       .references(() => holderTypes.id, { onDelete: "cascade" }),
     /** The field whose current value is evaluated by this rule */
@@ -852,7 +847,7 @@ export const actionLogs = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    holderId: uuid("card_id")
+    holderId: uuid("holder_id")
       .notNull()
       .references(() => holders.id, { onDelete: "cascade" }),
     /**
@@ -875,7 +870,7 @@ export const actionLogs = pgTable(
      * ON DELETE SET NULL, never CASCADE: an audit row must not be destroyed by
      * a snapshot disappearing.
      */
-    holderSnapshotId: uuid("card_snapshot_id").references(
+    holderSnapshotId: uuid("holder_snapshot_id").references(
       () => holderSnapshots.id,
       { onDelete: "set null" },
     ),

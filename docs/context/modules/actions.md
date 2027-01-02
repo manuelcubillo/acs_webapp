@@ -30,7 +30,7 @@ Does not own scan triggering (see `scanning`) or validation rules (see `validati
 | Column                         | Notes                                                     |
 | ------------------------------ | --------------------------------------------------------- |
 | `id`                           | UUID PK                                                   |
-| `card_type_id`                 | FK → `holder_types` (`holderTypeId`)                      |
+| `holder_type_id`                 | FK → `holder_types` |
 | `name`                         | Display name                                              |
 | `action_type`                  | `increment | decrement | check | uncheck | toggle`        |
 | `target_field_definition_id`   | FK → `field_definitions`. Type compatibility enforced.    |
@@ -57,7 +57,7 @@ Two columns carry the frozen holder state (migration 0022):
 
 | Column | Notes |
 | ------ | ----- |
-| `card_snapshot_id` | The `holder_snapshots` row holding the holder's field state as this row observed it. `SET NULL`, never `CASCADE` — an audit row must not be destroyed by a snapshot disappearing. **NULL means "written before 2026-08-28"**; there is no backfill, exactly like `metadata.scanLogId`. |
+| `holder_snapshot_id` | The `holder_snapshots` row holding the holder's field state as this row observed it. `SET NULL`, never `CASCADE` — an audit row must not be destroyed by a snapshot disappearing. **NULL means "written before 2026-08-28"**; there is no backfill, exactly like `metadata.scanLogId`. |
 | `snapshot_created` | Whether THIS row's write produced that snapshot, i.e. whether it changed anything. Stored, not derived: the derivation is a window function over the largest table in the schema and is wrong whenever two rows share a timestamp — which the scan path produces routinely. |
 
 `card_edit` rows are written by `updateHolder` (see `modules/holder-snapshots.md`), carry a null `action_definition_id`, and are excluded from the feed permanently and from `/history` until the A2 read-path change.
@@ -96,7 +96,7 @@ shape written here must be mirrored there. See `modules/presence.md` → "Emptyi
 2. Resolve the tenant's strategy and delegate the value computation to it. `standard` → `computeNewValue(action_type, current, config.amount)`. A custom strategy may also write auxiliary fields and return extra log metadata.
 3. Write new value.
 4. `captureHolderSnapshot` — freeze the POST-action holder state, read **fresh from the database**.
-5. Insert row in `action_logs` with `log_type='action'`, before/after metadata, `executed_at`, `executed_by`, `card_snapshot_id` and `snapshot_created`.
+5. Insert row in `action_logs` with `log_type='action'`, before/after metadata, `executed_at`, `executed_by`, `holder_snapshot_id` and `snapshot_created`.
 
 ⚠️ **The inserted row is returned in full** (`ActionExecutionResult.log` is an `ActionLog`), so `log.id`, `log.holderSnapshotId` and `log.snapshotCreated` have always crossed to the client — a caller needing a per-action log id does not need a contract change. What A2 added at the Server Action boundary is the payload itself: `executeActionAction` returns `ActionExecutionResultWithSnapshots`, i.e. the result plus `snapshots` (snapshotId → payload, photo object keys stripped by `loadClientSnapshots`). Resolved at the boundary, not in the DAL, so the sanitisation sits next to the wire crossing.
 

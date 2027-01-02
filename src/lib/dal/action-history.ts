@@ -90,7 +90,7 @@ function buildFieldFilterSQL(filter: FieldFilter): SQL | null {
       )})`;
 
   // Shared correlated sub-WHERE prefix
-  const base = sql`fv.card_id = action_logs.card_id AND ${idMatch}`;
+  const base = sql`fv.holder_id = action_logs.holder_id AND ${idMatch}`;
 
   switch (operator) {
     case "contains": {

@@ -243,13 +243,14 @@ that exact violation returns `false` and must be rethrown.
 
 ## Recent changes
 
+- 2027-01-02 — Holder clean-up: `0026_drop_holder_compat.sql` drops the old-name views and the credential triggers; `0027_holder_columns.sql` renames the last `card_*` columns. 0027 must run together with its deployment. The redirects from the old routes are gone. ADR `2027-01-01-card-to-holder-rename.md`, phase 2.
 - 2027-01-02 — The Vercel CLI left `package.json`: nothing in the code used it. Run it with `npx vercel`. Transitive packages moved to patched versions, plus one `pnpm.overrides` entry (see `OPEN.md`).
-- 2027-01-01 — Migration `0024_credentials.sql`: `credentials`, `action_logs.credential_id`, and two temporary triggers on `holders` that keep the previous version working. ADR `2027-01-01-credentials.md`.
-- 2027-01-01 — Migration `0023_card_to_holder.sql` renames the card tables and leaves an updatable view under each old name, so the previous version keeps running on the new schema. `next.config.ts` redirects the old routes. ADR `2027-01-01-card-to-holder-rename.md`.
+- 2027-01-01 — Migration `0024_credentials.sql`: `credentials`, `action_logs.credential_id`. ADR `2027-01-01-credentials.md`.
+- 2027-01-01 — Migration `0023_card_to_holder.sql` renames the card tables to holder tables. ADR `2027-01-01-card-to-holder-rename.md`.
 - 2027-01-01 — Continuous integration added (`.github/workflows/ci.yml`) and a `typecheck` script. `dal:check` warns in the pre-push hook and blocks in CI.
-- 2026-09-22 — **`src/proxy.ts` documented; the "no middleware" claim retired.** Next 16 renamed the convention (`middleware.ts` is the deprecated name), so the file that has been in the tree since the first commit is live middleware: it redirects a cookie-less `/dashboard/:path*` request to `/login`, reads no session and authorises nothing — confirmed against `pnpm dev`, where the same request with a bogus session cookie reaches the page and the `(dashboard)` layout redirects it instead. Runtime constraints and the external-device extension point corrected here; `CLAUDE.md`, `foundation/01`, `02` and `modules/auth-tenants.md` carry the same correction. ADR `2026-09-22-proxy-cookie-redirect.md`.
 
-_Pruned to the 5-entry cap: the photo cache token and key redaction (2026-09-08) are
+_Pruned to the 5-entry cap: `src/proxy.ts` (2026-09-22) is described in
+`2026-09-22-proxy-cookie-redirect.md`, the photo cache token and key redaction (2026-09-08) are
 described in `2026-09-08-photo-cache-version-token.md` and
 `2026-09-08-card-payload-photo-key-redaction.md`, the S3 driver (2026-09-05) is described in
 `2026-09-05-aws-s3-storage-driver.md`, the presence-control migrations (2026-08-24) are

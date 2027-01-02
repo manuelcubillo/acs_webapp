@@ -961,47 +961,47 @@ function buildFieldFilterCondition(filter: SearchFilter) {
     // ── Text ──────────────────────────────────────────────────────────────────
     case "contains": {
       const v = "%" + escapeLike(String(value ?? "")) + "%";
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextIlike(v)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextIlike(v)})`;
     }
     case "starts_with": {
       const v = escapeLike(String(value ?? "")) + "%";
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextIlike(v)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextIlike(v)})`;
     }
     case "equals_text":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextEquals(String(value ?? ""))})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND ${fieldValueTextEquals(String(value ?? ""))})`;
 
     // ── Numeric ───────────────────────────────────────────────────────────────
     case "eq":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number = ${Number(value)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number = ${Number(value)})`;
     case "gt":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number > ${Number(value)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number > ${Number(value)})`;
     case "lt":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number < ${Number(value)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number < ${Number(value)})`;
     case "gte":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number >= ${Number(value)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number >= ${Number(value)})`;
     case "lte":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number <= ${Number(value)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number <= ${Number(value)})`;
     case "between": {
       const r = value as { min?: unknown; max?: unknown } | null ?? {};
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_number >= ${Number(r.min ?? 0)} AND fv.value_number <= ${Number(r.max ?? 0)})`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_number >= ${Number(r.min ?? 0)} AND fv.value_number <= ${Number(r.max ?? 0)})`;
     }
 
     // ── Boolean ───────────────────────────────────────────────────────────────
     case "is_true":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_boolean = true)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_boolean = true)`;
     case "is_false":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_boolean = false)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_boolean = false)`;
 
     // ── Date ──────────────────────────────────────────────────────────────────
     case "date_eq":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_date::date = ${String(value ?? "")}::date)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_date::date = ${String(value ?? "")}::date)`;
     case "date_before":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_date < ${String(value ?? "")}::date)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_date < ${String(value ?? "")}::date)`;
     case "date_after":
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_date > ${String(value ?? "")}::date)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_date > ${String(value ?? "")}::date)`;
     case "date_between": {
       const r = value as { min?: string; max?: string } | null ?? {};
-      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.card_id = ${holders.id} AND ${idMatch} AND fv.value_date >= ${String(r.min ?? "")}::date AND fv.value_date <= ${String(r.max ?? "")}::date)`;
+      return sql`EXISTS (SELECT 1 FROM field_values fv WHERE fv.holder_id = ${holders.id} AND ${idMatch} AND fv.value_date >= ${String(r.min ?? "")}::date AND fv.value_date <= ${String(r.max ?? "")}::date)`;
     }
 
     default:
