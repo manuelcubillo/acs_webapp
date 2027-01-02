@@ -42,6 +42,7 @@ import {
   type SummaryFieldConfig,
 } from "@/lib/snapshots";
 import { excludeSystemFields } from "@/lib/fields/system";
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import { formatChangeForExport, orderChangesForDisplay } from "@/lib/history/detail-format";
 import type {
   FieldType,
@@ -746,7 +747,12 @@ export function buildCsvFromEntries(
       // Photo fields carry a presence flag, so they export as Yes / No — a CSV
       // cell cannot hold the image and must never hold the object key.
       const sf = e.summaryFields.find((f) => f.label === label);
-      return sf ? formatCsvValue(sf.value) : "";
+      if (!sf) return "";
+      // A snapshot's date is an ISO string, so only the type tells it from text.
+      // An empty date stays an empty cell, like every other empty value here.
+      return sf.fieldType === "date" && sf.value
+        ? formatFieldValue(sf.value, sf.fieldType)
+        : formatCsvValue(sf.value);
     });
 
     return [

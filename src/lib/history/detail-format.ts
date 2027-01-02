@@ -10,6 +10,7 @@
  * lands, this module is the single place that changes.
  */
 
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import {
   SNAPSHOT_HOLDER_TYPE_FIELD_ID,
   SNAPSHOT_CODE_FIELD_ID,
@@ -18,8 +19,6 @@ import {
 
 export const DETAIL_TEXT = {
   EMPTY: "—",
-  YES: "Sí",
-  NO: "No",
   ARROW: "→",
   /** A photo change never prints its object key — see `formatChange`. */
   PHOTO_ADDED: "foto añadida",
@@ -31,21 +30,16 @@ export const DETAIL_TEXT = {
 export const MAX_INLINE_CHANGES = 3;
 
 /**
- * One frozen value as text.
+ * One frozen value as text, in the wording the dashboard uses for that type.
  *
  * `null` prints as an em dash, which is how every other cell in this table
  * prints an absent value. An empty string prints as an em dash too — visually
  * identical, but the two are never CONFLATED upstream: `diffSnapshots` reports
  * `null → ""` as a real change, so the row appears at all.
  */
-export function formatSnapshotValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return DETAIL_TEXT.EMPTY;
-  if (typeof value === "boolean") return value ? DETAIL_TEXT.YES : DETAIL_TEXT.NO;
-  // A multi-select value is a string[]; `String()` would drop the spaces.
-  if (Array.isArray(value)) {
-    return value.length > 0 ? value.map((v) => String(v)).join(", ") : DETAIL_TEXT.EMPTY;
-  }
-  return String(value);
+export function formatSnapshotValue(value: unknown, fieldType: string): string {
+  if (value === "" || (Array.isArray(value) && value.length === 0)) return DETAIL_TEXT.EMPTY;
+  return formatFieldValue(value, fieldType);
 }
 
 /**
@@ -72,8 +66,8 @@ export function formatChange(change: SnapshotFieldChange): string {
   }
 
   return (
-    `${change.label}: ${formatSnapshotValue(change.before)}` +
-    ` ${DETAIL_TEXT.ARROW} ${formatSnapshotValue(change.after)}`
+    `${change.label}: ${formatSnapshotValue(change.before, change.type)}` +
+    ` ${DETAIL_TEXT.ARROW} ${formatSnapshotValue(change.after, change.type)}`
   );
 }
 
