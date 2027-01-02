@@ -44,7 +44,7 @@ nunca repiten sus valores. Un cambio de proveedor se registra aquí.
 | Bucket de fotos (`S3_BUCKET`) | `aws-s3-acs-473090859996-eu-south-2-an` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
 | Región del bucket (`S3_REGION`) | `eu-south-2` | 2026-09-22 | `.env.prod` (lo dio el mantenedor, PLAN Q-3) |
 | Host de la base de datos | `ep-summer-scene-a2leaopi-pooler.eu-central-1.aws.neon.tech` | 2026-09-22 | host de `DATABASE_URL` en `.env.prod` |
-| Migraciones aplicadas | 26 de 26 (`0000` a `0025`), todas en el journal | 2027-01-01 | `drizzle.__drizzle_migrations` de producción, comparado con `drizzle/meta/_journal.json` |
+| Migraciones aplicadas | 28 de 28 (`0000` a `0027`), todas en el journal | 2027-01-02 | `drizzle.__drizzle_migrations` de producción, comparado con `drizzle/meta/_journal.json` |
 | Filas cruzadas entre comunidades | 0 en las siete consultas de control | 2027-01-01 | copia restaurada del backup de ese día |
 | `CRON_SECRET` en Vercel | ausente | sin fecha | tabla «Qué fichero define qué» |
 
