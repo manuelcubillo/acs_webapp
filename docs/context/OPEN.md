@@ -15,7 +15,6 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 - [ ] 2026-09-19 · auth-tenants · Thread `tenantId` into the DAL functions that are safe only by caller (`addFieldDefinition`, `reorderFieldDefinitions`; listed in `scripts/dal-tenant-check.allow`).
 - [ ] 2026-09-19 · auth-tenants · Branded verified holder-type ids, so a raw client id cannot reach a child-table DAL function.
 - [ ] 2026-09-19 · infrastructure · Denormalise `tenant_id` onto `field_definitions`, `action_definitions`, `scan_validations` (one migration). PLAN Q-10: postponed by the maintainer on 2026-09-22, after W-23…W-30 landed — the scoping helper and `pnpm dal:check` hold the line meanwhile.
-- [ ] 2026-09-19 · holder-types · `ACTION_TYPE_META_DETAIL` (`src/app/(dashboard)/holder-types/[id]/page.tsx:75-80`) has no `toggle` entry, so a user-defined toggle action shows the "Incrementar" icon and label.
 - [ ] 2026-09-19 · holder-types · `UpdateHolderTypeSchema` (`src/lib/actions/holder-types.ts:75`) still accepts `isActive`, which `updateHolderType` ignores.
 - [ ] 2026-09-19 · holder-types · Comments in `src/components/holder-types/WizardStepIndicator.tsx:6` and `src/app/(dashboard)/holder-types/new/page.tsx:4` say "4-step"; the wizard has five steps.
 - [ ] 2026-09-19 · infrastructure · The `log_type` docblock (`src/lib/db/schema/access-control.ts:154-158`) says `card_edit` is "surfaced NOWHERE yet"; `/history` shows it. `foundation/01-architecture.md` sends readers to these docblocks.
@@ -112,6 +111,7 @@ One line per item: `- [ ] YYYY-MM-DD · <module> · <what and where>`. When an i
 
 ## Done
 
+- [x] 2026-09-19 · holder-types · `ACTION_TYPE_META_DETAIL` (`src/app/(dashboard)/holder-types/[id]/page.tsx:75-80`) has no `toggle` entry, so a user-defined toggle action shows the "Incrementar" icon and label. Fixed 2027-01-02: entry added, and the map is now keyed by `ActionType`, so a missing type fails the build.
 - [x] 2026-09-19 · holders · `src/components/holders/HolderForm.tsx:23` user-facing text reads "automaticamenteupda"; `MIN_LENGTH` is imported at `:12` and unused. Fixed 2027-01-01 with the holder rename.
 - [x] 2026-04-29 · infrastructure · Janitor cron for orphaned photo objects (replacement uploads write a new key; the previous one is left for an out-of-band sweep). Would follow the `/api/cron/*` + `vercel.json` pattern established by the purge job. ADR `2026-04-27-photo-storage-r2-minio.md` describes a weekly janitor that was never built. Closed 2027-01-01: built as part of the daily purge job, ADR `2027-01-01-unused-photo-cleanup.md`.
 - [x] 2026-08-28 · infrastructure · Production's `__drizzle_migrations` is still empty. Run `pnpm db:journal:sync:prod` before the next `db:migrate:prod`. Closed 2027-01-01: the production backup of that day holds all 23 journal entries (0000–0022), hash and timestamp matching.
