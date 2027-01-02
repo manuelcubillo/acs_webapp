@@ -55,6 +55,7 @@ import { rememberHistoryScroll } from "@/lib/history/scroll-restore";
 import { readPageScroll } from "@/lib/navigation/return-scroll";
 import { excludeSystemFields } from "@/lib/fields/system";
 import { historyRowDetail, historyRowLabel, isDeniedScan } from "@/lib/history/log-types";
+import { formatFieldValue } from "@/lib/fields/format-field-value";
 import { formatChange, MAX_INLINE_CHANGES } from "@/lib/history/detail-format";
 import type { ActionHistoryEntry } from "@/lib/dal";
 
@@ -120,7 +121,8 @@ function formatDateTime(date: Date): { relative: string; absolute: string } {
   return { relative, absolute };
 }
 
-function formatValue(value: unknown): string {
+/** An untyped value from a pre-0022 row's metadata — see `formatLegacyDetails`. */
+function formatLegacyValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "Sí" : "No";
   if (value instanceof Date) return value.toLocaleDateString("es-ES");
@@ -142,7 +144,7 @@ function formatLegacyDetails(entry: ActionHistoryEntry): string {
   const before = m.before_value;
   const after = m.after_value;
   if (field === undefined) return TEXT.EMPTY;
-  return `${field}: ${formatValue(before)} → ${formatValue(after)}`;
+  return `${field}: ${formatLegacyValue(before)} → ${formatLegacyValue(after)}`;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -321,7 +323,7 @@ export default function HistoryTableRow({
                     <span className="text-muted-foreground">{TEXT.EMPTY}</span>
                   )
                 ) : (
-                  <span className="font-semibold">{formatValue(sf.value)}</span>
+                  <span className="font-semibold">{formatFieldValue(sf.value, sf.fieldType)}</span>
                 )}
               </div>
             ))}
