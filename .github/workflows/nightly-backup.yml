@@ -1,7 +1,9 @@
 # Nightly encrypted backup of the production database.
 #
-# Setup and recovery: infra/backup/README.md. Scheduled runs are skipped until
-# the repository variable BACKUP_ENABLED is "true"; a manual run always executes.
+# Setup and recovery: infra/backup/README.md. The app starts it every night
+# through workflow_dispatch (src/lib/server/backup/launch.ts). GitHub's schedule
+# is only a second chance: it can be hours late or not run at all. It is skipped
+# until the repository variable BACKUP_ENABLED is "true".
 #
 # Never upload a dump as an artifact: this repository is public, and so are its
 # artifacts and logs.
@@ -10,8 +12,8 @@ name: Nightly backup
 
 on:
   schedule:
-    # 02:17 UTC: before the 03:00 purge job, and off the hour because GitHub
-    # delays or drops scheduled runs at peak times.
+    # After the app's own launch (01:00-01:59 UTC) and before the 03:00 purge.
+    # Off the hour because GitHub delays or drops scheduled runs at peak times.
     - cron: "17 2 * * *"
   workflow_dispatch:
 
